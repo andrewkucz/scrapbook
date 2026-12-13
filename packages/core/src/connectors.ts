@@ -62,6 +62,7 @@ export function providerFor(row: ConnectorRow, deps: IntegrationDeps = {}): Open
     provider: row.provider,
     spec: row.spec,
     baseUrl: config.baseUrl,
+    specUrl: config.specUrl,
     fetch: deps.fetch,
   });
   if (!deps.fetch) providerCache.set(row.id, { version, provider });

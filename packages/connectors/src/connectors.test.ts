@@ -187,6 +187,18 @@ describe("invoking an OpenAPI action", () => {
     expect(calls[2]!.url).toMatch(/\?k=v$/);
   });
 
+  it("resolves a relative server URL against the spec URL", () => {
+    const relative = { ...spec, servers: [{ url: "/api/v1" }] };
+    expect(new OpenApiProvider({ provider: "x", spec: relative }).baseUrl).toBeNull();
+    expect(
+      new OpenApiProvider({
+        provider: "x",
+        spec: relative,
+        specUrl: "http://host:3001/api/v1/openapi.json",
+      }).baseUrl,
+    ).toBe("http://host:3001/api/v1");
+  });
+
   it("fails without retry when a path parameter is missing", async () => {
     const provider = new OpenApiProvider({
       provider: "recitree",

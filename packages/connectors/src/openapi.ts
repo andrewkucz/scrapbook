@@ -239,8 +239,10 @@ function parseOperations(provider: string, spec: OpenApiDocument): Operation[] {
 export type OpenApiProviderOptions = {
   provider: string;
   spec: OpenApiDocument;
-  /** Overrides the spec's first server URL (needed when that URL is relative). */
+  /** Overrides the spec's first server URL. */
   baseUrl?: string | null;
+  /** Where the spec was loaded from; a relative server URL resolves against it. */
+  specUrl?: string | null;
   fetch?: typeof fetch;
   timeoutMs?: number;
 };
@@ -304,12 +306,15 @@ export class OpenApiProvider implements ActionProvider {
     return this.ops.get(actionId)?.descriptor;
   }
 
-  /** The URL requests go to; null when the spec's server is relative and no base is set. */
+  /**
+   * The URL requests go to: the override, else the spec's first server (resolved against the
+   * spec URL when relative). Null when neither gives an absolute URL.
+   */
   get baseUrl(): string | null {
     const base = this.opts.baseUrl || this.info.serverUrl;
     if (!base) return null;
     try {
-      return new URL(base).toString().replace(/\/$/, "");
+      return new URL(base, this.opts.specUrl ?? undefined).toString().replace(/\/$/, "");
     } catch {
       return null;
     }
