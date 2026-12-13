@@ -9,7 +9,7 @@ import { toast } from "sonner";
 
 import { RunStatusBadge } from "@/components/integration-badges";
 import { JsonBlock } from "@/components/json-block";
-import { RunTarget } from "@/components/runs-table";
+import { RunOriginLink, RunTarget } from "@/components/runs-table";
 import { errorMessage } from "@/lib/errors";
 import { POLL_MS, formatDuration, isPending, shortActionId } from "@/lib/integrations";
 import { client, orpc } from "@/utils/orpc";
@@ -118,6 +118,11 @@ function RunPage() {
                 <span className="text-muted-foreground"> ({run.trigger.url})</span>
               )}
             </Fact>
+            {run.trigger.via && (
+              <Fact label="Origin">
+                <RunOriginLink run={run} />
+              </Fact>
+            )}
             <Fact label="Attempts">
               {run.attempts} of {run.maxAttempts}
             </Fact>

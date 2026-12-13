@@ -1,0 +1,455 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0e5389c9-8e5e-4bb5-84c8-cddabdfb40ac",
+  "prevIds": [
+    "85cfe268-26ee-49fe-9e5b-9ed11337027f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "triggers"
+      ],
+      "writes": [
+        "s|tbl|public.triggers",
+        "n|tbl|public.triggers",
+        "e|tbl|public.triggers",
+        "n|rel|public.triggers",
+        "n|type|public.triggers",
+        "n|rel|public.triggers_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "action_runs",
+        "trigger_id"
+      ],
+      "writes": [
+        "s|col|public.action_runs.trigger_id",
+        "n|col|public.action_runs.trigger_id",
+        "e|col|public.action_runs.trigger_id"
+      ],
+      "reads": [
+        "n|tbl|public.action_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "triggers",
+        "triggers_ws_type_idx"
+      ],
+      "writes": [
+        "s|idx|public.triggers_ws_type_idx",
+        "n|idx|public.triggers_ws_type_idx",
+        "e|idx|public.triggers_ws_type_idx",
+        "n|rel|public.triggers_ws_type_idx"
+      ],
+      "reads": [
+        "n|tbl|public.triggers",
+        "n|sch|public",
+        "n|col|public.triggers.workspace_id",
+        "n|col|public.triggers.type_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "action_runs"
+      ],
+      "writes": [
+        "s|fk|public.action_runs.action_runs_trigger_id_triggers_id_fkey",
+        "n|fk|public.action_runs.action_runs_trigger_id_triggers_id_fkey",
+        "e|fk|public.action_runs.action_runs_trigger_id_triggers_id_fkey",
+        "n|con|public.action_runs.action_runs_trigger_id_triggers_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.action_runs",
+        "n|sch|public",
+        "n|tbl|public.triggers",
+        "n|sch|public",
+        "n|col|public.action_runs.trigger_id",
+        "n|col|public.triggers.id",
+        "e|uniqueness|public.triggers.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "triggers"
+      ],
+      "writes": [
+        "s|fk|public.triggers.triggers_workspace_id_workspaces_id_fkey",
+        "n|fk|public.triggers.triggers_workspace_id_workspaces_id_fkey",
+        "e|fk|public.triggers.triggers_workspace_id_workspaces_id_fkey",
+        "n|con|public.triggers.triggers_workspace_id_workspaces_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.triggers",
+        "n|sch|public",
+        "n|tbl|public.workspaces",
+        "n|sch|public",
+        "n|col|public.triggers.workspace_id",
+        "n|col|public.workspaces.id",
+        "e|uniqueness|public.workspaces.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "triggers"
+      ],
+      "writes": [
+        "s|fk|public.triggers.triggers_type_id_type_defs_id_fkey",
+        "n|fk|public.triggers.triggers_type_id_type_defs_id_fkey",
+        "e|fk|public.triggers.triggers_type_id_type_defs_id_fkey",
+        "n|con|public.triggers.triggers_type_id_type_defs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.triggers",
+        "n|sch|public",
+        "n|tbl|public.type_defs",
+        "n|sch|public",
+        "n|col|public.triggers.type_id",
+        "n|col|public.type_defs.id",
+        "e|uniqueness|public.type_defs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "triggers"
+      ],
+      "writes": [
+        "s|fk|public.triggers.triggers_destination_id_destinations_id_fkey",
+        "n|fk|public.triggers.triggers_destination_id_destinations_id_fkey",
+        "e|fk|public.triggers.triggers_destination_id_destinations_id_fkey",
+        "n|con|public.triggers.triggers_destination_id_destinations_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.triggers",
+        "n|sch|public",
+        "n|tbl|public.destinations",
+        "n|sch|public",
+        "n|col|public.triggers.destination_id",
+        "n|col|public.destinations.id",
+        "e|uniqueness|public.destinations.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "triggers",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "action_runs",
+        "name": "trigger_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "workspace_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "type_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "condition",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "destination_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "enabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "triggers_ws_type_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "type_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "action_runs",
+        "name": "action_runs_trigger_id_triggers_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "trigger_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "triggers",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "triggers_workspace_id_workspaces_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspace_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "workspaces",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "triggers_type_id_type_defs_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "type_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "type_defs",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "triggers_destination_id_destinations_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "destination_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "destinations",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "triggers",
+        "name": "triggers_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

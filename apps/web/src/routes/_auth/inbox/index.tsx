@@ -12,6 +12,7 @@ import { toast } from "sonner";
 
 import { InboxItemCard } from "@/components/inbox-item-card";
 import { Pager } from "@/components/pager";
+import { RuleSuggestionsBanner } from "@/components/rule-suggestions";
 import { errorMessage } from "@/lib/errors";
 import {
   INBOX_PAGE_SIZE,
@@ -114,6 +115,7 @@ function InboxPage() {
       </div>
 
       <CaptureBox onCapture={(input) => capture.mutate(input)} pending={capture.isPending} />
+      <RuleSuggestionsBanner />
 
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b">
         {INBOX_TABS.map((t) => {

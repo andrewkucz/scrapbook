@@ -22,7 +22,7 @@ import {
   refreshable,
   textSelection,
 } from "@expo/ui/swift-ui/modifiers";
-import type { InboxItem, Route, TriageDecision } from "@scrapbook/contract";
+import type { InboxItem, Route, Sighting, TriageDecision } from "@scrapbook/contract";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -152,6 +152,7 @@ export default function InboxItemScreen() {
               onDecide={(d, label) => void decide(d, label)}
             />
           )}
+          {item.status === "new" ? null : <SeenBeforeSection item={item} />}
         </Form>
       </Host>
     </>
@@ -445,5 +446,44 @@ function MoveSuggestion({
         <Text>{moving ? "Moving…" : `Move to ${other.name}`}</Text>
       </Button>
     </VStack>
+  );
+}
+
+const SIGHTING_ICON = {
+  inbox: "tray",
+  record: "doc.text",
+  run: "paperplane",
+} as const satisfies Record<Sighting["kind"], string>;
+
+/** "Where have I seen this URL?": earlier captures, records and sends with the same URL. */
+function SeenBeforeSection({ item }: { item: InboxItem }) {
+  const query = useQuery(orpc.inbox.sightings.queryOptions({ input: { id: item.id } }));
+  const current = useQuery(orpc.me.get.queryOptions()).data?.currentWorkspaceId;
+  const found = query.data ?? [];
+  if (!found.length) return null;
+  const open = (s: Sighting) => {
+    if (s.workspaceId !== current) return;
+    if (s.kind === "inbox") router.push({ pathname: "/inbox/[id]", params: { id: s.id } });
+    if (s.kind === "record") router.push({ pathname: "/record/[id]", params: { id: s.id } });
+  };
+  return (
+    <Section title="Seen before">
+      {found.map((s) => (
+        <Button key={`${s.kind}:${s.id}`} onPress={() => open(s)} modifiers={[primary]}>
+          <HStack spacing={10}>
+            <Image systemName={SIGHTING_ICON[s.kind]} size={15} />
+            <VStack alignment="leading" spacing={2}>
+              <Text modifiers={[lineLimit(1)]}>{s.title ?? "Untitled"}</Text>
+              <Text modifiers={[secondary, footnote]}>
+                {[s.workspaceId === current ? null : s.workspaceName, s.status, relativeTime(s.at)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            </VStack>
+            <Spacer />
+          </HStack>
+        </Button>
+      ))}
+    </Section>
   );
 }

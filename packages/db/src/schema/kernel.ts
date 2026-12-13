@@ -55,6 +55,8 @@ export type WorkspaceSettings = {
   seeded?: boolean;
   /** LLM picks at or above this confidence apply without triage (default 0.6). */
   autoApplyThreshold?: number;
+  /** Rule suggestions the user dismissed (`host:<host>→<routeId>`). */
+  dismissedRuleSuggestions?: string[];
 };
 
 export const workspaces = pgTable(
@@ -264,6 +266,10 @@ export const actionRuns = pgTable(
     provider: text("provider").notNull(),
     accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
     recordId: uuid("record_id").references(() => records.id, { onDelete: "set null" }),
+    /** Set when an automation trigger started it. */
+    triggerId: uuid("trigger_id").references((): AnyPgColumn => triggers.id, {
+      onDelete: "set null",
+    }),
     /** Set when an inbox decision started it; a final failure flags the item. */
     inboxItemId: uuid("inbox_item_id").references((): AnyPgColumn => inboxItems.id, {
       onDelete: "set null",
@@ -369,6 +375,8 @@ export const inboxItems = pgTable(
     otherWorkspace: jsonb("other_workspace").$type<Record<string, unknown>>(),
     error: text("error"),
     result: jsonb("result").$type<Record<string, unknown>>(),
+    /** An agent's proposal (ADR 0022): `{kind: 'record' | 'send', ...}`. Never classified. */
+    proposal: jsonb("proposal").$type<Record<string, unknown>>(),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     ...timestamps(),
   },
@@ -435,4 +443,71 @@ export const aiCalls = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("ai_calls_ws_created_idx").on(t.workspaceId, t.createdAt)],
+);
+
+/** A replay of hand-made decisions against a model (the classifier eval harness). */
+export const classifierEvals = pgTable(
+  "classifier_evals",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    model: text("model").notNull(),
+    /** queued | running | done | failed */
+    status: text("status").notNull().default("queued"),
+    threshold: doublePrecision("threshold").notNull(),
+    /** Decision log ids to replay, fixed when the eval starts. */
+    decisionIds: jsonb("decision_ids").$type<string[]>().notNull().default([]),
+    /** One entry per replayed decision. */
+    cases: jsonb("cases").$type<Record<string, unknown>[]>().notNull().default([]),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("classifier_evals_ws_created_idx").on(t.workspaceId, t.createdAt)],
+);
+
+/**
+ * Automation: when a record of `type_id` comes to match `condition` (JSONata over
+ * `{record, previous, workspace}`), send it to `destination_id`. Edge-triggered.
+ */
+export const triggers = pgTable(
+  "triggers",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text("name").notNull(),
+    typeId: uuid("type_id")
+      .notNull()
+      .references(() => typeDefs.id, { onDelete: "cascade" }),
+    condition: text("condition").notNull(),
+    destinationId: uuid("destination_id")
+      .notNull()
+      .references(() => destinations.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(true),
+    ...timestamps(),
+  },
+  (t) => [index("triggers_ws_type_idx").on(t.workspaceId, t.typeId)],
+);
+
+/**
+ * Tokens for agents (MCP, ADR 0022). Each is bound to one workspace; only a SHA-256 of the
+ * token is stored. `canPropose` lets the agent add proposals to triage; reads are always on.
+ */
+export const agentTokens = pgTable(
+  "agent_tokens",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** First characters of the token, to tell tokens apart in the UI. */
+    prefix: text("prefix").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    canPropose: boolean("can_propose").notNull().default(false),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("agent_tokens_hash_uq").on(t.tokenHash)],
 );

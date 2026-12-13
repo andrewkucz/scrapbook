@@ -229,17 +229,22 @@ export type CredentialOption =
     }
   | { id: string; label: string; type: "bearer" }
   | { id: string; label: string; type: "basic" }
+  | { id: string; label: string; type: "hmac" }
   | { id: string; label: string; type: "oauth2"; scopes: string[] };
 
 /**
  * The ways to add an account for a connector: its spec's security schemes (an apiKey scheme
  * fixes where the key goes), then bearer, basic and a custom API key when the spec doesn't
- * already offer them.
+ * already offer them. Webhook connectors offer an HMAC signing secret first.
  */
 export function credentialOptions(
   schemes: { name: string; credential: SecurityCredential | null }[],
+  kind: "openapi" | "webhook" = "openapi",
 ): CredentialOption[] {
   const out: CredentialOption[] = [];
+  if (kind === "webhook") {
+    out.push({ id: "hmac", label: "HMAC signing secret", type: "hmac" });
+  }
   for (const s of schemes) {
     const c = s.credential;
     if (!c) continue;

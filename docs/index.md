@@ -129,6 +129,10 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0016](decisions/0016-types-lite-implementation.md)            | Types lite: field ids and keys, traits, links, type-change jobs, per-type SQL views   |
 | [0017](decisions/0017-connectors-destinations-runs.md)         | Connectors, accounts (incl. OAuth), destinations and the run log as built             |
 | [0018](decisions/0018-inbox-rules-classifier.md)               | Inbox capture, normalization, signals, rules, the LLM step and triage as built        |
+| [0019](decisions/0019-learning-loop.md)                        | Learning loop: rule suggestions, "seen before", classifier evals                      |
+| [0020](decisions/0020-outbound-automation.md)                  | Outbound automation: webhook connectors, triggers, copy as curl                       |
+| [0021](decisions/0021-view-kinds.md)                           | View kinds: saved views bound to fields by kind; geo and rank fields                  |
+| [0022](decisions/0022-agent-access-mcp.md)                     | Agent access: workspace tokens, read-only MCP server, proposals in triage             |
 
 ## Docs conventions
 

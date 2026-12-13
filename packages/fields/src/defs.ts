@@ -64,6 +64,10 @@ export const fieldOptionSchemas = {
     urlTemplate: z.string().optional(),
   }),
   image: z.object({}),
+  /** A point on a map: `{lat, lng, label?}`. */
+  geo: z.object({}),
+  /** A manual order: lower comes first. Ranked views rewrite it when you drag. */
+  rank: z.object({}),
 } as const;
 
 export type FieldKindName = keyof typeof fieldOptionSchemas;
@@ -86,6 +90,8 @@ export const FIELD_KIND_INFO: Record<FieldKindName, { label: string; description
   relation: { label: "Relation", description: "Links to records of another type" },
   externalRef: { label: "External ref", description: "An id in another system (provider + id)" },
   image: { label: "Image", description: "An image URL" },
+  geo: { label: "Location", description: "A point on a map (latitude, longitude, label)" },
+  rank: { label: "Rank", description: "A manual order you set by dragging (1 is first)" },
 };
 
 export const traitRefSchema = z.object({ id: z.uuid(), version: z.number().int() });
@@ -165,6 +171,16 @@ function fieldUnion<I extends z.ZodType<string | undefined>>(id: I) {
       kind: z.literal("image"),
       options: fieldOptionSchemas.image.prefault({}),
     }),
+    z.object({
+      ...baseField,
+      kind: z.literal("geo"),
+      options: fieldOptionSchemas.geo.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("rank"),
+      options: fieldOptionSchemas.rank.prefault({}),
+    }),
   ]);
 }
 
@@ -226,7 +242,15 @@ export type FieldValue<K extends FieldKindName> = {
   relation: string[];
   externalRef: { provider: string; id: string; url?: string };
   image: string;
+  geo: GeoPoint;
+  rank: number;
 }[K];
+
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+  label?: string;
+}
 
 export type RecordData = Record<string, unknown>;
 

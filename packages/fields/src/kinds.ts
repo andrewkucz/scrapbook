@@ -266,7 +266,78 @@ export const fieldKinds: { [K in FieldKindName]: FieldKind<K> } = {
     fromText: (t) => (isHttpUrl(t.trim()) ? ok(t.trim()) : fail(`"${t}" is not an image URL`)),
     sql: ({ data, key }) => `${data}->>${key}`,
   },
+
+  geo: {
+    kind: "geo",
+    schema: () => ({
+      type: "object",
+      required: ["lat", "lng"],
+      properties: {
+        lat: { type: "number", minimum: -90, maximum: 90 },
+        lng: { type: "number", minimum: -180, maximum: 180 },
+        label: { type: "string" },
+      },
+    }),
+    normalize: (v) => {
+      if (typeof v === "string") return parseGeoText(v) ?? v;
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        const o = { ...(v as Record<string, unknown>) };
+        // Common spellings from other systems.
+        if (o.lat === undefined && o.latitude !== undefined) o.lat = o.latitude;
+        if (o.lng === undefined) o.lng = o.lon ?? o.long ?? o.longitude;
+        for (const k of ["latitude", "longitude", "lon", "long"]) delete o[k];
+        o.lat = toNumber(o.lat);
+        o.lng = toNumber(o.lng);
+        if (o.lat === undefined) delete o.lat;
+        if (o.lng === undefined) delete o.lng;
+        if (o.label === "" || o.label === null) delete o.label;
+        return o;
+      }
+      return v;
+    },
+    toText: (v) => {
+      if (v && typeof v === "object" && "lat" in v && "lng" in v) {
+        const { lat, lng } = v as { lat: unknown; lng: unknown };
+        return `${textOf(lat)}, ${textOf(lng)}`;
+      }
+      return textOf(v);
+    },
+    fromText: (t) => {
+      const p = parseGeoText(t);
+      return p ? ok(p) : fail(`"${t}" is not a location (expected "lat, lng")`);
+    },
+    sql: ({ data, key }) =>
+      `case when jsonb_typeof(${data}->${key}) = 'object' then ${data}->${key} end`,
+  },
+
+  rank: {
+    kind: "rank",
+    schema: () => ({ type: "number" }),
+    normalize: toNumber,
+    toText: textOf,
+    fromText: (t) => {
+      const n = Number(t.trim());
+      return t.trim() !== "" && Number.isFinite(n) ? ok(n) : fail(`"${t}" is not a number`);
+    },
+    sql: ({ data, key }) =>
+      `case when jsonb_typeof(${data}->${key}) = 'number' then (${data}->>${key})::numeric end`,
+  },
 };
+
+/** Parses "lat, lng" or a map link with `@lat,lng`, `q=lat,lng` or `ll=lat,lng`. */
+export function parseGeoText(text: string): { lat: number; lng: number } | null {
+  const t = text.trim();
+  const m =
+    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/.exec(t) ??
+    /[?&](?:q|ll|query|center)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i.exec(t) ??
+    /^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/.exec(t);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
 
 export function kindOf<K extends FieldKindName>(field: FieldDefOfKind<K>): FieldKind<K>;
 export function kindOf(field: FieldDef): FieldKind<FieldKindName>;

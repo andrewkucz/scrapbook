@@ -11,6 +11,7 @@ import type {
   Credential,
   JSONSchema,
 } from "./index";
+import { type HttpRequest, applyCredential, sendHttp } from "./http";
 
 export type OpenApiDocument = Record<string, unknown>;
 
@@ -34,7 +35,6 @@ export class OpenApiSpecError extends Error {
 }
 
 const METHODS = ["get", "put", "post", "patch", "delete", "head", "options"] as const;
-const RETRYABLE_STATUS = new Set([408, 425, 429]);
 
 function isObject(v: unknown): v is Json {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -247,40 +247,6 @@ export type OpenApiProviderOptions = {
   timeoutMs?: number;
 };
 
-function applyCredential(credential: Credential, url: URL, headers: Headers) {
-  switch (credential.type) {
-    case "none":
-      return;
-    case "apiKey":
-      if (credential.in === "header") headers.set(credential.name, credential.value);
-      else url.searchParams.set(credential.name, credential.value);
-      return;
-    case "bearer":
-      headers.set("authorization", `Bearer ${credential.token}`);
-      return;
-    case "oauth2":
-      headers.set("authorization", `Bearer ${credential.accessToken}`);
-      return;
-    case "basic":
-      headers.set(
-        "authorization",
-        `Basic ${Buffer.from(`${credential.username}:${credential.password}`).toString("base64")}`,
-      );
-      return;
-  }
-}
-
-function errorMessage(status: number, statusText: string, body: unknown): string {
-  let detail = "";
-  if (isObject(body)) {
-    const m = body.message ?? body.error ?? body.detail ?? body.title;
-    if (typeof m === "string") detail = m;
-  } else if (typeof body === "string") {
-    detail = body.slice(0, 300);
-  }
-  return `${status} ${detail || statusText || "Request failed"}`.trim();
-}
-
 export class OpenApiProvider implements ActionProvider {
   readonly kind = "openapi" as const;
   readonly info: ReturnType<typeof inspectOpenApiSpec>;
@@ -320,13 +286,19 @@ export class OpenApiProvider implements ActionProvider {
     }
   }
 
-  async invoke(actionId: string, input: unknown, ctx: ActionContext): Promise<ActionResult> {
+  /**
+   * The HTTP request an action would send, without sending it. Also used for "copy as curl"
+   * (with a placeholder credential).
+   */
+  buildRequest(
+    actionId: string,
+    input: unknown,
+    credential: Credential,
+  ): { ok: true; request: HttpRequest } | { ok: false; error: string } {
     const op = this.ops.get(actionId);
-    if (!op) return { ok: false, error: `Unknown action ${actionId}`, retryable: false };
+    if (!op) return { ok: false, error: `Unknown action ${actionId}` };
     const base = this.baseUrl;
-    if (!base) {
-      return { ok: false, error: "The connector has no absolute base URL", retryable: false };
-    }
+    if (!base) return { ok: false, error: "The connector has no absolute base URL" };
     const values = isObject(input) ? input : {};
 
     let path = op.path;
@@ -335,9 +307,7 @@ export class OpenApiProvider implements ActionProvider {
     for (const p of op.params) {
       const v = values[p.name];
       if (v === undefined || v === null) {
-        if (p.required) {
-          return { ok: false, error: `Missing required parameter "${p.name}"`, retryable: false };
-        }
+        if (p.required) return { ok: false, error: `Missing required parameter "${p.name}"` };
         continue;
       }
       const str = typeof v === "object" ? JSON.stringify(v) : String(v as string | number);
@@ -350,7 +320,7 @@ export class OpenApiProvider implements ActionProvider {
     const url = new URL(base + path);
     for (const [k, v] of query) url.searchParams.append(k, v);
 
-    let body: string | undefined;
+    let body: string | null = null;
     if (op.body !== "none") {
       const paramNames = new Set(op.params.map((p) => p.name));
       const payload =
@@ -362,42 +332,19 @@ export class OpenApiProvider implements ActionProvider {
         headers.set("content-type", "application/json");
       }
     }
-    applyCredential(ctx.credential, url, headers);
-
-    const signal = AbortSignal.any([
-      ctx.signal,
-      AbortSignal.timeout(this.opts.timeoutMs ?? 60_000),
-    ]);
-    ctx.log(`${op.method.toUpperCase()} ${url.origin}${url.pathname}`);
-    let res: Response;
-    try {
-      res = await this.fetchImpl(url, { method: op.method.toUpperCase(), headers, body, signal });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return { ok: false, error: `Request failed: ${msg}`, retryable: true };
-    }
-
-    const text = await res.text().catch(() => "");
-    let parsed: unknown = text || null;
-    try {
-      parsed = text ? JSON.parse(text) : null;
-    } catch {
-      // Keep the text.
-    }
-    ctx.log(`→ ${res.status}`);
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: errorMessage(res.status, res.statusText, parsed),
-        retryable: res.status >= 500 || RETRYABLE_STATUS.has(res.status),
-        status: res.status,
-      };
-    }
-    const id = isObject(parsed) ? parsed.id : undefined;
-    return {
-      ok: true,
-      output: parsed,
-      ...(typeof id === "string" || typeof id === "number" ? { ref: { id: String(id) } } : {}),
+    const request: HttpRequest = {
+      method: op.method.toUpperCase(),
+      url: url.toString(),
+      headers,
+      body,
     };
+    applyCredential(credential, request);
+    return { ok: true, request };
+  }
+
+  async invoke(actionId: string, input: unknown, ctx: ActionContext): Promise<ActionResult> {
+    const built = this.buildRequest(actionId, input, ctx.credential);
+    if (!built.ok) return { ok: false, error: built.error, retryable: false };
+    return sendHttp(built.request, ctx, { fetch: this.fetchImpl, timeoutMs: this.opts.timeoutMs });
   }
 }

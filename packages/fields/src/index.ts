@@ -7,3 +7,4 @@ export * from "./defs";
 export * from "./kinds";
 export * from "./sql";
 export * from "./validate";
+export * from "./views";

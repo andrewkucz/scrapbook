@@ -19,7 +19,9 @@ export type Credential =
   | { type: "bearer"; token: string }
   | { type: "oauth2"; accessToken: string; expiresAt?: number; scopes: string[] }
   | { type: "apiKey"; in: "header" | "query"; name: string; value: string }
-  | { type: "basic"; username: string; password: string };
+  | { type: "basic"; username: string; password: string }
+  /** Signs the body (webhooks): `x-scrapbook-signature: sha256=HMAC(secret, "<ts>.<body>")`. */
+  | { type: "hmac"; secret: string };
 
 export interface CredentialResolver {
   /** Refreshes OAuth tokens when needed. */
@@ -85,6 +87,8 @@ export interface Source {
   ): Promise<InboundItem[]>;
 }
 
+export * from "./http";
 export * from "./mapping";
 export * from "./openapi";
 export * from "./validate";
+export * from "./webhook";

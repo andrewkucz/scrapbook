@@ -15,6 +15,7 @@ import {
   WorkspaceScope,
   accountRefreshJob,
   destinationSendJob,
+  evalJob,
   inboxProcessJob,
   setUpAllWorkspaces,
   systemJobs,
@@ -40,6 +41,7 @@ function createServices() {
     destinationSendJob(scopeFor, { box }),
     accountRefreshJob(db, box),
     inboxProcessJob(scopeFor, inboxDeps),
+    evalJob(scopeFor, { llm }),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
     connectionString: ENV.DATABASE_URL,

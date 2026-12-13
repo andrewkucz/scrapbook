@@ -15,11 +15,17 @@ import {
 } from "@scrapbook/fields/defs";
 import { z } from "zod";
 
+import { agentsContract } from "./agents";
+import { automationContract } from "./automation";
 import { inboxContract } from "./inbox";
 import { integrations } from "./integrations";
+import { viewsContract } from "./views";
 
+export * from "./agents";
+export * from "./automation";
 export * from "./inbox";
 export * from "./integrations";
+export * from "./views";
 
 export const WORKSPACE_HEADER = "x-workspace-id";
 /** The web app remembers the selected workspace in this cookie (read when the header is absent). */
@@ -398,6 +404,26 @@ const records = {
     })
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ ok: z.boolean() })),
+  /**
+   * Writes a manual order: the records in `ids` get ranks 1…n in `field` (a rank field of
+   * the type). Records left out keep their rank. Used by ranked views after a drag.
+   */
+  rank: oc
+    .route({
+      method: "POST",
+      path: "/records/rank",
+      tags: ["records"],
+      summary: "Set a manual order",
+    })
+    .input(
+      z.object({
+        typeId: z.uuid(),
+        /** Field key of a rank field. */
+        field: z.string().max(60),
+        ids: z.array(z.uuid()).min(1).max(500),
+      }),
+    )
+    .output(z.object({ updated: z.number().int() })),
 };
 
 export const contract = {
@@ -409,6 +435,9 @@ export const contract = {
   records,
   ...integrations,
   ...inboxContract,
+  ...automationContract,
+  ...viewsContract,
+  ...agentsContract,
 };
 
 export type Contract = typeof contract;

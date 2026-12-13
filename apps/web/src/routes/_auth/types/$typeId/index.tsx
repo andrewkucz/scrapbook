@@ -1,5 +1,13 @@
 import { Badge } from "@scrapbook/ui/components/badge";
 import { buttonVariants } from "@scrapbook/ui/components/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@scrapbook/ui/components/card";
 import { Input } from "@scrapbook/ui/components/input";
 import { Label } from "@scrapbook/ui/components/label";
 import { Switch } from "@scrapbook/ui/components/switch";
@@ -10,6 +18,7 @@ import { useEffect, useState } from "react";
 
 import { Pager } from "@/components/pager";
 import { RecordsTable } from "@/components/records-table";
+import { TriggersTable } from "@/components/triggers-table";
 import { PAGE_SIZE, parseRecordsSearch, recordsListInput } from "@/lib/records-search";
 import { useDebounced } from "@/lib/use-debounced";
 import { orpc } from "@/utils/orpc";
@@ -24,6 +33,9 @@ export const Route = createFileRoute("/_auth/types/$typeId/")({
       ),
       context.queryClient.ensureQueryData(
         orpc.records.list.queryOptions({ input: recordsListInput(params.typeId, deps) }),
+      ),
+      context.queryClient.ensureQueryData(
+        orpc.triggers.list.queryOptions({ input: { typeId: params.typeId } }),
       ),
     ]),
   component: TypeRecords,
@@ -113,6 +125,40 @@ function TypeRecords() {
         total={records.data?.total ?? 0}
         onPage={(p) => void navigate({ search: (s) => ({ ...s, page: p || undefined }) })}
       />
+
+      <TypeTriggers typeId={typeId} />
     </div>
+  );
+}
+
+/** What this type's records are sent on: its triggers, and a way to add one. */
+function TypeTriggers({ typeId }: { typeId: string }) {
+  const triggers = useQuery(orpc.triggers.list.queryOptions({ input: { typeId } }));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Triggers</CardTitle>
+        <CardDescription>
+          Send a record to a destination when it reaches a state, e.g. when its status becomes
+          "done".
+        </CardDescription>
+        <CardAction>
+          <Link
+            to="/triggers/new"
+            search={{ typeId }}
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            <Plus /> Add trigger
+          </Link>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="px-0">
+        <TriggersTable
+          triggers={triggers.data ?? []}
+          hideType
+          empty={triggers.isPending ? "Loading…" : "No triggers for this type."}
+        />
+      </CardContent>
+    </Card>
   );
 }

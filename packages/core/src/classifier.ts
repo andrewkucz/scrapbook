@@ -155,6 +155,8 @@ export async function classifyWithLlm(
   scope: WorkspaceScope,
   input: ClassifyInput,
   llm: LlmConfig,
+  /** Logged with the call: `classify`, or `eval` for harness replays. */
+  purpose = "classify",
 ): Promise<ClassifyResult> {
   const body = classifyRequestBody(input, llm.model);
   const started = Date.now();
@@ -191,7 +193,7 @@ export async function classifyWithLlm(
     error = `The model API call failed: ${(e as Error).message}`;
   }
   const call = await scope.insert(schema.aiCalls, {
-    purpose: "classify",
+    purpose,
     model: llm.model,
     request: body,
     response,

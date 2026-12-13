@@ -9,6 +9,7 @@ import {
 } from "@scrapbook/ui/components/table";
 import { Link, useNavigate } from "@tanstack/react-router";
 
+import { runOrigin } from "@/lib/automation";
 import { formatDuration } from "@/lib/integrations";
 
 import { RunStatusBadge } from "./integration-badges";
@@ -27,7 +28,7 @@ export function RunsTable({
 }) {
   const navigate = useNavigate();
   const show = (c: Column) => !hide.includes(c);
-  const cols = 4 + Number(show("destination")) + Number(show("target"));
+  const cols = 5 + Number(show("destination")) + Number(show("target"));
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
   return (
@@ -37,6 +38,7 @@ export function RunsTable({
           <TableHead>Status</TableHead>
           {show("destination") && <TableHead>Destination</TableHead>}
           {show("target") && <TableHead>Target</TableHead>}
+          <TableHead title="What started the run besides a person">Via</TableHead>
           <TableHead className="text-right">Attempts</TableHead>
           <TableHead>Created</TableHead>
           <TableHead className="text-right">Duration</TableHead>
@@ -75,6 +77,9 @@ export function RunsTable({
                 <RunTarget run={run} onClick={stop} />
               </TableCell>
             )}
+            <TableCell className="max-w-48 truncate">
+              <RunOriginLink run={run} onClick={stop} empty="—" />
+            </TableCell>
             <TableCell className="text-right tabular-nums">
               {run.attempts}/{run.maxAttempts}
             </TableCell>
@@ -95,6 +100,32 @@ export function RunsTable({
         )}
       </TableBody>
     </Table>
+  );
+}
+
+/**
+ * "via inbox: <route>" linking to the inbox item, or "via trigger: <name>" linking to the
+ * trigger; `empty` for runs a person (or an API call) started.
+ */
+export function RunOriginLink({
+  run,
+  onClick,
+  empty = null,
+}: {
+  run: Run;
+  onClick?: (e: React.MouseEvent) => void;
+  empty?: React.ReactNode;
+}) {
+  const origin = runOrigin(run.trigger);
+  if (!origin) return <span className="text-muted-foreground">{empty}</span>;
+  return origin.kind === "inbox" ? (
+    <Link to={origin.to} params={origin.params} onClick={onClick} className="hover:underline">
+      {origin.label}
+    </Link>
+  ) : (
+    <Link to={origin.to} params={origin.params} onClick={onClick} className="hover:underline">
+      {origin.label}
+    </Link>
   );
 }
 

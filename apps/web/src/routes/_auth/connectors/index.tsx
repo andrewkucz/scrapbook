@@ -11,7 +11,7 @@ import {
 } from "@scrapbook/ui/components/table";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Plus, TriangleAlert } from "lucide-react";
+import { Plus, TriangleAlert, Webhook } from "lucide-react";
 
 import { HealthBadge } from "@/components/integration-badges";
 import { orpc } from "@/utils/orpc";
@@ -24,6 +24,16 @@ export const Route = createFileRoute("/_auth/connectors/")({
   loader: ({ context }) => context.queryClient.ensureQueryData(orpc.connectors.list.queryOptions()),
   component: ConnectorsIndex,
 });
+
+/** The host a webhook posts to; the path may hold a token, so it isn't shown in the list. */
+function webhookHost(url: string | null): string {
+  if (!url) return "no URL";
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
 
 function ConnectorsIndex() {
   const { oauthError } = Route.useSearch();
@@ -39,8 +49,8 @@ function ConnectorsIndex() {
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        A connector turns an external system's OpenAPI spec into actions. Add accounts to hold its
-        credentials, then point destinations at its actions.
+        A connector turns an external system's OpenAPI spec into actions, or posts JSON to a webhook
+        (e.g. n8n). Add accounts to hold its credentials, then point destinations at its actions.
       </p>
       {oauthError && (
         <Alert variant="destructive">
@@ -52,7 +62,13 @@ function ConnectorsIndex() {
         <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>No connectors yet</EmptyTitle>
-            <EmptyDescription>Add one from an OpenAPI spec URL or pasted JSON.</EmptyDescription>
+            <EmptyDescription>
+              Add one from an OpenAPI spec URL or pasted JSON, or a{" "}
+              <Link to="/connectors/new" search={{ kind: "webhook" }}>
+                webhook
+              </Link>
+              .
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -62,7 +78,7 @@ function ConnectorsIndex() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Key</TableHead>
-                <TableHead>Spec</TableHead>
+                <TableHead>Spec or URL</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
                 <TableHead className="text-right">Accounts</TableHead>
                 <TableHead className="text-right">Destinations</TableHead>
@@ -91,20 +107,28 @@ function ConnectorsIndex() {
                     <code className="text-xs">{c.provider}</code>
                   </TableCell>
                   <TableCell className="max-w-64">
-                    <span className="flex items-center gap-1">
-                      {c.specError && (
-                        <TriangleAlert
-                          className="size-3.5 shrink-0 text-amber-500"
-                          aria-label="Spec failed to reload"
-                        />
-                      )}
-                      <span className="truncate">
-                        {c.specTitle ?? "Untitled"}
-                        {c.specVersion && (
-                          <span className="text-muted-foreground"> {c.specVersion}</span>
-                        )}
+                    {c.kind === "webhook" ? (
+                      <span className="flex items-center gap-1" title={c.webhookUrl ?? undefined}>
+                        <Webhook className="text-muted-foreground size-3.5 shrink-0" />
+                        <span className="text-muted-foreground shrink-0">Webhook</span>
+                        <span className="truncate">{webhookHost(c.webhookUrl)}</span>
                       </span>
-                    </span>
+                    ) : (
+                      <span className="flex items-center gap-1">
+                        {c.specError && (
+                          <TriangleAlert
+                            className="size-3.5 shrink-0 text-amber-500"
+                            aria-label="Spec failed to reload"
+                          />
+                        )}
+                        <span className="truncate">
+                          {c.specTitle ?? "Untitled"}
+                          {c.specVersion && (
+                            <span className="text-muted-foreground"> {c.specVersion}</span>
+                          )}
+                        </span>
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{c.actionCount}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.accountCount}</TableCell>

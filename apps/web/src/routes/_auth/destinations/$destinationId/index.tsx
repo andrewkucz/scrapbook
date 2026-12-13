@@ -203,12 +203,13 @@ function DestinationPage() {
           <CardHeader>
             <CardTitle>Send a URL</CardTitle>
             <CardDescription>
-              Runs as a job. To send a record, use "Send to…" on the record's page.
+              Runs as a job. To send a record (or copy its request as curl), use "Send to…" on the
+              record's page.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {d.action ? (
-              <SendUrlForm destinationId={destinationId} />
+              <SendUrlForm destinationId={destinationId} withCurl />
             ) : (
               <p className="text-muted-foreground text-sm">Fix the action first.</p>
             )}

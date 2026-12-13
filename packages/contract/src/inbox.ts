@@ -141,6 +141,23 @@ export const ruleContextSchema = z.object({
   signals: z.record(z.string(), z.unknown()),
 });
 
+/** "The last 5 links from this host went to X — make a rule?" */
+export const ruleSuggestionSchema = z.object({
+  /** Stable id for dismissing: `host:<host>→<routeId>`. */
+  key: z.string(),
+  host: z.string(),
+  routeId: z.uuid(),
+  routePath: z.array(z.string()),
+  /** Items from this host filed to the route. */
+  count: z.number().int(),
+  /** Items from this host filed anywhere (count/total = agreement). */
+  total: z.number().int(),
+  /** The condition and outcome to create, ready for `rules.create`. */
+  rule: z.object({ name: z.string(), condition: z.string(), outcome: ruleOutcomeSchema }),
+  lastAt: z.iso.datetime(),
+});
+export type RuleSuggestion = z.infer<typeof ruleSuggestionSchema>;
+
 const rules = {
   list: oc
     .route({ method: "GET", path: "/rules", tags: ["rules"], summary: "List rules" })
@@ -156,6 +173,27 @@ const rules = {
   delete: oc
     .route({ method: "DELETE", path: "/rules/{id}", tags: ["rules"], summary: "Delete a rule" })
     .input(z.object({ id: z.uuid() }))
+    .output(z.object({ ok: z.boolean() })),
+  /**
+   * Hosts whose items keep going to the same route by hand or by the LLM, with no rule yet
+   * (at least 3 items, 80% agreement, last 90 days).
+   */
+  suggestions: oc
+    .route({
+      method: "GET",
+      path: "/rules/suggestions",
+      tags: ["rules"],
+      summary: "Suggested rules from the decision log",
+    })
+    .output(z.array(ruleSuggestionSchema)),
+  dismissSuggestion: oc
+    .route({
+      method: "POST",
+      path: "/rules/suggestions/dismiss",
+      tags: ["rules"],
+      summary: "Stop suggesting a rule",
+    })
+    .input(z.object({ key: z.string().max(500) }))
     .output(z.object({ ok: z.boolean() })),
   /**
    * Evaluates a condition against an inbox item's context, or a URL's (normalized only; no
@@ -225,6 +263,30 @@ export const signalsSchema = z
   .catchall(z.unknown());
 export type Signals = z.infer<typeof signalsSchema>;
 
+/**
+ * An agent's proposal (ADR 0022). Agents never write directly: a proposal is an inbox item in
+ * triage, and nothing happens until a person accepts it.
+ */
+export const proposalSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("record"),
+    typeId: z.uuid(),
+    typeName: z.string().nullable(),
+    /** Normalized record data, as it would be saved. */
+    data: z.record(z.string(), z.unknown()),
+    /** Validation problems the data would have (it still saves leniently). */
+    issues: z.array(z.object({ field: z.string().nullable(), message: z.string() })),
+  }),
+  z.object({
+    kind: z.literal("send"),
+    destinationId: z.uuid(),
+    destinationName: z.string().nullable(),
+    recordId: z.uuid().nullable(),
+    url: z.string().nullable(),
+  }),
+]);
+export type Proposal = z.infer<typeof proposalSchema>;
+
 export const inboxItemSchema = z.object({
   id: z.uuid(),
   url: z.string().nullable(),
@@ -251,16 +313,36 @@ export const inboxItemSchema = z.object({
     .nullable(),
   /** A rule in another of your workspaces matched: the item probably belongs there. */
   otherWorkspace: z.object({ id: z.uuid(), name: z.string(), ruleName: z.string() }).nullable(),
+  /** Set for items an agent proposed; accept with the `accept` decision. */
+  proposal: proposalSchema.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
 export type InboxItem = z.infer<typeof inboxItemSchema>;
+
+export const sightingSchema = z.object({
+  kind: z.enum(["inbox", "record", "run"]),
+  id: z.uuid(),
+  workspaceId: z.uuid(),
+  workspaceName: z.string(),
+  /** Item title, record title, or destination name. */
+  title: z.string().nullable(),
+  /** Inbox or run status; null for records. */
+  status: z.string().nullable(),
+  at: z.iso.datetime(),
+});
+export type Sighting = z.infer<typeof sightingSchema>;
 
 export const triageDecisionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("route"), routeId: z.uuid() }),
   /** "Just save": an untyped record with the URL and title. */
   z.object({ kind: z.literal("save") }),
   z.object({ kind: z.literal("dismiss") }),
+  /**
+   * Accepts an agent's proposal: creates the record (with `data` if you edited it) or
+   * queues the send.
+   */
+  z.object({ kind: z.literal("accept"), data: z.record(z.string(), z.unknown()).optional() }),
 ]);
 export type TriageDecision = z.infer<typeof triageDecisionSchema>;
 
@@ -357,6 +439,19 @@ const inbox = {
     })
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ ok: z.boolean() })),
+  /**
+   * "Where have I seen this URL?": other inbox items, records and sends with the same URL,
+   * across your workspaces (except ones hidden from search).
+   */
+  sightings: oc
+    .route({
+      method: "GET",
+      path: "/inbox/{id}/sightings",
+      tags: ["inbox"],
+      summary: "Where else this URL appears",
+    })
+    .input(z.object({ id: z.uuid() }))
+    .output(z.array(sightingSchema)),
   /** Inbox health: open counts and how items were routed in the last 30 days. */
   stats: oc
     .route({ method: "GET", path: "/inbox/stats", tags: ["inbox"], summary: "Inbox health" })
@@ -413,4 +508,69 @@ const decisions = {
     .output(z.object({ items: z.array(decisionSchema), total: z.number().int() })),
 };
 
-export const inboxContract = { routes, rules, inbox, decisions };
+// ---------- Classifier evals ----------
+
+export const evalCaseSchema = z.object({
+  decisionId: z.uuid(),
+  url: z.string().nullable(),
+  title: z.string().nullable(),
+  expectedRouteId: z.uuid(),
+  predictedRouteId: z.uuid().nullable(),
+  confidence: z.number().nullable(),
+  correct: z.boolean(),
+  error: z.string().nullable(),
+});
+
+export const evalSchema = z.object({
+  id: z.uuid(),
+  model: z.string(),
+  status: z.enum(["queued", "running", "done", "failed"]),
+  /** Decisions replayed. */
+  total: z.number().int(),
+  done: z.number().int(),
+  correct: z.number().int(),
+  /** Auto-apply threshold the metrics below use. */
+  threshold: z.number(),
+  /** Cases at or above the threshold (would have been auto-applied)… */
+  confident: z.number().int(),
+  /** …and how many of those were right. */
+  confidentCorrect: z.number().int(),
+  perRoute: z.array(
+    z.object({
+      routeId: z.uuid(),
+      path: z.array(z.string()),
+      total: z.number().int(),
+      correct: z.number().int(),
+    }),
+  ),
+  cases: z.array(evalCaseSchema),
+  error: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+});
+export type ClassifierEval = z.infer<typeof evalSchema>;
+
+const evals = {
+  list: oc
+    .route({ method: "GET", path: "/evals", tags: ["decisions"], summary: "Classifier evals" })
+    .output(z.array(evalSchema.omit({ cases: true }))),
+  get: oc
+    .route({ method: "GET", path: "/evals/{id}", tags: ["decisions"], summary: "One eval" })
+    .input(z.object({ id: z.uuid() }))
+    .output(evalSchema),
+  /**
+   * Replays your hand-made decisions (the ground truth) against a model, in the background.
+   * Each case is one LLM call, so this costs money: `limit` caps it.
+   */
+  start: oc
+    .route({ method: "POST", path: "/evals", tags: ["decisions"], summary: "Evaluate a model" })
+    .input(
+      z.object({
+        model: z.string().max(200).optional(),
+        limit: z.number().int().min(1).max(500).default(50),
+      }),
+    )
+    .output(evalSchema),
+};
+
+export const inboxContract = { routes, rules, inbox, decisions, evals };

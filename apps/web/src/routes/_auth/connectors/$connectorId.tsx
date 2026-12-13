@@ -29,6 +29,7 @@ import { ConnectorForm } from "@/components/connector-form";
 import { HealthBadge } from "@/components/integration-badges";
 import { OAuthAppForm } from "@/components/oauth-app-form";
 import { RunsTable } from "@/components/runs-table";
+import { SIGNATURE_HEADERS, WEBHOOK_HEADERS, webhookActionId } from "@/lib/automation";
 import { errorMessage } from "@/lib/errors";
 import { formatDuration, isPending, pollWhilePending } from "@/lib/integrations";
 import { client, orpc } from "@/utils/orpc";
@@ -146,11 +147,15 @@ function ConnectorPage() {
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
-        <SpecCard
-          connector={connector}
-          reload={() => reload.mutate()}
-          reloading={reload.isPending}
-        />
+        {connector.kind === "webhook" ? (
+          <WebhookCard connector={connector} onEdit={() => setEditing(true)} />
+        ) : (
+          <SpecCard
+            connector={connector}
+            reload={() => reload.mutate()}
+            reloading={reload.isPending}
+          />
+        )}
         <HealthCard connector={connector} />
       </div>
 
@@ -248,6 +253,61 @@ function SpecCard({
           </Fact>
           <Fact label="Actions">{connector.actionCount}</Fact>
         </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** A webhook connector: where it POSTs, its one action, and what each request carries. */
+function WebhookCard({ connector, onEdit }: { connector: Connector; onEdit: () => void }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Webhook</CardTitle>
+        <CardAction>
+          <Button size="sm" variant="outline" onClick={onEdit}>
+            <Pencil /> Change URL
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-3 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          <Fact label="URL">
+            {connector.webhookUrl ? (
+              <code className="text-xs break-all">{connector.webhookUrl}</code>
+            ) : (
+              <span className="text-destructive">None</span>
+            )}
+          </Fact>
+          <Fact label="Action">
+            <code className="text-xs">{webhookActionId(connector.provider)}</code>
+          </Fact>
+        </dl>
+        <div className="text-muted-foreground grid gap-1 text-xs">
+          <p>
+            Each send POSTs the destination's mapping output as the JSON body, with these headers:
+          </p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+            {WEBHOOK_HEADERS.map((h) => (
+              <div key={h.name} className="contents">
+                <dt>
+                  <code className="text-foreground">{h.name}</code>
+                </dt>
+                <dd>{h.help}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            With an HMAC account, it also sends{" "}
+            {SIGNATURE_HEADERS.map((h, i) => (
+              <span key={h.name}>
+                {i > 0 && " and "}
+                <code className="text-foreground">{h.name}</code>
+              </span>
+            ))}
+            . A bearer token or API-key header works too. Failed sends retry and show under runs.
+          </p>
+        </div>
       </CardContent>
     </Card>
   );
@@ -379,7 +439,11 @@ function AccountsCard({ connector }: { connector: Connector }) {
           </Alert>
         )}
         {accounts.data?.length === 0 && (
-          <p className="text-muted-foreground">No accounts yet. Actions run without credentials.</p>
+          <p className="text-muted-foreground">
+            {connector.kind === "webhook"
+              ? "No accounts yet. Requests go unsigned; add an HMAC signing secret so the receiver can tell they came from here."
+              : "No accounts yet. Actions run without credentials."}
+          </p>
         )}
         <ul className="divide-border grid divide-y">
           {accounts.data?.map((a) => (
@@ -434,7 +498,9 @@ function ActionsCard({ connector }: { connector: Connector }) {
       <CardHeader>
         <CardTitle>Actions</CardTitle>
         <CardDescription>
-          Each operation in the spec is an action. Expand one to see its input.
+          {connector.kind === "webhook"
+            ? "A webhook has one action. Its input is whatever JSON the destination's mapping builds."
+            : "Each operation in the spec is an action. Expand one to see its input."}
         </CardDescription>
       </CardHeader>
       <CardContent>

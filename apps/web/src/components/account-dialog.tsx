@@ -14,9 +14,16 @@ import { Label } from "@scrapbook/ui/components/label";
 import { NativeSelect, NativeSelectOption } from "@scrapbook/ui/components/native-select";
 import { Switch } from "@scrapbook/ui/components/switch";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Copy, Dices } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import {
+  HMAC_MIN_LENGTH,
+  SIGNATURE_HEADERS,
+  generateSecret,
+  hmacSecretProblem,
+} from "@/lib/automation";
 import { errorMessage } from "@/lib/errors";
 import { type CredentialOption, credentialOptions } from "@/lib/integrations";
 import { client, orpc } from "@/utils/orpc";
@@ -36,9 +43,80 @@ function toCredential(option: CredentialOption, s: Secrets): CredentialInput | n
       return s.username.trim()
         ? { type: "basic", username: s.username.trim(), password: s.value }
         : null;
+    case "hmac":
+      return s.value.length >= HMAC_MIN_LENGTH ? { type: "hmac", secret: s.value } : null;
     case "oauth2":
       return null;
   }
+}
+
+/**
+ * A signing secret: typed or generated, and shown while you're here so it can be copied
+ * into the receiver. Afterwards only its hint is shown, like any credential.
+ */
+function HmacFields({ secret, onChange }: { secret: string; onChange: (s: string) => void }) {
+  const problem = hmacSecretProblem(secret);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(secret);
+      toast.success("Secret copied");
+    } catch {
+      toast.error("Couldn't copy; select the secret and copy it yourself");
+    }
+  };
+  return (
+    <div className="grid gap-1">
+      <Label htmlFor="cred-value">Signing secret</Label>
+      <div className="flex gap-2">
+        <Input
+          id="cred-value"
+          className="font-mono text-xs"
+          autoComplete="off"
+          spellCheck={false}
+          value={secret}
+          aria-invalid={!!problem || undefined}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <Button type="button" variant="outline" onClick={() => onChange(generateSecret())}>
+          <Dices /> Generate
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Copy the secret"
+          disabled={!secret}
+          onClick={() => void copy()}
+        >
+          <Copy />
+        </Button>
+      </div>
+      <p className={problem ? "text-destructive text-xs" : "text-muted-foreground text-xs"}>
+        {problem ??
+          `At least ${HMAC_MIN_LENGTH} characters. Copy it into the receiver now: it's stored encrypted and never shown again.`}
+      </p>
+      <div className="text-muted-foreground grid gap-1 text-xs">
+        <span>Each request is signed with two headers:</span>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+          {SIGNATURE_HEADERS.map((h) => (
+            <div key={h.name} className="contents">
+              <dt>
+                <code className="text-foreground">{h.name}</code>
+              </dt>
+              <dd className="break-words">
+                <code>{h.help}</code>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <span>
+          <code>body</code> is the raw request body. The receiver recomputes the HMAC with the same
+          secret, compares it in constant time and rejects old timestamps (e.g. older than 5
+          minutes).
+        </span>
+      </div>
+    </div>
+  );
 }
 
 /** The inputs for one credential option. Secrets are typed in, never shown back. */
@@ -123,6 +201,8 @@ function CredentialFields({
           </div>
         </>
       );
+    case "hmac":
+      return <HmacFields secret={secrets.value} onChange={(value) => set({ value })} />;
     case "oauth2":
       return null;
   }
@@ -146,7 +226,7 @@ export function AccountDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const all = credentialOptions(connector.securitySchemes);
+  const all = credentialOptions(connector.securitySchemes, connector.kind);
   // An OAuth account's tokens can only be replaced by connecting again.
   const options = account ? all.filter((o) => o.type !== "oauth2") : all;
   const initial =
@@ -222,7 +302,7 @@ export function AccountDialog({
         onOpenChange(o);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {account ? `Edit ${account.label}` : `Add a ${connector.name} account`}

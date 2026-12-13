@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
 import { DecisionsTable } from "@/components/decisions-table";
+import { DecisionsTabs } from "@/components/evals";
 import { Pager } from "@/components/pager";
 import {
   DECIDED_BY,
@@ -14,7 +15,7 @@ import { orpc } from "@/utils/orpc";
 
 const DECIDED_BY_LABEL = { rule: "Rules", llm: "LLM", user: "You (triage)" } as const;
 
-export const Route = createFileRoute("/_auth/decisions")({
+export const Route = createFileRoute("/_auth/decisions/")({
   validateSearch: parseDecisionsSearch,
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) =>
@@ -42,6 +43,7 @@ function DecisionsPage() {
           {total} {total === 1 ? "decision" : "decisions"}
         </span>
       </div>
+      <DecisionsTabs current="log" />
       <p className="text-muted-foreground text-sm">
         Every routing decision, with the signals and candidates it was made from: by a{" "}
         <Link to="/rules" className="underline">

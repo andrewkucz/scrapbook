@@ -176,3 +176,72 @@ describe("RPC /api/rpc", () => {
     expect(job.state).toBe("created");
   });
 });
+
+/** Every inbox/automation procedure's output must pass the contract's validation. */
+describe("Phase 3–5 procedures through the contract", () => {
+  const client: ApiClient = createORPCClient(
+    new RPCLink({
+      url: `${BASE}/api/rpc`,
+      headers: () => ({ "x-api-key": apiKey }),
+      fetch: (request) => api.handleRpc(request as Request),
+    }),
+  );
+
+  it("captures, lists and reports on the inbox", async () => {
+    expect((await client.me.get()).ai).toEqual({ configured: false, model: expect.any(String) });
+    expect(await client.routes.addStarter()).toEqual({ routes: 6, rules: 4 });
+    const routes = await client.routes.list();
+    expect(routes.find((r) => r.isGroup)?.label).toBe("Media");
+    const item = await client.inbox.capture({ text: "see https://example.com/a?utm_source=x" });
+    // This test runtime has no inbox worker queue: capture still succeeds (into triage).
+    expect(item).toMatchObject({ normalizedUrl: "https://example.com/a" });
+    expect(["new", "triage"]).toContain(item.status);
+    expect((await client.inbox.list({ status: "open" })).items.map((i) => i.id)).toContain(item.id);
+    await client.inbox.stats();
+    await client.inbox.sightings({ id: item.id });
+    await client.rules.list();
+    await client.rules.suggestions();
+    await client.decisions.list({});
+    await client.evals.list();
+    const saved = await client.inbox.decide({ id: item.id, decision: { kind: "save" } });
+    expect(saved.status).toBe("done");
+  });
+
+  it("sets up a signed webhook, a trigger and copy-as-curl", async () => {
+    const connector = await client.connectors.create({
+      name: "Api hook",
+      kind: "webhook",
+      webhookUrl: "https://hooks.example/in",
+    });
+    expect(connector.kind).toBe("webhook");
+    const account = await client.accounts.create({
+      provider: connector.provider,
+      label: "Signing",
+      credential: { type: "hmac", secret: "0123456789abcdef0123" },
+    });
+    expect(account.credentialType).toBe("hmac");
+    expect((await client.accounts.list({})).map((a) => a.id)).toContain(account.id);
+    const type = await client.types.create({
+      name: "Api tasks",
+      fields: [{ key: "title", name: "Title", kind: "text" }],
+    });
+    const dest = await client.destinations.create({
+      name: "Api hook send",
+      actionId: `webhook:${connector.provider}:send`,
+      accountId: account.id,
+      mapping: `{"title": record.title}`,
+    });
+    const trigger = await client.triggers.create({
+      name: "Any title",
+      typeId: type.id,
+      condition: "$exists(record.title)",
+      destinationId: dest.id,
+    });
+    expect((await client.triggers.list({})).map((t) => t.id)).toContain(trigger.id);
+    const record = await client.records.create({ typeId: type.id, data: { title: "Hi" } });
+    const out = await client.destinations.curl({ id: dest.id, recordId: record.id });
+    expect(out.curl).toContain("sha256=$SIGNATURE");
+    const runs = await client.runs.list({ recordId: record.id });
+    expect(runs.items[0]?.trigger.via).toMatchObject({ kind: "trigger", id: trigger.id });
+  });
+});

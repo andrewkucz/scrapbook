@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { errorMessage, isConflict } from "./errors";
+import { errorMessage, isConflict, isNotFound } from "./errors";
 
 const withIssues = (message: string, issues: unknown[]) =>
   Object.assign(new Error(message), { data: { issues } });
@@ -51,5 +51,16 @@ describe("isConflict", () => {
     expect(isConflict({ status: 409 })).toBe(true);
     expect(isConflict(Object.assign(new Error("Nope"), { code: "NOT_FOUND" }))).toBe(false);
     expect(isConflict(null)).toBe(false);
+  });
+});
+
+describe("isNotFound", () => {
+  it("recognizes a 404 by code or status", () => {
+    expect(isNotFound(Object.assign(new Error("Gone"), { code: "NOT_FOUND", status: 404 }))).toBe(
+      true,
+    );
+    expect(isNotFound({ status: 404 })).toBe(true);
+    expect(isNotFound(Object.assign(new Error("In use"), { code: "CONFLICT" }))).toBe(false);
+    expect(isNotFound(undefined)).toBe(false);
   });
 });

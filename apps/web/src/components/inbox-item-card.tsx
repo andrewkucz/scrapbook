@@ -45,11 +45,13 @@ import {
   sourceLabel,
   truncate,
 } from "@/lib/inbox";
+import { wantsSightings } from "@/lib/learning";
 import { client, orpc } from "@/utils/orpc";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { DecidedByBadge, InboxStatusBadge } from "./inbox-badges";
 import { RunStatusBadge } from "./integration-badges";
+import { Sightings } from "./sightings";
 
 /** Puts a changed item into every cached inbox query, then refreshes lists, counts and logs. */
 function useItemUpdated() {
@@ -125,6 +127,7 @@ export function InboxItemCard({
   selected,
   onSelect,
   linkTitle = true,
+  alwaysShowSightings = false,
   onDeleted,
 }: {
   item: InboxItem;
@@ -134,6 +137,8 @@ export function InboxItemCard({
   onSelect?: () => void;
   /** Link the title to the item's page (off on that page itself). */
   linkTitle?: boolean;
+  /** Show "Seen before" whatever the status (on the item's page); else only in triage or failed. */
+  alwaysShowSightings?: boolean;
   onDeleted?: () => void;
 }) {
   const actions = useInboxActions();
@@ -244,6 +249,8 @@ export function InboxItemCard({
           </span>
         </Notice>
       )}
+
+      <Sightings itemId={item.id} enabled={wantsSightings(item.status, alwaysShowSightings)} />
 
       {item.status === "new" && (
         <p className="text-muted-foreground text-xs">Fetching signals and classifying…</p>

@@ -1,11 +1,14 @@
 /**
- * Connector instances (ADR 0009). Phase 2 has one kind, `openapi`: a spec loaded from a URL
- * (or pasted), cached in the row, and parsed into actions on demand.
+ * Connector instances (ADR 0009). Kinds:
+ * - `openapi`: a spec loaded from a URL (or pasted), cached in the row, parsed into actions
+ *   on demand.
+ * - `webhook`: one action that POSTs JSON to a URL (n8n and other receivers).
  */
 import {
   type ActionDescriptor,
   OpenApiProvider,
   OpenApiSpecError,
+  WebhookProvider,
   securitySchemesOf,
 } from "@scrapbook/connectors";
 import type { Connector, ConnectorHealth } from "@scrapbook/contract";
@@ -18,7 +21,14 @@ import { oauthConfigOf } from "./oauth";
 import type { WorkspaceScope } from "./scope";
 
 type ConnectorRow = typeof schema.connectors.$inferSelect;
-type ConnectorConfig = { specUrl?: string | null; baseUrl?: string | null };
+type ConnectorConfig = {
+  specUrl?: string | null;
+  baseUrl?: string | null;
+  webhookUrl?: string | null;
+};
+
+/** What every connector kind's provider offers. */
+export type HttpProvider = OpenApiProvider | WebhookProvider;
 
 export type IntegrationDeps = {
   /** Used to load specs and call actions; tests pass a fake. */
@@ -51,23 +61,45 @@ export async function fetchSpec(url: string, fetchImpl: typeof fetch = fetch): P
 }
 
 // Parsed providers, keyed by connector id + updatedAt so edits invalidate them.
-const providerCache = new Map<string, { version: number; provider: OpenApiProvider }>();
+const providerCache = new Map<string, { version: number; provider: HttpProvider }>();
 
-export function providerFor(row: ConnectorRow, deps: IntegrationDeps = {}): OpenApiProvider {
-  if (!row.spec) throw new ValidationError(`Connector "${row.name}" has no spec loaded`);
+export function providerFor(row: ConnectorRow, deps: IntegrationDeps = {}): HttpProvider {
   const version = row.updatedAt.getTime();
   const cached = providerCache.get(row.id);
   if (cached && cached.version === version && !deps.fetch) return cached.provider;
   const config = row.config as ConnectorConfig;
-  const provider = new OpenApiProvider({
-    provider: row.provider,
-    spec: row.spec,
-    baseUrl: config.baseUrl,
-    specUrl: config.specUrl,
-    fetch: deps.fetch,
-  });
+  let provider: HttpProvider;
+  if (row.kind === "webhook") {
+    if (!config.webhookUrl) throw new ValidationError(`Connector "${row.name}" has no URL`);
+    provider = new WebhookProvider({
+      provider: row.provider,
+      name: row.name,
+      url: config.webhookUrl,
+      fetch: deps.fetch,
+    });
+  } else {
+    if (!row.spec) throw new ValidationError(`Connector "${row.name}" has no spec loaded`);
+    provider = new OpenApiProvider({
+      provider: row.provider,
+      spec: row.spec,
+      baseUrl: config.baseUrl,
+      specUrl: config.specUrl,
+      fetch: deps.fetch,
+    });
+  }
   if (!deps.fetch) providerCache.set(row.id, { version, provider });
   return provider;
+}
+
+function checkWebhookUrl(url: string) {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("not http");
+  } catch {
+    throw new ValidationError("The webhook URL must be an http(s) URL", [
+      { field: "webhookUrl", message: "Invalid URL" },
+    ]);
+  }
 }
 
 function checkSpec(provider: string, spec: unknown): Record<string, unknown> {
@@ -182,9 +214,12 @@ async function toConnectors(scope: WorkspaceScope, rows: ConnectorRow[]): Promis
     let version: string | null = null;
     let effectiveBaseUrl: string | null = null;
     let securitySchemes: Connector["securitySchemes"] = [];
-    if (row.spec) {
+    if (row.kind === "webhook") {
+      actionCount = config.webhookUrl ? 1 : 0;
+      effectiveBaseUrl = config.webhookUrl ?? null;
+    } else if (row.spec) {
       try {
-        const provider = providerFor(row);
+        const provider = providerFor(row) as OpenApiProvider;
         actionCount = provider.actionCount;
         title = provider.info.title;
         version = provider.info.version || null;
@@ -198,8 +233,9 @@ async function toConnectors(scope: WorkspaceScope, rows: ConnectorRow[]): Promis
     return {
       id: row.id,
       provider: row.provider,
-      kind: "openapi",
+      kind: row.kind === "webhook" ? "webhook" : "openapi",
       name: row.name,
+      webhookUrl: config.webhookUrl ?? null,
       specUrl: config.specUrl ?? null,
       baseUrl: config.baseUrl ?? null,
       effectiveBaseUrl,
@@ -248,6 +284,8 @@ export async function getConnector(scope: WorkspaceScope, id: string): Promise<C
 
 type ConnectorInput = {
   name: string;
+  kind?: "openapi" | "webhook";
+  webhookUrl?: string | null;
   provider?: string;
   specUrl?: string | null;
   spec?: Record<string, unknown> | null;
@@ -264,6 +302,17 @@ export async function createConnector(
     where: eq(schema.connectors.provider, provider),
   });
   if (clash.length) throw new ConflictError(`A connector with key "${provider}" already exists`);
+  if (input.kind === "webhook") {
+    if (!input.webhookUrl) throw new ValidationError("Give the webhook's URL");
+    checkWebhookUrl(input.webhookUrl);
+    const row = await scope.insert(schema.connectors, {
+      provider,
+      kind: "webhook",
+      name: input.name,
+      config: { webhookUrl: input.webhookUrl },
+    });
+    return getConnector(scope, row.id);
+  }
   if (!input.spec && !input.specUrl) throw new ValidationError("Give a spec URL or paste a spec");
   const spec = checkSpec(provider, input.spec ?? (await fetchSpec(input.specUrl!, deps.fetch)));
   const row = await scope.insert(schema.connectors, {
@@ -285,6 +334,14 @@ export async function updateConnector(
 ): Promise<Connector> {
   const row = await requireConnector(scope, id);
   const config = row.config as ConnectorConfig;
+  if (row.kind === "webhook") {
+    if (input.webhookUrl) checkWebhookUrl(input.webhookUrl);
+    await scope.update(schema.connectors, id, {
+      ...(input.name ? { name: input.name } : {}),
+      config: { ...config, webhookUrl: input.webhookUrl || config.webhookUrl },
+    });
+    return getConnector(scope, id);
+  }
   const next: ConnectorConfig = {
     ...config,
     specUrl: input.specUrl === undefined ? config.specUrl : input.specUrl,
@@ -309,6 +366,7 @@ export async function reloadConnector(
   deps: IntegrationDeps = {},
 ): Promise<Connector> {
   const row = await requireConnector(scope, id);
+  if (row.kind === "webhook") throw new ValidationError("Webhook connectors have no spec");
   const { specUrl } = row.config as ConnectorConfig;
   if (!specUrl) throw new ValidationError("This connector's spec was pasted; paste a new one");
   try {
@@ -349,7 +407,7 @@ export async function findAction(
   deps: IntegrationDeps = {},
 ): Promise<{
   connector: ConnectorRow;
-  provider: OpenApiProvider;
+  provider: HttpProvider;
   action: ActionDescriptor;
 } | null> {
   const [kind, providerKey] = actionId.split(":");
@@ -357,8 +415,13 @@ export async function findAction(
   const [connector] = await scope.findMany(schema.connectors, {
     where: and(eq(schema.connectors.kind, kind), eq(schema.connectors.provider, providerKey)),
   });
-  if (!connector?.spec) return null;
-  const provider = providerFor(connector, deps);
+  if (!connector) return null;
+  let provider: HttpProvider;
+  try {
+    provider = providerFor(connector, deps);
+  } catch {
+    return null; // No spec loaded, or no URL.
+  }
   const action = provider.get(actionId);
   return action ? { connector, provider, action } : null;
 }

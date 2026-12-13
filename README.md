@@ -57,6 +57,8 @@ curl -H "x-api-key: sb_…" -H 'content-type: application/json' \
   -d '{"url": "https://vm.tiktok.com/…"}' http://localhost:3001/api/v1/inbox
 ```
 
+**Learning.** `/rules` suggests a rule once a host's items keep going to the same route (3+ items, 80% agreement over 90 days). An item's page shows where its URL has been **seen before**. With an OpenRouter key, **Decisions → Evals** replays past human decisions against a model (`CLASSIFIER_MODEL` or one you name) and reports accuracy and how often auto-apply would have been right; each case is one paid LLM call.
+
 ## Sending to another app (destinations)
 
 1. **Connectors → Add connector**: paste an OpenAPI spec URL (e.g. Recitree's `https://recitree.akucz.com/api/openapi.json`). Its actions are listed on the connector page.
@@ -65,6 +67,12 @@ curl -H "x-api-key: sb_…" -H 'content-type: application/json' \
 4. Send from a record's **Send to…** menu or the destination's **Send a URL** form. Each send is a background job. Its run appears under **Runs** with its attempts and log, and retryable failures (network, 429, 5xx) are retried 3 times with backoff. The connector page shows health over the last 7 days.
 
 To try this without external services, point a connector at scrapbook's own spec (`http://localhost:3001/api/v1/openapi.json`) with an API key from **Settings → API keys**.
+
+### Webhooks and triggers
+
+- A **webhook connector** has one action that POSTs the destination's mapping output as JSON to its URL, with an `x-scrapbook-delivery` header (the run id, for idempotency). Give it an **HMAC signing secret** account to sign requests: `x-scrapbook-timestamp: <unix seconds>` and `x-scrapbook-signature: sha256=<hex HMAC-SHA256(secret, "<timestamp>.<body>")>`. Verify by recomputing over the raw body and rejecting old timestamps.
+- A **trigger** (`/triggers`) sends a record to a destination when a JSONata condition over `{record, previous, workspace}` becomes true: on create, or when an edit turns it from false to true (e.g. `record.data.status = "done"`). Edits that keep it true don't send again. Runs started by a trigger or an inbox route say so.
+- **Copy as curl** on a destination or the **Send to…** menu renders the exact request a send would make, with secrets as shell variables (`$API_KEY`, `$TOKEN`, `$SIGNATURE`).
 
 ## Commands
 

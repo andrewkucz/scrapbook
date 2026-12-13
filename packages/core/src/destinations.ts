@@ -9,7 +9,10 @@ import {
   MappingError,
   compileMapping,
   evaluateMapping,
+  placeholderCredential,
+  requestJson,
   suggestMapping as suggestFromSchema,
+  toCurl,
   validateActionInput,
 } from "@scrapbook/connectors";
 import type { Destination, Run } from "@scrapbook/contract";
@@ -307,6 +310,32 @@ export async function previewMapping(
   return { context, ...mapped, ok: mapped.issues.length === 0 };
 }
 
+/** "Copy as curl": the request a send would make, with the secret replaced by placeholders. */
+export async function renderCurl(
+  scope: WorkspaceScope,
+  input: { id: string; recordId?: string | null; url?: string | null },
+  deps: DestinationDeps,
+): Promise<{
+  curl: string | null;
+  request: ReturnType<typeof requestJson> | null;
+  issues: Issue[];
+}> {
+  const dest = await requireDestination(scope, input.id);
+  const context = await mappingContext(scope, input);
+  const mapped = await mapInput(scope, dest.actionId, dest.mapping, context, deps);
+  if (mapped.issues.length) return { curl: null, request: null, issues: mapped.issues };
+  const found = (await findAction(scope, dest.actionId, deps))!;
+  let credential: Credential = { type: "none" };
+  if (dest.accountId) {
+    // Only the credential's shape is used; its secret never leaves the box.
+    const account = await scope.findById(schema.accounts, dest.accountId);
+    if (account) credential = placeholderCredential(deps.box.open<Credential>(account.credentials));
+  }
+  const built = found.provider.buildRequest(dest.actionId, mapped.input, credential);
+  if (!built.ok) return { curl: null, request: null, issues: [{ path: "", message: built.error }] };
+  return { curl: toCurl(built.request), request: requestJson(built.request), issues: [] };
+}
+
 // ---------- Runs ----------
 
 type LogEntry = { at: string; attempt: number; message: string };
@@ -315,7 +344,11 @@ function toRun(
   row: RunRow,
   names: { destination?: string | null; record?: string | null } = {},
 ): Run {
-  const trigger = row.trigger as { kind?: string; url?: string | null };
+  const trigger = row.trigger as {
+    kind?: string;
+    url?: string | null;
+    via?: Run["trigger"]["via"];
+  };
   return {
     id: row.id,
     destinationId: row.destinationId,
@@ -325,7 +358,11 @@ function toRun(
     accountId: row.accountId,
     recordId: row.recordId,
     recordTitle: names.record ?? null,
-    trigger: { kind: trigger.kind === "url" ? "url" : "record", url: trigger.url ?? null },
+    trigger: {
+      kind: trigger.kind === "url" ? "url" : "record",
+      url: trigger.url ?? null,
+      via: trigger.via ?? null,
+    },
     status: row.status as Run["status"],
     attempts: row.attempts,
     maxAttempts: row.maxAttempts,
@@ -428,6 +465,8 @@ export async function sendToDestination(
     url?: string | null;
     /** The inbox item whose decision started this send; a final failure flags it. */
     inboxItemId?: string | null;
+    /** The automation trigger that started it. */
+    via?: { kind: "inbox" | "trigger"; id: string; name: string | null } | null;
   },
   deps: DestinationDeps,
 ): Promise<Run> {
@@ -442,9 +481,13 @@ export async function sendToDestination(
     accountId: dest.accountId,
     recordId: input.recordId ?? null,
     inboxItemId: input.inboxItemId ?? null,
-    trigger: input.recordId
-      ? { kind: "record", url: input.url ?? null }
-      : { kind: "url", url: input.url },
+    triggerId: input.via?.kind === "trigger" ? input.via.id : null,
+    trigger: {
+      ...(input.recordId
+        ? { kind: "record", url: input.url ?? null }
+        : { kind: "url", url: input.url }),
+      ...(input.via ? { via: input.via } : {}),
+    },
     maxAttempts: SEND_RETRY_LIMIT + 1,
   });
   await enqueue(scope, row.id, deps);

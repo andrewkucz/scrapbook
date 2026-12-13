@@ -2,6 +2,29 @@ import { implement, ORPCError } from "@orpc/server";
 import { WORKSPACE_COOKIE, WORKSPACE_HEADER, contract } from "@scrapbook/contract";
 import {
   DEFAULT_CLASSIFIER_MODEL,
+  createTrigger,
+  deleteTrigger,
+  fireTriggers,
+  listTriggers,
+  listAgentTokens,
+  createAgentToken,
+  deleteAgentToken,
+  listViews,
+  getView,
+  createView,
+  updateView,
+  deleteView,
+  reorderViews,
+  rankRecords,
+  renderCurl,
+  testTrigger,
+  updateTrigger,
+  dismissRuleSuggestion,
+  getEval,
+  listEvals,
+  ruleSuggestions,
+  sightings,
+  startEval,
   addStarterRoutes,
   captureInboxItem,
   createRoute,
@@ -226,15 +249,27 @@ export const router = os.router({
   records: {
     list: scoped.records.list.handler(({ input, context }) => listRecords(context.scope, input)),
     get: scoped.records.get.handler(({ input, context }) => getRecord(context.scope, input.id)),
-    create: scoped.records.create.handler(({ input, context }) =>
-      createRecord(context.scope, { ...input, source: { kind: "api" } }),
-    ),
-    update: scoped.records.update.handler(({ input, context }) =>
-      updateRecord(context.scope, input.id, input.data),
-    ),
+    create: scoped.records.create.handler(async ({ input, context }) => {
+      const record = await createRecord(context.scope, { ...input, source: { kind: "api" } });
+      await fireTriggers(context.scope, null, record, inboxDeps(context));
+      return record;
+    }),
+    update: scoped.records.update.handler(async ({ input, context }) => {
+      const before = await getRecord(context.scope, input.id);
+      const record = await updateRecord(context.scope, input.id, input.data);
+      await fireTriggers(context.scope, before, record, inboxDeps(context));
+      return record;
+    }),
     delete: scoped.records.delete.handler(async ({ input, context }) => ({
       ok: await deleteRecord(context.scope, input.id),
     })),
+    rank: scoped.records.rank.handler(async ({ input, context }) => {
+      const changed = await rankRecords(context.scope, input);
+      for (const { before, after } of changed) {
+        await fireTriggers(context.scope, before, after, inboxDeps(context));
+      }
+      return { updated: changed.length };
+    }),
   },
   connectors: {
     list: scoped.connectors.list.handler(({ context }) => listConnectors(context.scope)),
@@ -304,6 +339,9 @@ export const router = os.router({
     preview: scoped.destinations.preview.handler(({ input, context }) =>
       previewMapping(context.scope, input),
     ),
+    curl: scoped.destinations.curl.handler(({ input, context }) =>
+      renderCurl(context.scope, input, { box: context.box }),
+    ),
     send: scoped.destinations.send.handler(({ input, context }) =>
       sendToDestination(context.scope, input, { box: context.box, jobs: context.jobs }),
     ),
@@ -338,6 +376,11 @@ export const router = os.router({
     delete: scoped.rules.delete.handler(async ({ input, context }) => ({
       ok: await deleteRule(context.scope, input.id),
     })),
+    suggestions: scoped.rules.suggestions.handler(({ context }) => ruleSuggestions(context.scope)),
+    dismissSuggestion: scoped.rules.dismissSuggestion.handler(async ({ input, context }) => {
+      await dismissRuleSuggestion(context.scope, input.key);
+      return { ok: true };
+    }),
     test: scoped.rules.test.handler(async ({ input, context }) =>
       testRules(context.scope, await ruleContextFor(context.scope, input), input.condition),
     ),
@@ -372,10 +415,56 @@ export const router = os.router({
       ok: await deleteInboxItem(context.scope, input.id),
     })),
     stats: scoped.inbox.stats.handler(({ context }) => inboxStats(context.scope)),
+    sightings: scoped.inbox.sightings.handler(({ input, context }) =>
+      sightings(context.scope, input.id),
+    ),
   },
   decisions: {
     list: scoped.decisions.list.handler(({ input, context }) =>
       listDecisions(context.scope, input),
+    ),
+  },
+  triggers: {
+    list: scoped.triggers.list.handler(({ input, context }) => listTriggers(context.scope, input)),
+    create: scoped.triggers.create.handler(({ input, context }) =>
+      createTrigger(context.scope, input),
+    ),
+    update: scoped.triggers.update.handler(({ input: { id, ...input }, context }) =>
+      updateTrigger(context.scope, id, input),
+    ),
+    delete: scoped.triggers.delete.handler(async ({ input, context }) => ({
+      ok: await deleteTrigger(context.scope, input.id),
+    })),
+    test: scoped.triggers.test.handler(({ input, context }) => testTrigger(context.scope, input)),
+  },
+  agents: {
+    tokens: scoped.agents.tokens.handler(({ context }) => listAgentTokens(context.scope)),
+    createToken: scoped.agents.createToken.handler(({ input, context }) =>
+      createAgentToken(context.scope, context.user.id, input),
+    ),
+    deleteToken: scoped.agents.deleteToken.handler(async ({ input, context }) => ({
+      ok: await deleteAgentToken(context.scope, input.id),
+    })),
+  },
+  views: {
+    list: scoped.views.list.handler(({ input, context }) => listViews(context.scope, input.typeId)),
+    get: scoped.views.get.handler(({ input, context }) => getView(context.scope, input.id)),
+    create: scoped.views.create.handler(({ input, context }) => createView(context.scope, input)),
+    update: scoped.views.update.handler(({ input: { id, ...input }, context }) =>
+      updateView(context.scope, id, input),
+    ),
+    delete: scoped.views.delete.handler(async ({ input, context }) => ({
+      ok: await deleteView(context.scope, input.id),
+    })),
+    reorder: scoped.views.reorder.handler(({ input, context }) =>
+      reorderViews(context.scope, input.typeId, input.ids),
+    ),
+  },
+  evals: {
+    list: scoped.evals.list.handler(({ context }) => listEvals(context.scope)),
+    get: scoped.evals.get.handler(({ input, context }) => getEval(context.scope, input.id)),
+    start: scoped.evals.start.handler(({ input, context }) =>
+      startEval(context.scope, input, { llm: context.llm, jobs: context.jobs }),
     ),
   },
 });

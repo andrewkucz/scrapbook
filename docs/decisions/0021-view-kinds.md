@@ -1,0 +1,45 @@
+# 0021 — View kinds: saved views bound to fields by kind
+
+Accepted
+
+Implements the view kinds from [0004](0004-storage-postgres-with-metadata-layer.md) (table, list, gallery, board, calendar, map, ranked) with the libraries in [stack](../stack.md).
+
+## Decision
+
+**Saved views** (`views.*`, table `views`)
+
+- A view belongs to one type. It has a kind, a name, a position (tab order) and a config. It holds no records; it's a way of showing them.
+- Every type also has an implicit table, so a type with no saved views still works. Saved views appear as extra tabs.
+- The config binds **fields by id**, so renaming a field or changing its key keeps the view working:
+  - `fields`: fields shown (table columns, card lines); `sort: {field, dir}` (a field id or `_title`/`_createdAt`/`_updatedAt`).
+  - Board: `groupBy`, a **status** or **select** field (one column per choice, plus "None"); `hideEmptyGroups`.
+  - Calendar: `date`, and optionally `endDate`, both **date** fields.
+  - Gallery: `image`, an **image** or **url** field (optional; cards without a picture show the title).
+  - Map: `geo`, a **geo** field.
+  - Ranked: `rank`, a **rank** field.
+- Bindings are by **field kind**, never by type or domain. Which kinds a type can show follows from its fields (`viewKindsFor`).
+- Saving checks the config against the type's fields and rejects a mismatch. A later field change (deleting the bound field) doesn't break the read: the view comes back with `issues`, and the UI asks for a new field.
+- The shared definitions (`VIEW_KIND_INFO`, `viewIssues`, `defaultViewConfig`, `viewSort`) live in `@scrapbook/fields/views`, so web and iOS agree.
+
+**Two new field kinds**
+
+- `geo`: `{lat, lng, label?}`. It accepts `"lat, lng"`, map links containing `@lat,lng` or `q=lat,lng`, and `latitude`/`lon`/`longitude` spellings. In the SQL view it's a `jsonb` column.
+- `rank`: a number where lower comes first. In the SQL view it's `numeric`.
+
+**Interactions write ordinary record updates**
+
+- Dragging a board card to another column sets the group field (`records.update`). Rescheduling on the calendar sets the date. Both fire triggers like any edit, so "moved to Done → send" works.
+- Dragging in a ranked view calls `records.rank {typeId, field, ids}`. It writes ranks 1…n in the given order and skips records whose rank didn't change. Each change goes through `updateRecord` and fires triggers. Unranked records are listed after ranked ones; dragging one in ranks it.
+- Views load records through `records.list` (up to 500, sorted by the view's sort). Filters and paging inside views are later.
+
+**Libraries** (web, [stack](../stack.md)): table via TanStack Table (existing), board and ranked via dnd-kit, calendar via FullCalendar, map via MapLibre GL with OpenFreeMap tiles, gallery in CSS. Each is a thin wrapper that takes records plus the bound fields. iOS shows the same saved views natively and doesn't mirror the web UI.
+
+## Consequences
+
+- Adding a view kind means adding it to `VIEW_KINDS` with its bindings, plus one wrapper per app. No schema change.
+- Ranks are dense integers, so a drag can rewrite many records. That's fine at personal scale (≤500 per view); fractional ranks are the fix if it ever isn't.
+- Map tiles come from OpenFreeMap at view time; there's no API key and no server-side call.
+
+## Revisit when
+
+A type outgrows loading up to 500 records per view, or views need per-view filters and saved searches.

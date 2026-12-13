@@ -21,6 +21,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { RuleSuggestionsPanel } from "@/components/rule-suggestions";
 import { errorMessage } from "@/lib/errors";
 import { ruleOutcomeLabel } from "@/lib/inbox";
 import { client, orpc } from "@/utils/orpc";
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/_auth/rules/")({
     Promise.all([
       context.queryClient.ensureQueryData(orpc.rules.list.queryOptions()),
       context.queryClient.ensureQueryData(orpc.routes.list.queryOptions()),
+      context.queryClient.ensureQueryData(orpc.rules.suggestions.queryOptions()),
     ]),
   component: RulesPage,
 });
@@ -74,6 +76,8 @@ function RulesPage() {
         either routes the item (and stops) or narrows the candidate <Link to="/routes">routes</Link>{" "}
         for the rules after it, the LLM and triage. "Remember for host" in triage adds one here.
       </p>
+
+      <RuleSuggestionsPanel />
 
       {rules.length === 0 ? (
         <Empty className="border">

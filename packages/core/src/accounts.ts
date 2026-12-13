@@ -30,6 +30,8 @@ function hintFor(credential: StoredCredential): string {
       return `${credential.username}: ••••`;
     case "oauth2":
       return `OAuth (${credential.scopes.join(" ") || "no scopes"})`;
+    case "hmac":
+      return `Signing secret ${mask(credential.secret)}`;
     case "none":
       return "No credential";
   }

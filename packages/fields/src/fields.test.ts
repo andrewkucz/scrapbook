@@ -2,8 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { convertValue } from "./convert";
 import { type FieldDef, type FieldDefInput, fieldDefSchema, fieldListSchema, toKey } from "./defs";
+import { parseGeoText } from "./kinds";
 import { typeViewSelect } from "./sql";
 import { normalizeRecordData, recordJsonSchema, validateRecordData } from "./validate";
+import { moveInOrder, viewIssues, viewSort } from "./views";
 
 const f = (input: Omit<FieldDefInput, "id"> & { id?: string }): FieldDef =>
   fieldDefSchema.parse({ id: input.key, ...input });
@@ -207,5 +209,53 @@ describe("SQL view projection", () => {
 
   it("refuses non-uuid type ids", () => {
     expect(() => typeViewSelect("1; drop table records", ALL)).toThrow();
+  });
+});
+
+describe("geo and rank", () => {
+  const geo = f({ key: "where", name: "Where", kind: "geo" });
+  const rank = f({ key: "rank", name: "Rank", kind: "rank" });
+  const text = f({ key: "note", name: "Note", kind: "text" });
+
+  it("parses coordinates and map links", () => {
+    expect(parseGeoText("51.5, -0.12")).toEqual({ lat: 51.5, lng: -0.12 });
+    expect(parseGeoText("51.5 -0.12")).toEqual({ lat: 51.5, lng: -0.12 });
+    expect(parseGeoText("https://maps.example/@48.85,2.35,12z")).toEqual({ lat: 48.85, lng: 2.35 });
+    expect(parseGeoText("https://maps.example/?q=48.85%2C2.35")).toEqual({ lat: 48.85, lng: 2.35 });
+    expect(parseGeoText("91, 0")).toBeNull();
+    expect(parseGeoText("somewhere")).toBeNull();
+  });
+
+  it("validates, normalizes and converts", () => {
+    const data = normalizeRecordData([geo, rank], { where: { lat: "1.5", lon: 2 }, rank: "3" });
+    expect(data).toEqual({ where: { lat: 1.5, lng: 2 }, rank: 3 });
+    expect(validateRecordData([geo, rank], data)).toEqual([]);
+    expect(validateRecordData([geo], { where: { lat: 100, lng: 0 } })).toHaveLength(1);
+    expect(convertValue({ lat: 1, lng: 2 }, geo, text)).toEqual({ ok: true, value: "1, 2" });
+    expect(convertValue("1, 2", text, geo)).toEqual({ ok: true, value: { lat: 1, lng: 2 } });
+    expect(convertValue(4, f({ key: "n", name: "N", kind: "number" }), rank)).toEqual({
+      ok: true,
+      value: 4,
+    });
+  });
+
+  it("checks view bindings and maps sorts to keys", () => {
+    expect(viewIssues("ranked", {}, [rank])).toEqual(['Pick a field for "Rank"']);
+    expect(viewIssues("ranked", { rank: "note" }, [rank, text])).toEqual([
+      `"Note" can't be used for "Rank"`,
+    ]);
+    expect(
+      viewIssues("table", { fields: ["gone", "rank"], sort: { field: "x", dir: "asc" } }, [rank]),
+    ).toEqual(["The sort field no longer exists", "1 shown field is gone"]);
+    expect(viewSort({ sort: { field: "rank", dir: "asc" } }, [rank])).toEqual({
+      sort: "rank",
+      dir: "asc",
+    });
+    expect(viewSort({ sort: { field: "_title", dir: "desc" } }, [])).toEqual({
+      sort: "_title",
+      dir: "desc",
+    });
+    expect(moveInOrder(["a", "b", "c", "d"], "d", 1)).toEqual(["a", "d", "b", "c"]);
+    expect(moveInOrder(["a", "b", "c"], "a", 9)).toEqual(["b", "c", "a"]);
   });
 });

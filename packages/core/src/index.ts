@@ -16,3 +16,7 @@ export * from "./routes";
 export * from "./rules";
 export * from "./classifier";
 export * from "./inbox";
+export * from "./learning";
+export * from "./triggers";
+export * from "./views";
+export * from "./agents";

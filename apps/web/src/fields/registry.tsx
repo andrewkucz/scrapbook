@@ -7,9 +7,11 @@ import type { FieldDef, FieldKindName } from "@scrapbook/fields/defs";
 import { multiSelect, select, status } from "./kinds/choice-kinds";
 import { date } from "./kinds/date";
 import { externalRef } from "./kinds/external-ref";
+import { geo } from "./kinds/geo";
 import { image } from "./kinds/image";
 import { longText } from "./kinds/long-text";
 import { number } from "./kinds/number";
+import { rank } from "./kinds/rank";
 import { rating } from "./kinds/rating";
 import { relation } from "./kinds/relation";
 import { text } from "./kinds/text";
@@ -29,6 +31,8 @@ export const fieldKindUi: { [K in FieldKindName]: FieldKindUi<K> } = {
   relation,
   externalRef,
   image,
+  geo,
+  rank,
 };
 
 /** Loosely typed lookup: the field's kind picks the matching entry. */

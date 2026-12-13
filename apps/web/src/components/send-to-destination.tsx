@@ -14,18 +14,23 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@scrapbook/ui/components/dropdown-menu";
 import { Input } from "@scrapbook/ui/components/input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Send } from "lucide-react";
+import { Send, Terminal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/errors";
 import { isHttpUrl } from "@/lib/integrations";
 import { client, orpc } from "@/utils/orpc";
+
+import { CopyCurlButton, useCopyCurl } from "./copy-curl";
 
 /**
  * Sends a record or URL to a destination. The send only queues a run; the toast links to it
@@ -54,15 +59,17 @@ export function useSend() {
   });
 }
 
-/** A URL field and a Send button. */
+/** A URL field and a Send button; `withCurl` adds "Copy as curl" for the same URL. */
 export function SendUrlForm({
   destinationId,
   onSent,
   autoFocus,
+  withCurl,
 }: {
   destinationId: string;
   onSent?: (run: Run) => void;
   autoFocus?: boolean;
+  withCurl?: boolean;
 }) {
   const [url, setUrl] = useState("");
   const send = useSend();
@@ -97,6 +104,20 @@ export function SendUrlForm({
         </Button>
       </div>
       {invalid && <p className="text-destructive text-xs">Enter a full http(s) URL.</p>}
+      {withCurl && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <CopyCurlButton
+            size="sm"
+            input={{ id: destinationId, url: url.trim() || undefined }}
+            disabled={invalid}
+          />
+          <span className="text-muted-foreground text-xs">
+            The request a send {url.trim() ? "of this URL" : "without a URL"} would make. Secrets
+            show as shell variables (<code>$API_KEY</code>, <code>$TOKEN</code>,{" "}
+            <code>$SIGNATURE</code>…).
+          </span>
+        </div>
+      )}
     </form>
   );
 }
@@ -130,42 +151,67 @@ export function SendRecordMenu({ recordId, typeId }: { recordId: string; typeId:
     orpc.destinations.list.queryOptions({ input: typeId ? { typeId } : {} }),
   );
   const send = useSend();
+  const curl = useCopyCurl();
   // Without a type, only destinations offered for every type apply.
   const offered = (destinations.data ?? []).filter((d) => typeId || d.typeId === null);
+  const usable = offered.filter((d) => d.action);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" disabled={send.isPending} />}>
-        <Send /> Send to…
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Destinations</DropdownMenuLabel>
-          {offered.map((d) => (
-            <DropdownMenuItem
-              key={d.id}
-              disabled={!d.action}
-              onClick={() => send.mutate({ id: d.id, recordId })}
-            >
-              <span className="grid">
-                <span>{d.name}</span>
-                <span className="text-muted-foreground text-xs">
-                  {d.action?.title ?? "Action missing"}
-                  {d.accountLabel ? ` · ${d.accountLabel}` : ""}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="outline" disabled={send.isPending} />}>
+          <Send /> Send to…
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Destinations</DropdownMenuLabel>
+            {offered.map((d) => (
+              <DropdownMenuItem
+                key={d.id}
+                disabled={!d.action}
+                onClick={() => send.mutate({ id: d.id, recordId })}
+              >
+                <span className="grid">
+                  <span>{d.name}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {d.action?.title ?? "Action missing"}
+                    {d.accountLabel ? ` · ${d.accountLabel}` : ""}
+                  </span>
                 </span>
-              </span>
-            </DropdownMenuItem>
-          ))}
-          {destinations.isSuccess && offered.length === 0 && (
-            <DropdownMenuItem disabled>None offered for this type</DropdownMenuItem>
-          )}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          render={<Link to="/destinations/new" search={typeId ? { typeId } : {}} />}
-        >
-          New destination…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+              </DropdownMenuItem>
+            ))}
+            {destinations.isSuccess && offered.length === 0 && (
+              <DropdownMenuItem disabled>None offered for this type</DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger disabled={usable.length === 0 || curl.pending}>
+              <Terminal /> Copy as curl
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-64">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  The request a send would make; secrets show as $API_KEY, $TOKEN, $SIGNATURE…
+                </DropdownMenuLabel>
+                {usable.map((d) => (
+                  <DropdownMenuItem
+                    key={d.id}
+                    onClick={() => void curl.copy({ id: d.id, recordId })}
+                  >
+                    {d.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuItem
+            render={<Link to="/destinations/new" search={typeId ? { typeId } : {}} />}
+          >
+            New destination…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {curl.dialog}
+    </>
   );
 }

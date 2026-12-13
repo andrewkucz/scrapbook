@@ -30,3 +30,10 @@ export function isConflict(error: unknown): boolean {
   const e = error as { code?: unknown; status?: unknown };
   return e.code === "CONFLICT" || e.status === 409;
 }
+
+/** An oRPC not-found (404), e.g. an id that was deleted. */
+export function isNotFound(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { code?: unknown; status?: unknown };
+  return e.code === "NOT_FOUND" || e.status === 404;
+}

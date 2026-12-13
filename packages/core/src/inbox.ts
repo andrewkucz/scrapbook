@@ -14,6 +14,7 @@ import type {
   Decision,
   InboxItem,
   InboxStatus,
+  Proposal,
   Suggestion,
   TriageDecision,
 } from "@scrapbook/contract";
@@ -27,7 +28,7 @@ import {
   normalizeCapturedUrl,
   resolveShortLink,
 } from "@scrapbook/signals";
-import { and, asc, count, desc, eq, gte, ilike, inArray, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lt, ne, or } from "drizzle-orm";
 
 import { type LlmConfig, classifyWithLlm } from "./classifier";
 import { type DestinationDeps, sendToDestination } from "./destinations";
@@ -37,6 +38,7 @@ import { createRecord } from "./records";
 import { type RouteRow, type RouteTree, automaticRecordMap, loadRouteTree } from "./routes";
 import { evaluateRules, rememberHost, ruleContext } from "./rules";
 import { WorkspaceScope } from "./scope";
+import { fireTriggers } from "./triggers";
 import { getWorkspace, listWorkspaces } from "./workspaces";
 
 export const INBOX_PROCESS_JOB = "inbox.process";
@@ -99,6 +101,7 @@ async function toItems(scope: WorkspaceScope, rows: ItemRow[]): Promise<InboxIte
         ? { id: dup.id, status: dup.status as InboxStatus, createdAt: dup.createdAt.toISOString() }
         : null,
       otherWorkspace: (r.otherWorkspace as InboxItem["otherWorkspace"]) ?? null,
+      proposal: (r.proposal as Proposal | null) ?? null,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     };
@@ -240,10 +243,12 @@ async function workspaceOf(scope: WorkspaceScope): Promise<WorkspaceRow> {
 }
 
 /** Recent hand-made choices among these routes, for the LLM prompt. */
-async function recentHistory(
+export async function recentHistory(
   scope: WorkspaceScope,
   tree: RouteTree,
   candidates: string[],
+  /** Evals replay a past decision: only earlier choices, never the item itself. */
+  opts: { before?: Date; excludeItemId?: string | null } = {},
 ): Promise<{ item: string; path: string[] }[]> {
   const d = schema.decisionLog;
   const rows = await scope.findMany(d, {
@@ -251,6 +256,8 @@ async function recentHistory(
       eq(d.decidedBy, "user"),
       eq(d.finalKind, "route"),
       inArray(d.finalRouteId, candidates),
+      opts.before ? lt(d.createdAt, opts.before) : undefined,
+      opts.excludeItemId ? ne(d.inboxItemId, opts.excludeItemId) : undefined,
     ),
     orderBy: desc(d.createdAt),
     limit: HISTORY_EXAMPLES * 3,
@@ -511,6 +518,7 @@ async function createRecordFor(
   scope: WorkspaceScope,
   item: ItemRow,
   route: RouteRow | null,
+  deps: InboxDeps,
 ): Promise<string> {
   const source = { kind: "inbox", inboxItemId: item.id, url: item.normalizedUrl ?? item.url };
   if (!route?.typeId) {
@@ -535,6 +543,7 @@ async function createRecordFor(
     data: compact(data as Record<string, unknown>),
     source,
   });
+  await fireTriggers(scope, null, record, deps);
   return record.id;
 }
 
@@ -553,7 +562,8 @@ async function applyDecision(
   let recordId: string | null = null;
   try {
     // A route with only a destination sends the URL; anything else saves a record first.
-    if (!route?.destinationId || route.typeId) recordId = await createRecordFor(scope, item, route);
+    if (!route?.destinationId || route.typeId)
+      recordId = await createRecordFor(scope, item, route, deps);
     await scope.update(schema.inboxItems, id, { ...decided, recordId, status: "done" });
     if (route?.destinationId) {
       const run = await sendToDestination(
@@ -563,6 +573,7 @@ async function applyDecision(
           recordId,
           url: recordId ? null : (item.normalizedUrl ?? item.url),
           inboxItemId: id,
+          via: { kind: "inbox", id, name: route.label },
         },
         deps,
       );
@@ -591,6 +602,8 @@ export async function decideInboxItem(
   if (item.status === "done") {
     throw new ConflictError("This item was already applied; capture it again to file it twice");
   }
+  if (item.proposal) return decideProposal(scope, item, decision, deps);
+  if (decision.kind === "accept") throw new ValidationError("Only agent proposals can be accepted");
   const suggestion = item.suggestion as StoredSuggestion | null;
   const logged = {
     inboxItemId: id,
@@ -633,6 +646,69 @@ export async function decideInboxItem(
   return applyDecision(scope, id, route, deps);
 }
 
+/**
+ * Agent proposals (ADR 0022): accept runs exactly what was proposed (with edited data, for
+ * records); dismiss drops it. They aren't classification decisions, so nothing is logged
+ * for the learning loop.
+ */
+function agentName(item: ItemRow): string {
+  const agent = item.source.agent;
+  return typeof agent === "string" ? `Agent: ${agent}` : "Agent";
+}
+
+async function decideProposal(
+  scope: WorkspaceScope,
+  item: ItemRow,
+  decision: TriageDecision,
+  deps: InboxDeps,
+): Promise<InboxItem> {
+  const proposal = item.proposal as Proposal;
+  const decided = { decidedAt: new Date(), error: null };
+  if (decision.kind === "dismiss") {
+    await scope.update(schema.inboxItems, item.id, { ...decided, status: "dismissed" });
+    return getInboxItem(scope, item.id);
+  }
+  if (decision.kind !== "accept") {
+    throw new ValidationError("Accept or dismiss an agent's proposal");
+  }
+  try {
+    if (proposal.kind === "record") {
+      const record = await createRecord(scope, {
+        typeId: proposal.typeId,
+        data: decision.data ?? proposal.data,
+        source: { kind: "agent", inboxItemId: item.id, agent: item.source.agent ?? null },
+      });
+      await scope.update(schema.inboxItems, item.id, {
+        ...decided,
+        recordId: record.id,
+        status: "done",
+      });
+      await fireTriggers(scope, null, record, deps);
+    } else {
+      await scope.update(schema.inboxItems, item.id, { ...decided, status: "done" });
+      const run = await sendToDestination(
+        scope,
+        {
+          id: proposal.destinationId,
+          recordId: proposal.recordId,
+          url: proposal.url,
+          inboxItemId: item.id,
+          via: { kind: "inbox", id: item.id, name: agentName(item) },
+        },
+        deps,
+      );
+      await scope.update(schema.inboxItems, item.id, { runId: run.id });
+    }
+  } catch (e) {
+    await scope.update(schema.inboxItems, item.id, {
+      ...decided,
+      status: "failed",
+      error: (e as Error).message,
+    });
+  }
+  return getInboxItem(scope, item.id);
+}
+
 // ---------- Housekeeping ----------
 
 const RESET: Partial<typeof schema.inboxItems.$inferInsert> = {
@@ -655,6 +731,7 @@ export async function reprocessInboxItem(
 ): Promise<InboxItem> {
   const item = await requireItem(scope, id);
   if (item.status === "done") throw new ConflictError("This item was already applied");
+  if (item.proposal) throw new ConflictError("Agent proposals aren't classified");
   await scope.update(schema.inboxItems, id, { ...RESET, signals: {} });
   await enqueueProcess(scope, id, deps);
   return getInboxItem(scope, id);
@@ -671,6 +748,7 @@ export async function moveInboxItem(
 ): Promise<{ scope: WorkspaceScope; item: InboxItem }> {
   const item = await requireItem(scope, id);
   if (item.status === "done") throw new ConflictError("This item was already applied");
+  if (item.proposal) throw new ConflictError("Agent proposals belong to their workspace");
   if (targetWorkspaceId === scope.workspaceId) throw new ValidationError("It's already here");
   const target = await getWorkspace(db, ownerId, targetWorkspaceId);
   if (!target) throw new NotFoundError("Workspace not found");

@@ -186,6 +186,15 @@ describe("credentialOptions", () => {
   it("still offers generic options when the spec declares none", () => {
     expect(credentialOptions([]).map((o) => o.type)).toEqual(["bearer", "basic", "apiKey"]);
   });
+
+  it("offers an HMAC signing secret first for webhooks", () => {
+    expect(credentialOptions([], "webhook").map((o) => o.type)).toEqual([
+      "hmac",
+      "bearer",
+      "basic",
+      "apiKey",
+    ]);
+  });
 });
 
 describe("runs search params", () => {

@@ -15,14 +15,22 @@ import { DecisionsTable } from "@/components/decisions-table";
 import { InboxItemCard } from "@/components/inbox-item-card";
 import { JsonBlock } from "@/components/json-block";
 import { pollWhileNew } from "@/lib/inbox";
+import { wantsSightings } from "@/lib/learning";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/inbox/$itemId")({
   loader: ({ context, params }) =>
     Promise.all([
-      context.queryClient.ensureQueryData(
-        orpc.inbox.get.queryOptions({ input: { id: params.itemId } }),
-      ),
+      context.queryClient
+        .ensureQueryData(orpc.inbox.get.queryOptions({ input: { id: params.itemId } }))
+        .then((item) =>
+          // "Seen before", rendered with the page once processing is over.
+          wantsSightings(item.status, true)
+            ? context.queryClient.ensureQueryData(
+                orpc.inbox.sightings.queryOptions({ input: { id: item.id } }),
+              )
+            : null,
+        ),
       context.queryClient.ensureQueryData(orpc.routes.list.queryOptions()),
       context.queryClient.ensureQueryData(
         orpc.decisions.list.queryOptions({
@@ -66,6 +74,7 @@ function InboxItemPage() {
         item={item}
         routes={routes.data ?? []}
         linkTitle={false}
+        alwaysShowSightings
         onDeleted={() => void navigate({ to: "/inbox" })}
       />
 

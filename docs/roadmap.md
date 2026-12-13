@@ -38,21 +38,35 @@ Each phase aims at the shortest path to daily use, not completeness.
 - As built: [0018](decisions/0018-inbox-rules-classifier.md)
 - **Done when** a shared link lands in the right place, or sits in triage needing one tap.
 
+## Phase 4 — Learning loop ✅
+
+- Rule suggestions from the decision log ("the last 8 links from this host went to the same route — make a rule?"), dismissable
+- "Seen before": where a URL already is (inbox, records, sends), across the owner's workspaces
+- Classifier evals: replay past human decisions against a model and score accuracy, auto-apply precision and coverage
+- As built: [0019](decisions/0019-learning-loop.md)
+- **Done when** repeated triage choices turn into one-click rules, and a model change can be measured before it ships.
+
+## Phase 5 — Outbound automation ✅
+
+- Webhook connectors (POST JSON to a URL), optionally signed with an HMAC account
+- Triggers: "a record of type T reaches condition C → send it to destination D", edge-triggered
+- "Copy as curl" for any send (the resolved request, secrets as shell variables)
+- Runs show where they came from (inbox route or trigger)
+- As built: [0020](decisions/0020-outbound-automation.md)
+- **Done when** a record changing state reaches another system without a click, and the exact request can be replayed by hand.
+
 ## Later (unordered)
 
 - Destinations: VB, Google Calendar, Todoist
 - Enrichers bound to types (TMDB, OpenLibrary, Places)
 - View kinds: board, calendar, map, gallery, ranked
 - n8n sidecar
-- Eval harness; rule suggestions from the decision log ("last 8 links from this host went to Recipe — make a rule?")
 - Trait update diffs: review and apply trait changes per type
 - Read-only MCP server, then proposal-only writes ([0008](decisions/0008-agent-positioning-system-of-record.md))
 - Configurable importers (any CSV/export/API → field mapping, re-runnable)
 - Email intake (purpose addresses like `bills@` and `save@`, where the address acts as a routing hint), digests, back-sync exporters (Goodreads CSV)
 - Scheduled workspace export (JSON/CSV/Markdown)
-- "Copy as curl" for any action (render the resolved request)
 - Dashboard tiles defined as a query + template
-- "Where have I seen this URL?" during triage
 - Mirror and index integrated apps into the hub for unified search
 - Local daemon for jobs that need home LAN or local files
 - Far future: shareable **packs** (types, routes, rules, mappings, importers, ScrapeLoom definitions)

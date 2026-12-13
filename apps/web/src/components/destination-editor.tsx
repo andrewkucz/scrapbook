@@ -204,7 +204,11 @@ export function DestinationEditor({
                     >
                       {connectors.data?.map((c) => (
                         <NativeSelectOption key={c.id} value={c.id}>
-                          {c.name} ({c.actionCount} actions)
+                          {c.name} (
+                          {c.kind === "webhook"
+                            ? "webhook"
+                            : `${c.actionCount} action${c.actionCount === 1 ? "" : "s"}`}
+                          )
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -291,8 +295,8 @@ export function DestinationEditor({
           <span className="grid gap-0.5">
             <span className="font-medium">Requires approval</span>
             <span className="text-muted-foreground text-xs">
-              For automatic sends (from rules, in a later phase): ask before calling the action.
-              Sends you start yourself always go through.
+              For automatic inbox decisions: ask in triage before calling the action. Sends you
+              start yourself and triggers always go through.
             </span>
           </span>
         </Label>

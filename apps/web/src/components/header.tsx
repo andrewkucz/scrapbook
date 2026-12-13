@@ -23,6 +23,7 @@ const groups = [
     { to: "/rules", label: "Rules" },
     { to: "/connectors", label: "Connectors" },
     { to: "/destinations", label: "Destinations" },
+    { to: "/triggers", label: "Triggers" },
   ],
   [
     { to: "/runs", label: "Runs" },

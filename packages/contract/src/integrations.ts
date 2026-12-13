@@ -46,8 +46,10 @@ export type ConnectorHealth = z.infer<typeof connectorHealthSchema>;
 export const connectorSchema = z.object({
   id: z.uuid(),
   provider: z.string(),
-  kind: z.enum(["openapi"]),
+  /** `openapi`: actions from a spec. `webhook`: one action that POSTs JSON to `webhookUrl`. */
+  kind: z.enum(["openapi", "webhook"]),
   name: z.string(),
+  webhookUrl: z.string().nullable(),
   specUrl: z.string().nullable(),
   /** Overrides the spec's server URL. */
   baseUrl: z.string().nullable(),
@@ -95,6 +97,10 @@ export type Action = z.infer<typeof actionSchema>;
 
 const connectorInput = z.object({
   name: z.string().min(1).max(100),
+  /** Defaults to `openapi`. */
+  kind: z.enum(["openapi", "webhook"]).optional(),
+  /** Webhook connectors: where to POST. */
+  webhookUrl: z.url().nullish(),
   /** Where to load the spec from. Either this or `spec` is required on create. */
   specUrl: z.url().nullish(),
   /** A pasted spec (JSON). Takes precedence over `specUrl`. */
@@ -115,13 +121,16 @@ const connectors = {
     })
     .input(z.object({ id: z.uuid() }))
     .output(connectorSchema),
-  /** Loads and checks the OpenAPI spec right away; fails with 400 if it can't be used. */
+  /**
+   * OpenAPI: loads and checks the spec right away; fails with 400 if it can't be used.
+   * Webhook: needs `webhookUrl`; sign requests with an `hmac` account.
+   */
   create: oc
     .route({
       method: "POST",
       path: "/connectors",
       tags: ["connectors"],
-      summary: "Add an OpenAPI connector",
+      summary: "Add a connector (OpenAPI or webhook)",
     })
     .input(connectorInput.extend({ provider: keySchema.optional() }))
     .output(connectorSchema),
@@ -200,6 +209,8 @@ export const credentialInputSchema = z.discriminatedUnion("type", [
     value: z.string().min(1).max(4000),
   }),
   z.object({ type: z.literal("bearer"), token: z.string().min(1).max(8000) }),
+  /** Webhooks: signs each body as `x-scrapbook-signature: sha256=HMAC(secret, "<ts>.<body>")`. */
+  z.object({ type: z.literal("hmac"), secret: z.string().min(16).max(4000) }),
   z.object({
     type: z.literal("basic"),
     username: z.string().min(1).max(500),
@@ -213,7 +224,7 @@ export const accountSchema = z.object({
   id: z.uuid(),
   provider: z.string(),
   label: z.string(),
-  credentialType: z.enum(["apiKey", "bearer", "basic", "oauth2"]),
+  credentialType: z.enum(["apiKey", "bearer", "basic", "oauth2", "hmac"]),
   hint: z.string(),
   scopes: z.array(z.string()),
   expiresAt: z.iso.datetime().nullable(),
@@ -393,6 +404,33 @@ const destinations = {
     })
     .input(sendTarget.extend({ actionId: z.string(), mapping: z.string() }))
     .output(mappingPreviewSchema),
+  /**
+   * "Copy as curl": the exact request a send would make for this record or URL, with the
+   * account's secret replaced by shell variables (`$API_KEY`, `$TOKEN`, …).
+   */
+  curl: oc
+    .route({
+      method: "POST",
+      path: "/destinations/{id}/curl",
+      tags: ["destinations"],
+      summary: "Render a send as curl",
+    })
+    .input(sendTarget.extend({ id: z.uuid() }))
+    .output(
+      z.object({
+        curl: z.string().nullable(),
+        request: z
+          .object({
+            method: z.string(),
+            url: z.string(),
+            headers: z.record(z.string(), z.string()),
+            body: z.string().nullable(),
+          })
+          .nullable(),
+        /** Why there's no request (mapping errors, input that doesn't fit the action). */
+        issues: z.array(z.object({ path: z.string(), message: z.string() })),
+      }),
+    ),
   /** Queues a run (a pg-boss job). Poll `runs.get` for the result. */
   send: oc
     .route({
@@ -419,7 +457,14 @@ export const runSchema = z.object({
   accountId: z.uuid().nullable(),
   recordId: z.uuid().nullable(),
   recordTitle: z.string().nullable(),
-  trigger: z.object({ kind: z.enum(["record", "url"]), url: z.string().nullish() }),
+  trigger: z.object({
+    kind: z.enum(["record", "url"]),
+    url: z.string().nullish(),
+    /** What started it besides a person: an inbox decision or an automation trigger. */
+    via: z
+      .object({ kind: z.enum(["inbox", "trigger"]), id: z.uuid(), name: z.string().nullable() })
+      .nullish(),
+  }),
   status: runStatusSchema,
   attempts: z.number().int(),
   maxAttempts: z.number().int(),
