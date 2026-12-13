@@ -10,13 +10,13 @@ Each phase aims at the shortest path to daily use, not completeness.
 - oRPC contract + handlers (RPC and OpenAPI)
 - Deployment via Dokploy
 
-## Phase 1 — Types lite
+## Phase 1 — Types lite ✅
 
 - Workspaces + switcher ([0007](decisions/0007-workspaces.md))
 - Field kinds, first set: text, longText, number, rating, date, url, select, multiSelect, status, relation, externalRef, image
 - Type editor with copy-on-create traits
 - Records: CRUD, generated forms, lenient Ajv validation, table view (web), list view (mobile)
-- Generated per-type SQL views
+- Generated per-type SQL views ([0016](decisions/0016-types-lite-implementation.md))
 - **Done when** it works as a dynamic list keeper (movies, restaurants, books) on web and phone.
 
 ## Phase 2 — One destination

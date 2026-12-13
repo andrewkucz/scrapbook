@@ -1,7 +1,7 @@
 import { Button } from "@scrapbook/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@scrapbook/ui/components/card";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { orpc } from "@/utils/orpc";
@@ -22,6 +22,7 @@ function Dashboard() {
     refetchInterval: (q) => (q.state.data?.state === "completed" ? false : 1000),
   });
   const health = useQuery(orpc.system.health.queryOptions({ refetchInterval: 15_000 }));
+  const types = useQuery(orpc.types.list.queryOptions());
   const current = me.workspaces.find((w) => w.id === me.currentWorkspaceId);
 
   return (
@@ -36,6 +37,31 @@ function Dashboard() {
           <span className="text-muted-foreground">
             ({me.workspaces.length} workspace{me.workspaces.length === 1 ? "" : "s"})
           </span>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <Link to="/types">Types</Link>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-1 text-sm">
+          {types.data?.length === 0 && (
+            <span className="text-muted-foreground">
+              None yet. <Link to="/types/new">Create a type</Link>.
+            </span>
+          )}
+          {types.data?.map((t) => (
+            <Link key={t.id} to="/types/$typeId" params={{ typeId: t.id }} className="flex gap-2">
+              <span>
+                {t.icon} {t.name}
+              </span>
+              <span className="text-muted-foreground">
+                {t.recordCount} records
+                {t.invalidCount > 0 ? ` · ${t.invalidCount} need fixing` : ""}
+              </span>
+            </Link>
+          ))}
         </CardContent>
       </Card>
       <Card>

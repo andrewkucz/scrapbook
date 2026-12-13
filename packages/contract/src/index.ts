@@ -212,7 +212,7 @@ export const typeDefSchema = z.object({
   recordCount: z.number().int(),
   /** Of which invalid ("needs fixing"). */
   invalidCount: z.number().int(),
-  /** Plain-SQL view over this type's records, e.g. `ws_personal.movies`. */
+  /** Plain-SQL view over this type's records, e.g. `ws_personal.my_type`. */
   sqlView: z.string(),
   updatedAt: z.iso.datetime(),
 });

@@ -24,6 +24,13 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerLargeTitle: true }}>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="index" options={{ title: "scrapbook" }} />
+          <Stack.Screen name="types/[id]" options={{ title: "" }} />
+          <Stack.Screen name="needs-fixing" options={{ title: "Needs fixing" }} />
+          <Stack.Screen name="record/[id]" options={{ title: "", headerLargeTitle: false }} />
+          <Stack.Screen
+            name="pick-relation"
+            options={{ presentation: "modal", headerLargeTitle: false, title: "" }}
+          />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" options={{ title: "scrapbook" }} />

@@ -1,82 +1,155 @@
-import { Button, Form, Host, LabeledContent, Section, Text } from "@expo/ui/swift-ui";
-import { foregroundStyle, refreshable } from "@expo/ui/swift-ui/modifiers";
+import {
+  Button,
+  HStack,
+  Host,
+  Image,
+  Form,
+  LabeledContent,
+  Picker,
+  Section,
+  Spacer,
+  Text,
+} from "@expo/ui/swift-ui";
+import { badge, foregroundStyle, lineLimit, refreshable, tag } from "@expo/ui/swift-ui/modifiers";
+import type { TypeDef } from "@scrapbook/contract";
 import { useQuery } from "@tanstack/react-query";
-import { View } from "react-native";
+import { router } from "expo-router";
+import { useEffect } from "react";
+import { Alert, View } from "react-native";
 
 import { authClient } from "@/lib/auth-client";
-import { orpc, queryClient } from "@/lib/orpc";
+import { errorCode, errorMessage } from "@/lib/errors";
+import { client, orpc, queryClient, switchWorkspace } from "@/lib/orpc";
+import { getWorkspaceId } from "@/lib/workspace";
 
 const secondary = foregroundStyle({ type: "hierarchical", style: "secondary" });
+const primary = foregroundStyle({ type: "hierarchical", style: "primary" });
 
-function Value({ children }: { children: string }) {
-  return <Text modifiers={[secondary]}>{children}</Text>;
+/** Type icons are free-form strings; only emoji render well as text. */
+function emojiIcon(icon: string | null): string | null {
+  return icon && /\p{Extended_Pictographic}/u.test(icon) ? icon : null;
+}
+
+function TypeRow({ type }: { type: TypeDef }) {
+  const icon = emojiIcon(type.icon);
+  return (
+    <Button
+      onPress={() => router.push(`/types/${type.id}`)}
+      modifiers={[primary, badge(String(type.recordCount))]}
+    >
+      <HStack spacing={10}>
+        {icon ? <Text>{icon}</Text> : <Image systemName="square.stack" color="gray" size={17} />}
+        <Text modifiers={[lineLimit(1)]}>{type.name}</Text>
+        <Spacer />
+        {type.invalidCount > 0 ? (
+          <HStack spacing={3}>
+            <Image systemName="exclamationmark.triangle.fill" color="orange" size={13} />
+            <Text modifiers={[foregroundStyle("orange")]}>{String(type.invalidCount)}</Text>
+          </HStack>
+        ) : null}
+      </HStack>
+    </Button>
+  );
 }
 
 export default function HomeScreen() {
   const me = useQuery(orpc.me.get.queryOptions());
-  const health = useQuery(orpc.system.health.queryOptions());
+  const types = useQuery(orpc.types.list.queryOptions());
+  const needsFixing = useQuery(
+    orpc.records.list.queryOptions({ input: { needsFixing: true, limit: 1 } }),
+  );
 
-  const workspace = me.data?.workspaces.find((w) => w.id === me.data?.currentWorkspaceId);
+  // A remembered workspace that no longer exists (or belongs to another account): fall back.
+  useEffect(() => {
+    if (me.error && errorCode(me.error) === "NOT_FOUND" && getWorkspaceId()) switchWorkspace(null);
+  }, [me.error]);
+
+  const workspaces = me.data?.workspaces ?? [];
 
   async function refresh() {
     await queryClient.invalidateQueries();
   }
 
+  function newWorkspace() {
+    Alert.prompt("New workspace", "Give it a name.", (name) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      client.workspaces.create({ name: trimmed }).then(
+        (ws) => switchWorkspace(ws.id),
+        (e: unknown) => Alert.alert("Couldn't create workspace", errorMessage(e)),
+      );
+    });
+  }
+
   async function signOut() {
     await authClient.signOut();
+    switchWorkspace(null);
     queryClient.clear();
   }
+
+  const fixCount = needsFixing.data?.total ?? 0;
 
   return (
     <View className="flex-1">
       <Host style={{ flex: 1 }}>
         <Form modifiers={[refreshable(refresh)]}>
-          <Section title="Account">
+          <Section title="Workspace">
             {me.data ? (
-              <>
-                <LabeledContent label="Name">
-                  <Value>{me.data.user.name}</Value>
-                </LabeledContent>
-                <LabeledContent label="Email">
-                  <Value>{me.data.user.email}</Value>
-                </LabeledContent>
-              </>
+              <Picker<string>
+                label="Workspace"
+                systemImage="square.grid.2x2"
+                selection={me.data.currentWorkspaceId}
+                onSelectionChange={(id) => switchWorkspace(id)}
+              >
+                {workspaces.map((w) => (
+                  <Text key={w.id} modifiers={[tag(w.id)]}>
+                    {w.name}
+                  </Text>
+                ))}
+              </Picker>
             ) : (
               <Text modifiers={[secondary]}>
-                {me.error ? `Error: ${me.error.message}` : "Loading…"}
+                {me.error ? `Error: ${errorMessage(me.error)}` : "Loading…"}
+              </Text>
+            )}
+            <Button label="New workspace…" systemImage="plus" onPress={newWorkspace} />
+          </Section>
+
+          <Section title="Types">
+            {types.data ? (
+              types.data.length ? (
+                types.data.map((t) => <TypeRow key={t.id} type={t} />)
+              ) : (
+                <Text modifiers={[secondary]}>No types yet. Create one on the web.</Text>
+              )
+            ) : (
+              <Text modifiers={[secondary]}>
+                {types.error ? `Error: ${errorMessage(types.error)}` : "Loading…"}
               </Text>
             )}
           </Section>
-          <Section title="Workspace">
-            <LabeledContent label="Current">
-              <Value>{workspace ? workspace.name : me.isPending ? "…" : "None"}</Value>
-            </LabeledContent>
-            <LabeledContent label="Workspaces">
-              <Value>{me.data ? String(me.data.workspaces.length) : "…"}</Value>
-            </LabeledContent>
-          </Section>
-          <Section title="Server">
-            <LabeledContent label="API">
-              <Value>
-                {health.data
-                  ? health.data.ok
-                    ? "OK"
-                    : "Degraded"
-                  : health.error
-                    ? "Unreachable"
-                    : "…"}
-              </Value>
-            </LabeledContent>
-            <LabeledContent label="Database">
-              <Value>{health.data ? (health.data.db ? "Up" : "Down") : "…"}</Value>
-            </LabeledContent>
-            <LabeledContent label="Jobs">
-              <Value>
-                {health.data ? (health.data.jobs.running ? "Running" : "Stopped") : "…"}
-              </Value>
-            </LabeledContent>
-          </Section>
+
           <Section>
+            <Button
+              onPress={() => router.push("/needs-fixing")}
+              modifiers={[primary, badge(fixCount ? String(fixCount) : undefined)]}
+            >
+              <HStack spacing={10}>
+                <Image
+                  systemName="exclamationmark.triangle"
+                  color={fixCount ? "orange" : "gray"}
+                  size={17}
+                />
+                <Text>Needs fixing</Text>
+                <Spacer />
+              </HStack>
+            </Button>
+          </Section>
+
+          <Section title="Account">
+            <LabeledContent label="Signed in as">
+              <Text modifiers={[secondary]}>{me.data?.user.email ?? "…"}</Text>
+            </LabeledContent>
             <Button label="Sign out" role="destructive" onPress={() => void signOut()} />
           </Section>
         </Form>

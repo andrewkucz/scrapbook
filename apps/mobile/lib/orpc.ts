@@ -1,13 +1,14 @@
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import type { ApiClient } from "@scrapbook/contract";
+import { WORKSPACE_HEADER, type ApiClient } from "@scrapbook/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { fetch as expoFetch } from "expo/fetch";
 
 import { ENV } from "@/src/env";
 
 import { authClient } from "./auth-client";
+import { getWorkspaceId, setWorkspaceId } from "./workspace";
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30 * 1000 } },
@@ -29,11 +30,22 @@ const link = new RPCLink({
     });
   },
   async headers() {
+    const headers: Record<string, string> = {};
     const cookie = await authClient.getCookie();
-    return cookie ? { Cookie: cookie } : {};
+    if (cookie) headers.Cookie = cookie;
+    const workspaceId = getWorkspaceId();
+    if (workspaceId) headers[WORKSPACE_HEADER] = workspaceId;
+    return headers;
   },
 });
 
 export const client: ApiClient = createORPCClient(link);
 
 export const orpc = createTanstackQueryUtils(client);
+
+/** Switches the workspace every call is sent to and drops data cached for the old one. */
+export function switchWorkspace(id: string | null): void {
+  setWorkspaceId(id);
+  // Drops every cached result and refetches the ones on screen with the new header.
+  void queryClient.resetQueries();
+}
