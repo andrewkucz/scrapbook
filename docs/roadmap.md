@@ -2,7 +2,7 @@
 
 Each phase aims at the shortest path to daily use, not completeness.
 
-## Phase 0 — Skeleton
+## Phase 0 — Skeleton ✅
 
 - Vite+ monorepo: `apps/web`, `apps/mobile`, `packages/*` ([0013](decisions/0013-monorepo-orpc-expo.md))
 - Postgres + Drizzle kernel migrations; pg-boss running in the web process

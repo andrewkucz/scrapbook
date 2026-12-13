@@ -10,6 +10,7 @@ import { toast } from "sonner";
 
 import { createContext } from "@/server/context";
 import { router } from "@/server/router";
+import * as services from "@/server/services";
 
 export function createQueryClient() {
   return new QueryClient({
@@ -31,7 +32,7 @@ export function createQueryClient() {
 const getClient = createIsomorphicFn()
   .server((): ApiClient =>
     createRouterClient(router, {
-      context: () => createContext(getRequest().headers),
+      context: () => createContext(services, getRequest().headers),
     }),
   )
   .client((): ApiClient =>

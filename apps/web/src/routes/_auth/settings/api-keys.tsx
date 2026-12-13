@@ -36,7 +36,7 @@ function ApiKeys() {
     onSuccess: (data) => {
       setCreated(data.key);
       setName("");
-      qc.invalidateQueries({ queryKey: KEYS });
+      void qc.invalidateQueries({ queryKey: KEYS });
     },
     onError: (e) => toast.error(e.message),
   });

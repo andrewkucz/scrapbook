@@ -10,7 +10,6 @@ import {
 import type { Workspace } from "@scrapbook/core";
 
 import type { RequestContext } from "./context";
-import { db, jobs } from "./services";
 
 const os = implement(contract).$context<RequestContext>();
 
@@ -24,7 +23,7 @@ const authed = os.use(async ({ context, next }) => {
 /** Resolves the workspace the call acts in. Every kernel query goes through `context.scope`. */
 const scoped = authed.use(async ({ context, next }) => {
   const requested = context.headers.get(WORKSPACE_HEADER);
-  const resolved = await resolveWorkspace(db, context.user.id, requested);
+  const resolved = await resolveWorkspace(context.db, context.user.id, requested);
   if (!resolved) throw new ORPCError("NOT_FOUND", { message: "Unknown workspace" });
   return next({ context: { workspace: resolved.workspace, scope: resolved.scope } });
 });
@@ -41,7 +40,7 @@ const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOStrin
 
 export const router = os.router({
   system: {
-    health: os.system.health.handler(async () => {
+    health: os.system.health.handler(async ({ context: { db, jobs } }) => {
       const dbOk = await databaseReachable(db);
       const heartbeat = dbOk ? await lastHeartbeatAt(db) : null;
       return {
@@ -51,14 +50,14 @@ export const router = os.router({
       };
     }),
     ping: scoped.system.ping.handler(async ({ input, context }) => {
-      const jobId = await jobs.send(pingJob.name, {
+      const jobId = await context.jobs.send(pingJob.name, {
         workspaceId: context.workspace.id,
         message: input.message,
       });
       return { jobId };
     }),
     job: scoped.system.job.handler(async ({ input, context }) => {
-      const job = await jobs.getJob(pingJob.name, input.id, context.workspace.id);
+      const job = await context.jobs.getJob(pingJob.name, input.id, context.workspace.id);
       if (!job) throw new ORPCError("NOT_FOUND");
       return {
         id: job.id,
@@ -73,7 +72,7 @@ export const router = os.router({
   },
   me: {
     get: scoped.me.get.handler(async ({ context }) => {
-      const all = await listWorkspaces(db, context.user.id);
+      const all = await listWorkspaces(context.db, context.user.id);
       return {
         user: { id: context.user.id, name: context.user.name, email: context.user.email },
         workspaces: all.map(toWorkspace),
@@ -83,7 +82,7 @@ export const router = os.router({
   },
   workspaces: {
     list: scoped.workspaces.list.handler(async ({ context }) =>
-      (await listWorkspaces(db, context.user.id)).map(toWorkspace),
+      (await listWorkspaces(context.db, context.user.id)).map(toWorkspace),
     ),
   },
 });

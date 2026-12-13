@@ -1,143 +1,63 @@
 # scrapbook
 
-This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines React, TanStack Start, Self, ORPC, and more.
+A self-hosted data and integration hub: capture links from anywhere, classify and triage them, and keep them as records of user-defined types in switchable workspaces. The spec lives in [docs/](docs/index.md).
 
-## Features
+## Layout
 
-- **TypeScript** - For type safety and improved developer experience
-- **TanStack Start** - SSR framework with TanStack Router
-- **React Native** - Build mobile apps using React
-- **Expo** - Tools for React Native development
-- **TailwindCSS** - Utility-first CSS for rapid UI development
-- **Shared UI package** - shadcn/ui primitives live in `packages/ui`
-- **oRPC** - End-to-end type-safe APIs with OpenAPI integration
-- **Drizzle** - TypeScript-first ORM
-- **PostgreSQL** - Database engine
-- **Authentication** - Better-Auth
-- **Vite+** - Unified Vite toolchain, workspace task runner, linting, and formatting
+```
+apps/
+  web/          TanStack Start: UI, oRPC API (/api/rpc, /api/v1), Better Auth, pg-boss workers
+  mobile/       Expo (iOS only): capture, triage, lists
+packages/
+  contract/     oRPC contract shared by web, mobile and the OpenAPI spec
+  core/         kernel logic: workspace-scoped data access, jobs, (later) types/records/classifier
+  db/           Drizzle kernel schema + migrations
+  fields/       field-kind registry
+  connectors/   ActionProvider contract + connectors
+  auth/         Better Auth config (sessions, API keys, Expo)
+  ui/           shared shadcn/ui components
+  config/       shared tsconfig
+```
 
-## Getting Started
+## Getting started
 
-First, install the dependencies:
+Requires Node 26, pnpm 12 and Vite+ (`vp`), Docker, and Xcode for the iOS app.
 
 ```bash
 pnpm install
+cp apps/web/.env.example apps/web/.env        # fill in secrets (openssl rand -base64 32)
+cp apps/mobile/.env.example apps/mobile/.env
+pnpm db:start                                  # Postgres 18 on localhost:5436
+pnpm dev                                       # web + API on http://localhost:3001
+pnpm ios                                       # build and run the iOS app in the Simulator
 ```
 
-## Database Setup
-
-This project uses PostgreSQL with Drizzle ORM.
-
-1. Make sure you have a PostgreSQL database set up.
-2. Update your `apps/web/.env` file with your PostgreSQL connection details.
-
-3. Apply the schema to your database:
+The web process applies kernel migrations and starts pg-boss (workers + cron) on boot. Sign up at `/login`, then create an API key under **API keys**:
 
 ```bash
-pnpm run db:push
+curl -H "x-api-key: sb_…" http://localhost:3001/api/v1/me
 ```
 
-Then, run the development server:
+API reference: `/api/v1/docs`; OpenAPI spec: `/api/v1/openapi.json`. Send `x-workspace-id` to act in a specific workspace.
 
-```bash
-pnpm run dev
-```
+## Commands
 
-Open [http://localhost:3001](http://localhost:3001) in your browser to see the fullstack application.
-From `apps/native`, run the `ios` script for iOS or the `android` script for Android to build and launch the app. See [Expo development builds](https://docs.expo.dev/develop/development-builds/introduction/) for device setup.
+| Command                                | What it does                                                     |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| `pnpm dev`                             | Web app + API (`vp dev` in apps/web)                             |
+| `pnpm dev:mobile` / `pnpm ios`         | Expo dev server / build and run in the iOS Simulator             |
+| `pnpm check`                           | `vp check` (format, lint, types) + per-package `tsc`             |
+| `vp test`                              | Unit + integration tests (needs `pnpm db:start`)                 |
+| `pnpm db:generate` / `pnpm db:migrate` | Generate a migration from the Drizzle schema / apply migrations  |
+| `pnpm auth:generate`                   | Regenerate Better Auth tables (then re-apply the `auth_` prefix) |
+| `docker compose up -d --build`         | Full stack (web + Postgres), as deployed with Dokploy            |
 
-## UI Customization
+Integration tests run against `scrapbook_test` on the Compose Postgres; it's dropped and re-migrated on every run. Override with `TEST_DATABASE_URL` (the name must end in `_test`).
 
-React web apps in this stack share shadcn/ui primitives through `packages/ui`.
+## Environment
 
-- Change design tokens and global styles in `packages/ui/src/styles/globals.css`
-- Update shared primitives in `packages/ui/src/components/*`
-- Adjust shadcn aliases or style config in `packages/ui/components.json` and `apps/web/components.json`
+Each app declares its environment in `.env.schema` ([varlock](https://varlock.dev)); `src/env.ts` is generated from it on install (`pnpm env:generate`). See [docs/index.md](docs/index.md#environment) for the variables. Secrets go in ignored `.env` files locally and in the Dokploy project environment in production.
 
-### Add more shared components
+## Deploy
 
-Run this from the project root to add more primitives to the shared UI package:
-
-```bash
-npx shadcn@latest add accordion dialog popover sheet table -c packages/ui
-```
-
-Import shared components like this:
-
-```tsx
-import { Button } from "@scrapbook/ui/components/button";
-```
-
-### Add app-specific blocks
-
-If you want to add app-specific blocks instead of shared primitives, run the shadcn CLI from `apps/web`.
-
-## Environment Configuration
-
-Each app owns its environment schema in `.env.schema`. Varlock generates `src/env.ts` during installation; run `pnpm run env:generate` after changing a schema. Commit schemas, and keep secrets in ignored env files or your deployment platform.
-
-Import the generated `ENV` accessor in application code. Shared database and auth packages receive configuration or initialized clients from the application. See [Varlock's monorepo guide](https://varlock.dev/guides/monorepos/).
-
-Bun's automatic env loading is disabled in `bunfig.toml`; the framework integration or server bootstrap loads Varlock. Node deployments must include Varlock and its dependencies alongside the app schema.
-
-Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. `env:generate` only generates TypeScript files; it does not initialize environment values in a subsequent command.
-
-## Deployment
-
-### Docker Compose
-
-- Target: web + server
-- Config: `docker-compose.yml` (app Dockerfiles live in `apps/*/Dockerfile`)
-- Build images: pnpm run docker:build
-- Start: pnpm run docker:up
-- Logs: pnpm run docker:logs
-- Stop: pnpm run docker:down
-
-Environment variables are read from each app's `.env` file (baked into web builds for public variables) and overridden in `docker-compose.yml` for container networking.
-
-For more details, see the guide on [Deploying with Docker Compose](https://www.better-t-stack.dev/docs/guides/docker).
-
-## Git Hooks and Formatting
-
-- Optional native Vite+ hooks: `pnpm run hooks:setup`
-- Docs: [Vite+ commit hooks](https://viteplus.dev/guide/commit-hooks)
-- Run checks: `pnpm run check`
-
-## Project Structure
-
-```
-scrapbook/
-├── apps/
-│   └── web/         # Fullstack application (React + TanStack Start)
-│   ├── native/      # Mobile application (React Native, Expo)
-├── packages/
-│   ├── ui/          # Shared shadcn/ui components and styles
-│   ├── api/         # API layer / business logic
-│   ├── auth/        # Authentication configuration & logic
-│   └── db/          # Database schema & queries
-```
-
-## Available Scripts
-
-- `pnpm run dev`: Start all applications in development mode
-- `pnpm run build`: Build all applications
-- `pnpm run dev:web`: Start only the web application
-- `pnpm run check-types`: Check TypeScript types across all apps
-- `pnpm run dev:native`: Start the React Native/Expo development server
-- `pnpm run db:push`: Push schema changes to database
-- `pnpm run db:generate`: Generate database client/types
-- `pnpm run db:migrate`: Run database migrations
-- `pnpm run db:studio`: Open database studio UI
-- `pnpm run check`: Run Vite+ format/lint checks and workspace TypeScript checks
-- `pnpm run lint`: Run Vite+ lint checks
-- `pnpm run format`: Run Vite+ formatting
-- `pnpm run staged`: Run Vite+ checks against staged files
-- `pnpm run hooks:setup`: Install Vite+ native Git hooks with `vp config`
-- `pnpm run docker:build`: Build the Docker Compose images
-- `pnpm run docker:up`: Build and start the Docker Compose stack
-- `pnpm run docker:logs`: Tail logs from the Docker Compose stack
-- `pnpm run docker:down`: Stop the Docker Compose stack
-
-## Better Auth Schema Generation
-
-After changing auth plugins or schema options, run `pnpm run auth:generate` from the project root. The script runs the Better Auth CLI through `varlock run` from the owning app directory, loading the auth instance from `src/services.ts`. Review the schema changes, then use your ORM's migration workflow to apply them.
+`docker-compose.yml` is ready for Dokploy (web + Postgres). Set `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `SECRETS_MASTER_KEY` and `POSTGRES_PASSWORD` in the environment; the defaults in the file are for local use only.

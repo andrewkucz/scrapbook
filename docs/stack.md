@@ -5,7 +5,7 @@
 | Monorepo              | **Vite+** (`vp`), pnpm workspaces + catalog                                                                                              | Expo runs via package scripts (Metro). See [0013](decisions/0013-monorepo-orpc-expo.md). |
 | Web framework         | **TanStack Start** (React) + TanStack Query, Table, Form                                                                                 |                                                                                          |
 | API                   | **oRPC**, contract-first, mounted in TanStack Start server routes                                                                        | `/api/rpc` for clients, `/api/v1` for REST + OpenAPI. No Hono.                           |
-| Database              | **Postgres** (JSONB); `pgvector`/PostGIS only when needed                                                                                | Single datastore                                                                         |
+| Database              | **Postgres 18** (JSONB, `uuidv7()` ids); `pgvector`/PostGIS only when needed                                                             | Single datastore                                                                         |
 | ORM / migrations      | **Drizzle**, for kernel tables only                                                                                                      | Domain data is JSONB                                                                     |
 | Jobs / cron           | **pg-boss**, inside the web process                                                                                                      |                                                                                          |
 | Validation            | **Ajv** (JSON Schema 2020-12)                                                                                                            | Schemas are generated from field kinds                                                   |
@@ -13,6 +13,7 @@
 | Identity              | **Better Auth** (+ API-key plugin, `tanstackStartCookies`, `@better-auth/expo`)                                                          | [0012](decisions/0012-tanstack-start-better-auth-arctic.md)                              |
 | Connected accounts    | **Arctic** (`@oslojs/oauth2` as fallback); workspace-scoped `accounts` table                                                             | Separate from Better Auth                                                                |
 | Secrets at rest       | Node `crypto` AES-GCM, master key in an env var                                                                                          |                                                                                          |
+| Env config            | **varlock** (`.env.schema` per app, generated typed `ENV`)                                                                               | Validates at build and boot                                                              |
 | Signals / scraping    | **ScrapeLoom**, `normalize-url`, ClearURLs rules                                                                                         |                                                                                          |
 | Classifier LLM        | **OpenRouter**, default `anthropic/claude-sonnet-5.5`                                                                                    | [0010](decisions/0010-classification-first-class.md)                                     |
 | Search                | Postgres full-text (`tsvector`); `pgvector` later                                                                                        |                                                                                          |
@@ -28,6 +29,7 @@
 | Deploy                | **Dokploy** + Docker Compose on Andrew's OVHcloud VPS                                                                                    |                                                                                          |
 | Backups               | `pg_dump` cron → S3-compatible storage                                                                                                   |                                                                                          |
 | Errors                | Sentry (optional) + connector health page                                                                                                |                                                                                          |
+| Tests                 | **Vitest** via `vp test`; integration tests against a real Postgres `*_test` database                                                    | No live external calls                                                                   |
 
 ## Custom (the thin core)
 

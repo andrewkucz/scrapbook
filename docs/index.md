@@ -55,8 +55,9 @@ Otherwise make the call, then record it: a new ADR for anything structural, othe
 | `SECRETS_MASTER_KEY`                     | AES-GCM key that encrypts `accounts` credentials                                                            |
 | `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL` | Classifier LLM (default `anthropic/claude-sonnet-5.5`). Optional: the classifier runs with AI off if unset. |
 | `EXPO_PUBLIC_API_URL`                    | Mobile app → API base URL                                                                                   |
+| `JOBS_ENABLED`                           | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).         |
 
-API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. Local dev runs Postgres in Docker Compose; the iOS app runs in the Simulator.
+API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Integration tests use a `scrapbook_test` database that `vp test` drops and re-migrates on every run.
 
 ## Testing
 
@@ -122,6 +123,7 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0011](decisions/0011-libraries-not-platforms.md)              | Libraries, not platforms                                                              |
 | [0012](decisions/0012-tanstack-start-better-auth-arctic.md)    | TanStack Start; Better Auth for identity, Arctic for connected accounts               |
 | [0013](decisions/0013-monorepo-orpc-expo.md)                   | Monorepo: web + oRPC API, iOS Expo app, Vite+                                         |
+| [0014](decisions/0014-request-context.md)                      | Request context: caller (session or API key) and workspace (`x-workspace-id`)         |
 
 ## Docs conventions
 

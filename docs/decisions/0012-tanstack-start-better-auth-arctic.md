@@ -9,6 +9,8 @@ Accepted
   - Mounted at `/api/auth/$`. The `tanstackStartCookies` plugin must be **last** in the plugins array.
   - Expo uses `@better-auth/expo`.
   - Pin the version (cookie and plugin details changed between 1.6 and 1.8).
+  - API keys come from `@better-auth/api-key`, sent as `x-api-key` and prefixed `sb_`. A valid key yields a normal session, so every procedure sees the same context ([0014](0014-request-context.md)).
+  - Its tables are prefixed `auth_` in SQL (`auth_user`, `auth_account`, …) so they never get confused with kernel tables such as `accounts`.
 - **Arctic** answers _which external account an action uses_: OAuth to Google and others, stored in our `accounts` table (`workspace_id`, `provider`, `label`, encrypted tokens, scopes, expiry).
   - Callback: `/api/connect/$provider/callback`. A pg-boss job refreshes tokens.
   - Providers Arctic doesn't support use `@oslojs/oauth2`. API-key services (Recitree, VB, Todoist's personal token) go in the same table without OAuth.

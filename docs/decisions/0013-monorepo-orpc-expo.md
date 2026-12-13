@@ -4,23 +4,29 @@ Accepted
 
 ## Decision
 
-**Layout (draft):**
+**Layout:**
 
 ```
 apps/
-  web/         TanStack Start: UI, oRPC handlers, Better Auth, Arctic callbacks, pg-boss workers (same process)
+  web/         TanStack Start: UI, oRPC handlers (src/server), Better Auth, Arctic callbacks, pg-boss workers (same process)
   mobile/      Expo (iOS): capture, triage, lists/views
 packages/
   contract/    oRPC contract (shared by web, mobile, OpenAPI)
-  core/        kernel logic: type registry, records, routes/rules, classifier
+  core/        kernel logic: workspace-scoped data access, jobs, type registry, records, routes/rules, classifier
   db/          Drizzle kernel schema, migrations, generated per-type SQL views
   fields/      field kinds: schema fragment, Ajv validator, converters; widgets split web/native
   connectors/  ActionProvider contract + openapi/native/webhook/mcp connectors
+  auth/        Better Auth instance factory (shared by the web app and tests)
+  ui/          shared shadcn/ui components
+  config/      shared tsconfig
 ```
+
+- Procedure handlers live in `apps/web/src/server/router.ts` and take their services (`db`, `jobs`) from the oRPC context, so tests mount the same handlers on a test database.
+- The mobile app depends only on `@scrapbook/contract`, never on server code.
 
 **Tooling:** **Vite+** with pnpm workspaces and a catalog.
 
-- `vp check` runs lint, format and types; `vp run -r` / `--filter` runs tasks across packages; `vp dev` / `vp build` handle the web app.
+- `vp check` runs lint, format and types (`typeAware` + `typeCheck` on); `vp test` runs all unit and integration tests from the root config; `vp run -r` / `--filter` runs tasks across packages; `vp dev` / `vp build` handle the web app.
 - Expo uses Metro, not Vite. Run its scripts with `vp run --filter ./apps/mobile …`.
 - Keep a single React / React Native version via the catalog (duplicates break Expo).
 - Check whether the Vite+ test runner works with the RN packages. If not, keep mobile tests to pure-TS packages.

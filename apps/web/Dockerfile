@@ -1,12 +1,23 @@
-FROM node:26 AS builder
-RUN npm install -g pnpm@12
+# Web app + API + pg-boss workers in one process (ADR 0006/0013).
+# Build from the repo root: docker build -f apps/web/Dockerfile .
+FROM node:26-slim AS builder
+RUN npm install -g pnpm@12.29.0
 WORKDIR /app
 
 COPY . .
-RUN --mount=type=secret,id=web_env,target=/app/apps/web/.env.local --mount=type=secret,id=server_env,target=/app/apps/server/.env.local --mount=type=cache,target=/pnpm-store pnpm install --store-dir /pnpm-store
+# Only the web app and the workspace packages it uses (skips Expo/React Native).
+RUN --mount=type=cache,target=/pnpm-store \
+    pnpm install --frozen-lockfile --store-dir /pnpm-store --filter "@scrapbook/web..." --filter .
 
 ENV NODE_ENV=production
-RUN --mount=type=secret,id=web_env,target=/app/apps/web/.env.local --mount=type=secret,id=server_env,target=/app/apps/server/.env.local cd apps/web && pnpm run build
+# varlock validates the schema during the build; real values are only read at runtime
+# (ssrInjectMode "auto-load"), so the build gets throwaway placeholders.
+RUN cd apps/web && \
+    BETTER_AUTH_SECRET=build-placeholder-build-placeholder-00 \
+    BETTER_AUTH_URL=http://build.invalid \
+    DATABASE_URL=postgresql://build.invalid/build \
+    SECRETS_MASTER_KEY=YnVpbGQtcGxhY2Vob2xkZXItYnVpbGQtcGxhY2Vob2w= \
+    pnpm run build
 
 FROM node:26-slim AS runner
 WORKDIR /app
@@ -17,8 +28,7 @@ ENV HOST=0.0.0.0
 ENV PORT=3001
 EXPOSE 3001
 
-# SSR chunks require workspace dependencies at runtime
+# Runs from apps/web so varlock finds .env.schema and migrations resolve to packages/db.
 WORKDIR /app/apps/web
-# Run as the image's unprivileged user
 USER node
 CMD ["node", ".output/server/index.mjs"]

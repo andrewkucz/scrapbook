@@ -23,8 +23,8 @@ export interface FieldKind<V = unknown, O = Record<string, unknown>> {
   label: string;
   /** JSON Schema fragment for one value of this kind. */
   schema(field: FieldDef<O>): JSONSchema;
-  /** Optional normalisation before validation (e.g. trim, coerce). */
-  normalize?(value: unknown, field: FieldDef<O>): V | unknown;
+  /** Optional normalisation before validation (e.g. trim, coerce). Returns the value as-is when it cannot normalise it. */
+  normalize?(value: unknown, field: FieldDef<O>): V;
 }
 
 export const fieldKinds = new Map<string, FieldKind<any, any>>();
