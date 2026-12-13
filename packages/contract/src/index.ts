@@ -9,7 +9,7 @@ import { oc } from "@orpc/contract";
 import type { ContractRouterClient, InferContractRouterOutputs } from "@orpc/contract";
 import {
   fieldDefSchema,
-  fieldListSchema,
+  fieldListInputSchema,
   keySchema,
   typeSettingsSchema,
 } from "@scrapbook/fields/defs";
@@ -171,7 +171,7 @@ export type Trait = z.infer<typeof traitSchema>;
 const traitInput = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(500).nullish(),
-  fields: fieldListSchema,
+  fields: fieldListInputSchema,
 });
 
 const traits = {
@@ -244,7 +244,7 @@ const types = {
         icon: z.string().max(32).nullish(),
         settings: typeSettingsSchema.optional(),
         traitIds: z.array(z.uuid()).default([]),
-        fields: fieldListSchema.default([]),
+        fields: fieldListInputSchema.default([]),
       }),
     )
     .output(typeDefSchema),
@@ -261,7 +261,7 @@ const types = {
         name: z.string().min(1).max(100),
         icon: z.string().max(32).nullish(),
         settings: typeSettingsSchema.optional(),
-        fields: fieldListSchema,
+        fields: fieldListInputSchema,
       }),
     )
     .output(

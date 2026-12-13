@@ -1,9 +1,10 @@
 import type { Trait } from "@scrapbook/contract";
 import { schema } from "@scrapbook/db";
-import { type FieldDef, fieldListSchema, toKey } from "@scrapbook/fields";
+import { type FieldDef, type FieldListInput, fieldListSchema, toKey } from "@scrapbook/fields";
 import { asc, eq } from "drizzle-orm";
 
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { parseFieldList } from "./field-list";
 import type { WorkspaceScope } from "./scope";
 
 type TraitRow = typeof schema.traits.$inferSelect;
@@ -54,10 +55,12 @@ export function toTrait(row: TraitRow): Trait {
   };
 }
 
-function checkTraitFields(fields: FieldDef[]) {
+function checkTraitFields(input: FieldListInput): FieldDef[] {
+  const fields = parseFieldList(input);
   if (fields.some((f) => f.kind === "relation")) {
     throw new ValidationError("Traits can't contain relation fields (their target is per type)");
   }
+  return fields;
 }
 
 export async function listTraits(scope: WorkspaceScope): Promise<Trait[]> {
@@ -67,9 +70,9 @@ export async function listTraits(scope: WorkspaceScope): Promise<Trait[]> {
 
 export async function createTrait(
   scope: WorkspaceScope,
-  input: { key?: string; name: string; description?: string | null; fields: FieldDef[] },
+  input: { key?: string; name: string; description?: string | null; fields: FieldListInput },
 ): Promise<Trait> {
-  checkTraitFields(input.fields);
+  const fields = checkTraitFields(input.fields);
   const key = input.key ?? toKey(input.name, "trait");
   const clash = await scope.findMany(schema.traits, { where: eq(schema.traits.key, key) });
   if (clash.length) throw new ConflictError(`A trait with key "${key}" already exists`);
@@ -77,7 +80,7 @@ export async function createTrait(
     key,
     name: input.name,
     description: input.description ?? null,
-    fields: input.fields,
+    fields,
   });
   return toTrait(row);
 }
@@ -86,15 +89,15 @@ export async function createTrait(
 export async function updateTrait(
   scope: WorkspaceScope,
   id: string,
-  input: { name: string; description?: string | null; fields: FieldDef[] },
+  input: { name: string; description?: string | null; fields: FieldListInput },
 ): Promise<Trait> {
-  checkTraitFields(input.fields);
+  const fields = checkTraitFields(input.fields);
   const current = await scope.findById(schema.traits, id);
   if (!current) throw new NotFoundError("Trait not found");
   const row = await scope.update(schema.traits, id, {
     name: input.name,
     description: input.description ?? null,
-    fields: input.fields,
+    fields,
     version: current.version + 1,
   });
   return toTrait(row!);

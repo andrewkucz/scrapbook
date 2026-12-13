@@ -6,10 +6,10 @@ import type { TypeDef } from "@scrapbook/contract";
 import { schema } from "@scrapbook/db";
 import {
   type FieldDef,
+  type FieldListInput,
   type TypeSettings,
   convertValue,
   dropTypeViewStatement,
-  fieldListSchema,
   newFieldId,
   toKey,
   typeViewStatements,
@@ -17,6 +17,7 @@ import {
 } from "@scrapbook/fields";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
+import { parseFieldList } from "./field-list";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { defineJob, type JobRuntime } from "./jobs";
 import { revalidateType } from "./records";
@@ -98,13 +99,7 @@ async function checkFields(
   fields: unknown[],
   selfId?: string,
 ): Promise<FieldDef[]> {
-  const parsed = fieldListSchema.safeParse(fields);
-  if (!parsed.success) {
-    throw new ValidationError(
-      "Invalid fields",
-      parsed.error.issues.map((i) => ({ field: String(i.path[0] ?? ""), message: i.message })),
-    );
-  }
+  const parsed = { data: parseFieldList(fields) };
   const targets = [
     ...new Set(
       parsed.data
@@ -147,7 +142,7 @@ export async function createType(
     icon?: string | null;
     settings?: TypeSettings;
     traitIds?: string[];
-    fields?: FieldDef[];
+    fields?: FieldListInput;
   },
 ): Promise<TypeDef> {
   const key = input.key ?? toKey(input.name, "type");
@@ -168,6 +163,20 @@ export async function createType(
       trait: { id: t.id, version: t.version },
     }));
   });
+  const seen = new Map<string, string>();
+  for (const tid of traitIds) {
+    const t = traits.find((x) => x.id === tid)!;
+    for (const f of t.fields as FieldDef[]) {
+      const other = seen.get(f.key);
+      if (other && other !== t.name) {
+        throw new ValidationError(
+          `Traits "${other}" and "${t.name}" both have a field with key "${f.key}"`,
+          [{ field: f.key, message: `Also in trait "${other}"` }],
+        );
+      }
+      seen.set(f.key, t.name);
+    }
+  }
   const fields = await checkFields(scope, [...copied, ...(input.fields ?? [])]);
 
   const row = await scope.insert(schema.typeDefs, {
@@ -304,7 +313,7 @@ export async function updateType(
     name: string;
     icon?: string | null;
     settings?: TypeSettings;
-    fields: FieldDef[];
+    fields: FieldListInput;
   },
   jobs?: JobRuntime,
 ): Promise<{ type: TypeDef; changes: FieldChange[]; jobId: string | null }> {

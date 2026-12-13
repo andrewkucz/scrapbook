@@ -423,6 +423,39 @@ describe("type changes", () => {
       }),
     ).rejects.toThrow(ValidationError);
   });
+
+  it("fills in missing field ids", async () => {
+    const t = await createType(c.scope, c.ws, {
+      name: "No ids",
+      fields: [
+        { key: "a", name: "A", kind: "text", options: {} },
+        { key: "b", name: "B", kind: "number", options: {} },
+      ],
+    });
+    expect(t.fields.map((f) => f.id)).toEqual([expect.any(String), expect.any(String)]);
+    expect(t.fields[0]!.id).not.toEqual(t.fields[1]!.id);
+  });
+
+  it("names the field and traits when keys collide", async () => {
+    const one = await createTrait(c.scope, {
+      name: "One",
+      fields: [{ key: "shared", name: "Shared", kind: "text", options: {} }],
+    });
+    const two = await createTrait(c.scope, {
+      name: "Two",
+      fields: [{ key: "shared", name: "Shared", kind: "date", options: {} }],
+    });
+    await expect(
+      createType(c.scope, c.ws, { name: "Clash", traitIds: [one.id, two.id] }),
+    ).rejects.toThrow(/"One" and "Two" both have a field with key "shared"/);
+    const err = await createType(c.scope, c.ws, {
+      name: "Clash 2",
+      traitIds: [one.id],
+      fields: [{ key: "shared", name: "Again", kind: "text", options: {} }],
+    }).catch((e: ValidationError) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).issues[0]).toMatchObject({ field: "shared.key" });
+  });
 });
 
 describe("records table", () => {

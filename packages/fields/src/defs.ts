@@ -90,9 +90,9 @@ export const FIELD_KIND_INFO: Record<FieldKindName, { label: string; description
 
 export const traitRefSchema = z.object({ id: z.uuid(), version: z.number().int() });
 
-const baseField = {
-  /** Stable id: survives key renames, so edits can be told apart from remove + add. */
-  id: z.string().min(1).max(40),
+const fieldIdSchema = z.string().min(1).max(40);
+
+const baseFieldRest = {
   key: keySchema,
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
@@ -102,60 +102,75 @@ const baseField = {
   trait: traitRefSchema.optional(),
 };
 
-export const fieldDefSchema = z.discriminatedUnion("kind", [
-  z.object({
-    ...baseField,
-    kind: z.literal("text"),
-    options: fieldOptionSchemas.text.prefault({}),
-  }),
-  z.object({
-    ...baseField,
-    kind: z.literal("longText"),
-    options: fieldOptionSchemas.longText.prefault({}),
-  }),
-  z.object({
-    ...baseField,
-    kind: z.literal("number"),
-    options: fieldOptionSchemas.number.prefault({}),
-  }),
-  z.object({
-    ...baseField,
-    kind: z.literal("rating"),
-    options: fieldOptionSchemas.rating.prefault({}),
-  }),
-  z.object({
-    ...baseField,
-    kind: z.literal("date"),
-    options: fieldOptionSchemas.date.prefault({}),
-  }),
-  z.object({ ...baseField, kind: z.literal("url"), options: fieldOptionSchemas.url.prefault({}) }),
-  z.object({
-    ...baseField,
-    kind: z.literal("select"),
-    options: fieldOptionSchemas.select.prefault({}),
-  }),
-  z.object({
-    ...baseField,
-    kind: z.literal("multiSelect"),
-    options: fieldOptionSchemas.multiSelect.prefault({}),
-  }),
-  z.object({
-    ...baseField,
-    kind: z.literal("status"),
-    options: fieldOptionSchemas.status.prefault({}),
-  }),
-  z.object({ ...baseField, kind: z.literal("relation"), options: fieldOptionSchemas.relation }),
-  z.object({
-    ...baseField,
-    kind: z.literal("externalRef"),
-    options: fieldOptionSchemas.externalRef.prefault({}),
-  }),
-  z.object({
-    ...baseField,
-    kind: z.literal("image"),
-    options: fieldOptionSchemas.image.prefault({}),
-  }),
-]);
+function fieldUnion<I extends z.ZodType<string | undefined>>(id: I) {
+  const baseField = {
+    /** Stable id: survives key renames, so edits can be told apart from remove + add. */
+    id,
+    ...baseFieldRest,
+  };
+  return z.discriminatedUnion("kind", [
+    z.object({
+      ...baseField,
+      kind: z.literal("text"),
+      options: fieldOptionSchemas.text.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("longText"),
+      options: fieldOptionSchemas.longText.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("number"),
+      options: fieldOptionSchemas.number.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("rating"),
+      options: fieldOptionSchemas.rating.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("date"),
+      options: fieldOptionSchemas.date.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("url"),
+      options: fieldOptionSchemas.url.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("select"),
+      options: fieldOptionSchemas.select.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("multiSelect"),
+      options: fieldOptionSchemas.multiSelect.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("status"),
+      options: fieldOptionSchemas.status.prefault({}),
+    }),
+    z.object({ ...baseField, kind: z.literal("relation"), options: fieldOptionSchemas.relation }),
+    z.object({
+      ...baseField,
+      kind: z.literal("externalRef"),
+      options: fieldOptionSchemas.externalRef.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("image"),
+      options: fieldOptionSchemas.image.prefault({}),
+    }),
+  ]);
+}
+
+export const fieldDefSchema = fieldUnion(fieldIdSchema);
+/** Field as sent by clients: `id` may be omitted for new fields and is filled in by the server. */
+export const fieldDefInputSchema = fieldUnion(fieldIdSchema.optional());
 
 /** A field as stored in `type_defs.fields` / `traits.fields`. */
 export type FieldDef = z.output<typeof fieldDefSchema>;
@@ -178,6 +193,15 @@ export const fieldListSchema = z
       ids.add(f.id);
     });
   });
+
+/** Field list as sent by clients (ids optional); see `withFieldIds`. */
+export const fieldListInputSchema = z.array(fieldDefInputSchema).max(200);
+export type FieldListInput = z.output<typeof fieldListInputSchema>;
+
+/** Gives every field without an id a new one. */
+export function withFieldIds(fields: FieldListInput): FieldDef[] {
+  return fields.map((f) => ({ ...f, id: f.id ?? newFieldId() }) as FieldDef);
+}
 
 /** Short random id for new fields (not cryptographic). */
 export function newFieldId(): string {
