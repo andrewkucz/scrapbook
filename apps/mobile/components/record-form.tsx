@@ -6,6 +6,12 @@ import { Stack, router } from "expo-router";
 import { Fragment, useState } from "react";
 import { Alert, View } from "react-native";
 
+import {
+  LinkedItemsSection,
+  RecentSendsSection,
+  SendProgressSection,
+  useSendToDestination,
+} from "@/components/record-integrations";
 import { FieldFormContext, FieldWidget } from "@/fields";
 import { errorIssues, errorMessage, type FieldIssue } from "@/lib/errors";
 import { client, orpc, queryClient } from "@/lib/orpc";
@@ -44,6 +50,12 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
   const [showHidden, setShowHidden] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; issues: FieldIssue[] } | null>(null);
+  const sender = useSendToDestination(saved, (id) => void refreshExternalRefs(id));
+
+  // Sends use the saved record, so they wait until edits are saved.
+  const dirty = [...new Set([...Object.keys(values), ...Object.keys(baseline)])].some(
+    (key) => !sameValue(values[key], baseline[key]),
+  );
 
   const visible = type.fields.filter((f) => !f.hidden);
   const hidden = type.fields.filter((f) => f.hidden);
@@ -86,6 +98,17 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
       setError({ message: errorMessage(e), issues: errorIssues(e) });
     } finally {
       setPending(false);
+    }
+  }
+
+  /** After a send, pick up the item it created without touching unsaved edits. */
+  async function refreshExternalRefs(id: string) {
+    try {
+      const fresh = await client.records.get({ id });
+      queryClient.setQueryData(orpc.records.get.queryKey({ input: { id } }), fresh);
+      setSaved((prev) => (prev ? { ...prev, externalRefs: fresh.externalRefs } : prev));
+    } catch {
+      // The run succeeded; the linked item shows next time the record loads.
     }
   }
 
@@ -133,6 +156,24 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
     <View className="flex-1">
       <Stack.Screen options={{ title, headerLargeTitle: false }} />
       <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu
+          icon="paperplane"
+          accessibilityLabel="Send to…"
+          title={dirty ? "Save your changes to send" : "Send to"}
+          hidden={!saved || sender.destinations.length === 0}
+          disabled={Boolean(sender.progress)}
+        >
+          {sender.destinations.map((d) => (
+            <Stack.Toolbar.MenuAction
+              key={d.id}
+              disabled={dirty}
+              subtitle={d.accountLabel ?? undefined}
+              onPress={() => void sender.send(d)}
+            >
+              {d.name}
+            </Stack.Toolbar.MenuAction>
+          ))}
+        </Stack.Toolbar.Menu>
         <Stack.Toolbar.Button variant="done" disabled={pending} onPress={() => void save()}>
           {pending ? "Saving…" : "Save"}
         </Stack.Toolbar.Button>
@@ -145,6 +186,7 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
       >
         <Host style={{ flex: 1 }}>
           <Form modifiers={[scrollDismissesKeyboard("interactively")]}>
+            <SendProgressSection progress={sender.progress} />
             {error ? (
               <Section>
                 <Label title="Not saved" systemImage="xmark.octagon.fill" modifiers={[red]} />
@@ -190,6 +232,9 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
                 {showHidden ? hidden.map(renderField) : null}
               </Section>
             ) : null}
+
+            {saved ? <LinkedItemsSection refs={saved.externalRefs} /> : null}
+            {saved ? <RecentSendsSection recordId={saved.id} /> : null}
 
             {saved ? (
               <Section>
