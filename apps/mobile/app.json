@@ -24,6 +24,20 @@
             "backgroundColor": "#000000"
           }
         }
+      ],
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": true,
+            "extensionBundleIdentifier": "com.akucz.scrapbook.share",
+            "appGroupId": "group.com.akucz.scrapbook",
+            "activationRule": {
+              "supportsText": true,
+              "supportsWebUrlWithMaxCount": 1
+            }
+          }
+        }
       ]
     ],
     "experiments": {

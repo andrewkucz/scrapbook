@@ -1,0 +1,54 @@
+{
+  "$schema": "https://unpkg.com/@scrapeloom/core@1/schema/scraper-definition.schema.json",
+  "name": "oembed-endpoint",
+  "description": "oEmbed data from a known provider endpoint (for sites whose pages don't advertise one, or block page fetches).",
+  "version": "1.0.0",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "endpoint": {
+        "type": "string",
+        "pattern": "^https://"
+      },
+      "url": {
+        "type": "string",
+        "pattern": "^https?://"
+      }
+    },
+    "required": ["endpoint", "url"]
+  },
+  "source": {
+    "type": "json",
+    "url": "{+endpoint}?format=json&url={url}"
+  },
+  "extract": {
+    "fields": {
+      "type": {
+        "path": "/type"
+      },
+      "title": {
+        "path": "/title"
+      },
+      "authorName": {
+        "path": "/author_name"
+      },
+      "providerName": {
+        "path": "/provider_name"
+      },
+      "thumbnailUrl": {
+        "path": "/thumbnail_url"
+      }
+    }
+  },
+  "exampleInputs": {
+    "endpoint": "https://video.example/oembed",
+    "url": "https://video.example/watch/abc123"
+  },
+  "example": {
+    "type": "video",
+    "title": "Sunrise timelapse #nature",
+    "authorName": "lena",
+    "providerName": "Example Video",
+    "thumbnailUrl": "https://video.example/thumbs/abc123.jpg"
+  }
+}

@@ -1,6 +1,18 @@
-import { ContentUnavailableView, Host, ProgressView } from "@expo/ui/swift-ui";
+import {
+  Button,
+  ContentUnavailableView,
+  Form,
+  Host,
+  LabeledContent,
+  ProgressView,
+  Section,
+  Text,
+} from "@expo/ui/swift-ui";
+import { textSelection } from "@expo/ui/swift-ui/modifiers";
+import type { RecordItem } from "@scrapbook/contract";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 
 import { RecordForm } from "@/components/record-form";
 import { errorMessage } from "@/lib/errors";
@@ -29,6 +41,7 @@ export default function RecordScreen() {
   if (ready) {
     return <RecordForm key={id} type={type.data} record={isNew ? null : (record.data ?? null)} />;
   }
+  if (untyped && record.data) return <UntypedRecord record={record.data} />;
 
   return (
     <>
@@ -40,15 +53,40 @@ export default function RecordScreen() {
             systemImage="exclamationmark.triangle"
             description={errorMessage(error)}
           />
-        ) : untyped ? (
-          <ContentUnavailableView
-            title="No type"
-            systemImage="questionmark.folder"
-            description="This record has no type, so there's no form for it."
-          />
         ) : (
           <ProgressView />
         )}
+      </Host>
+    </>
+  );
+}
+
+const display = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
+
+/** Untyped records (e.g. "Just save" from the inbox) have no form: show what they hold. */
+function UntypedRecord({ record }: { record: RecordItem }) {
+  const entries = Object.entries(record.data);
+  const url = typeof record.data.url === "string" ? record.data.url : null;
+  return (
+    <>
+      <Stack.Screen options={{ title: record.title ?? "Saved item", headerLargeTitle: false }} />
+      <Host style={{ flex: 1 }}>
+        <Form>
+          <Section footer={<Text>No type yet: give it one on the web to edit it as a form.</Text>}>
+            {entries.map(([key, value]) => (
+              <LabeledContent key={key} label={key}>
+                <Text modifiers={[textSelection(true)]}>{display(value)}</Text>
+              </LabeledContent>
+            ))}
+          </Section>
+          {url ? (
+            <Section>
+              <Button onPress={() => void WebBrowser.openBrowserAsync(url)}>
+                <Text>Open link</Text>
+              </Button>
+            </Section>
+          ) : null}
+        </Form>
       </Host>
     </>
   );

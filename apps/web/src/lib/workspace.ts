@@ -9,10 +9,15 @@ export function setWorkspaceCookie(id: string) {
 }
 
 /** Pages that show one workspace-owned item; switching leaves them for their list. */
-const ITEM_PAGES: Array<[RegExp, "/types" | "/traits" | "/needs-fixing"]> = [
+const ITEM_PAGES: Array<
+  [RegExp, "/types" | "/traits" | "/needs-fixing" | "/inbox" | "/routes" | "/rules"]
+> = [
   [/^\/types\/.+/, "/types"],
   [/^\/traits\/.+/, "/traits"],
   [/^\/records\/.+/, "/needs-fixing"],
+  [/^\/inbox\/.+/, "/inbox"],
+  [/^\/routes\/.+/, "/routes"],
+  [/^\/rules\/.+/, "/rules"],
 ];
 
 export function useSwitchWorkspace() {

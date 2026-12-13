@@ -15,8 +15,10 @@ import {
 } from "@scrapbook/fields/defs";
 import { z } from "zod";
 
+import { inboxContract } from "./inbox";
 import { integrations } from "./integrations";
 
+export * from "./inbox";
 export * from "./integrations";
 
 export const WORKSPACE_HEADER = "x-workspace-id";
@@ -31,6 +33,8 @@ export const workspaceSchema = z.object({
   settings: z.object({
     aiEnabled: z.boolean().optional(),
     hiddenFromSearch: z.boolean().optional(),
+    /** LLM picks at or above this confidence apply without triage (default 0.6). */
+    autoApplyThreshold: z.number().optional(),
   }),
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
@@ -111,6 +115,8 @@ const me = {
         user: userSchema,
         workspaces: z.array(workspaceSchema),
         currentWorkspaceId: z.uuid(),
+        /** Whether the classifier's LLM step is available on this server (OPENROUTER_API_KEY). */
+        ai: z.object({ configured: z.boolean(), model: z.string() }),
       }),
     ),
 };
@@ -118,6 +124,7 @@ const me = {
 const workspaceSettingsInput = z.object({
   aiEnabled: z.boolean().optional(),
   hiddenFromSearch: z.boolean().optional(),
+  autoApplyThreshold: z.number().min(0).max(1).optional(),
 });
 
 const workspaces = {
@@ -393,7 +400,16 @@ const records = {
     .output(z.object({ ok: z.boolean() })),
 };
 
-export const contract = { system, me, workspaces, traits, types, records, ...integrations };
+export const contract = {
+  system,
+  me,
+  workspaces,
+  traits,
+  types,
+  records,
+  ...integrations,
+  ...inboxContract,
+};
 
 export type Contract = typeof contract;
 export type ApiClient = ContractRouterClient<Contract>;

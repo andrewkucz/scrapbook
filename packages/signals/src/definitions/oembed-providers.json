@@ -1,0 +1,12 @@
+[
+  { "host": "tiktok.com", "endpoint": "https://www.tiktok.com/oembed" },
+  { "host": "youtube.com", "endpoint": "https://www.youtube.com/oembed" },
+  { "host": "youtu.be", "endpoint": "https://www.youtube.com/oembed" },
+  { "host": "vimeo.com", "endpoint": "https://vimeo.com/api/oembed.json" },
+  { "host": "open.spotify.com", "endpoint": "https://open.spotify.com/oembed" },
+  { "host": "soundcloud.com", "endpoint": "https://soundcloud.com/oembed" },
+  { "host": "reddit.com", "endpoint": "https://www.reddit.com/oembed" },
+  { "host": "x.com", "endpoint": "https://publish.twitter.com/oembed" },
+  { "host": "twitter.com", "endpoint": "https://publish.twitter.com/oembed" },
+  { "host": "flickr.com", "endpoint": "https://www.flickr.com/services/oembed" }
+]

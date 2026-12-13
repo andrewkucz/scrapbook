@@ -27,7 +27,7 @@ Each phase aims at the shortest path to daily use, not completeness.
 - Destination config: action + account + JSONata mapping
 - Job log and connector health ([0017](decisions/0017-connectors-destinations-runs.md))
 
-## Phase 3 — Inbox, rules, classifier
+## Phase 3 — Inbox, rules, classifier ✅
 
 - Capture: web paste, iOS share (`expo-sharing`), API
 - URL normalization; ScrapeLoom signals (oEmbed, JSON-LD, Open Graph)
@@ -35,6 +35,7 @@ Each phase aims at the shortest path to daily use, not completeness.
 - LLM classification limited to the candidate routes; auto-apply at confidence ≥ 0.6 ([0010](decisions/0010-classification-first-class.md))
 - Triage UI (web + mobile) and decision log
 - Initial routes: Recipe, Restaurant, Media › {Book, TV show, Movie}
+- As built: [0018](decisions/0018-inbox-rules-classifier.md)
 - **Done when** a shared link lands in the right place, or sits in triage needing one tap.
 
 ## Later (unordered)

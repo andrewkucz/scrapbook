@@ -1,0 +1,28 @@
+{
+  "$comment": "Shape of an OpenRouter chat completion for the classifier (structured output). Tests swap in the message content.",
+  "id": "gen-1765667000-AbCdEfGhIjKlMnOpQrSt",
+  "provider": "Anthropic",
+  "model": "anthropic/claude-sonnet-5.5",
+  "object": "chat.completion",
+  "created": 1765667000,
+  "choices": [
+    {
+      "logprobs": null,
+      "finish_reason": "stop",
+      "native_finish_reason": "end_turn",
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"route\":\"recipe\",\"confidence\":0.92,\"reason\":\"The caption shows how to cook a dish.\"}",
+        "refusal": null,
+        "reasoning": null
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 612,
+    "completion_tokens": 31,
+    "total_tokens": 643,
+    "cost": 0.002301
+  }
+}

@@ -1,6 +1,28 @@
 import { implement, ORPCError } from "@orpc/server";
 import { WORKSPACE_COOKIE, WORKSPACE_HEADER, contract } from "@scrapbook/contract";
 import {
+  DEFAULT_CLASSIFIER_MODEL,
+  addStarterRoutes,
+  captureInboxItem,
+  createRoute,
+  createRule,
+  decideInboxItem,
+  deleteInboxItem,
+  deleteRoute,
+  deleteRule,
+  getInboxItem,
+  inboxStats,
+  listDecisions,
+  listInbox,
+  listRoutes,
+  listRules,
+  moveInboxItem,
+  reprocessInboxItem,
+  ruleContextFor,
+  suggestRecordMap,
+  testRules,
+  updateRoute,
+  updateRule,
   ConflictError,
   createAccount,
   createConnector,
@@ -108,6 +130,14 @@ const toWorkspace = (w: Workspace) => ({
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
+/** What the inbox needs from the request: job runtime, credentials box, LLM, web fetch. */
+const inboxDeps = (context: RequestContext) => ({
+  box: context.box,
+  jobs: context.jobs,
+  llm: context.llm,
+  webFetch: context.webFetch,
+});
+
 export const router = os.router({
   system: {
     health: base.system.health.handler(async ({ context: { db, jobs } }) => {
@@ -147,6 +177,10 @@ export const router = os.router({
         user: { id: context.user.id, name: context.user.name, email: context.user.email },
         workspaces: all.map(toWorkspace),
         currentWorkspaceId: context.workspace.id,
+        ai: {
+          configured: !!context.llm,
+          model: context.classifierModel ?? DEFAULT_CLASSIFIER_MODEL,
+        },
       };
     }),
   },
@@ -279,6 +313,69 @@ export const router = os.router({
     get: scoped.runs.get.handler(({ input, context }) => getRun(context.scope, input.id)),
     retry: scoped.runs.retry.handler(({ input, context }) =>
       retryRun(context.scope, input.id, { box: context.box, jobs: context.jobs }),
+    ),
+  },
+  routes: {
+    list: scoped.routes.list.handler(({ context }) => listRoutes(context.scope)),
+    create: scoped.routes.create.handler(({ input, context }) => createRoute(context.scope, input)),
+    update: scoped.routes.update.handler(({ input: { id, ...input }, context }) =>
+      updateRoute(context.scope, id, input),
+    ),
+    delete: scoped.routes.delete.handler(async ({ input, context }) => ({
+      ok: await deleteRoute(context.scope, input.id),
+    })),
+    suggestRecordMap: scoped.routes.suggestRecordMap.handler(async ({ input, context }) => ({
+      mapping: await suggestRecordMap(context.scope, input.typeId),
+    })),
+    addStarter: scoped.routes.addStarter.handler(({ context }) => addStarterRoutes(context.scope)),
+  },
+  rules: {
+    list: scoped.rules.list.handler(({ context }) => listRules(context.scope)),
+    create: scoped.rules.create.handler(({ input, context }) => createRule(context.scope, input)),
+    update: scoped.rules.update.handler(({ input: { id, ...input }, context }) =>
+      updateRule(context.scope, id, input),
+    ),
+    delete: scoped.rules.delete.handler(async ({ input, context }) => ({
+      ok: await deleteRule(context.scope, input.id),
+    })),
+    test: scoped.rules.test.handler(async ({ input, context }) =>
+      testRules(context.scope, await ruleContextFor(context.scope, input), input.condition),
+    ),
+  },
+  inbox: {
+    capture: scoped.inbox.capture.handler(({ input, context }) =>
+      captureInboxItem(context.scope, input, inboxDeps(context)),
+    ),
+    list: scoped.inbox.list.handler(({ input, context }) => listInbox(context.scope, input)),
+    get: scoped.inbox.get.handler(({ input, context }) => getInboxItem(context.scope, input.id)),
+    decide: scoped.inbox.decide.handler(({ input, context }) =>
+      decideInboxItem(context.scope, input.id, input.decision, {
+        ...inboxDeps(context),
+        remember: input.remember,
+      }),
+    ),
+    move: scoped.inbox.move.handler(async ({ input, context }) => {
+      const moved = await moveInboxItem(
+        context.db,
+        context.user.id,
+        context.scope,
+        input.id,
+        input.workspaceId,
+        inboxDeps(context),
+      );
+      return moved.item;
+    }),
+    reprocess: scoped.inbox.reprocess.handler(({ input, context }) =>
+      reprocessInboxItem(context.scope, input.id, inboxDeps(context)),
+    ),
+    delete: scoped.inbox.delete.handler(async ({ input, context }) => ({
+      ok: await deleteInboxItem(context.scope, input.id),
+    })),
+    stats: scoped.inbox.stats.handler(({ context }) => inboxStats(context.scope)),
+  },
+  decisions: {
+    list: scoped.decisions.list.handler(({ input, context }) =>
+      listDecisions(context.scope, input),
     ),
   },
 });

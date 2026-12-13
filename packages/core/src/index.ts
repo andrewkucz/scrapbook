@@ -12,3 +12,7 @@ export * from "./connectors";
 export * from "./destinations";
 export * from "./secrets";
 export * from "./oauth";
+export * from "./routes";
+export * from "./rules";
+export * from "./classifier";
+export * from "./inbox";

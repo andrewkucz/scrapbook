@@ -53,6 +53,8 @@ export type WorkspaceSettings = {
   hiddenFromSearch?: boolean;
   /** First-time seed data (e.g. traits) has been created. */
   seeded?: boolean;
+  /** LLM picks at or above this confidence apply without triage (default 0.6). */
+  autoApplyThreshold?: number;
 };
 
 export const workspaces = pgTable(
@@ -262,6 +264,10 @@ export const actionRuns = pgTable(
     provider: text("provider").notNull(),
     accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
     recordId: uuid("record_id").references(() => records.id, { onDelete: "set null" }),
+    /** Set when an inbox decision started it; a final failure flags the item. */
+    inboxItemId: uuid("inbox_item_id").references((): AnyPgColumn => inboxItems.id, {
+      onDelete: "set null",
+    }),
     /** What started it: `{kind: "record"}`, `{kind: "url", url}`. */
     trigger: jsonb("trigger").$type<Record<string, unknown>>().notNull(),
     /** queued | running | retrying | succeeded | failed */
@@ -305,6 +311,8 @@ export const routes = pgTable(
     destinationId: uuid("destination_id").references(() => destinations.id, {
       onDelete: "set null",
     }),
+    /** JSONata `{url, signals, item}` → record data; null = automatic. */
+    recordMap: text("record_map"),
     /** Per-route override of the LLM auto-apply threshold. */
     autoApplyThreshold: doublePrecision("auto_apply_threshold"),
     position: integer("position").notNull().default(0),
@@ -347,9 +355,21 @@ export const inboxItems = pgTable(
     /** `new` → `classified` → `triage` → `done` | `failed`. */
     status: text("status").notNull().default("new"),
     signals: jsonb("signals").$type<Record<string, unknown>>().notNull().default({}),
+    /** Leaf route ids left after rules. */
+    candidates: jsonb("candidates").$type<string[]>().notNull().default([]),
+    /** The classifier's pick: `{routeId, confidence, reason, decidedBy, ruleId, needsApproval}`. */
+    suggestion: jsonb("suggestion").$type<Record<string, unknown>>(),
     routeId: uuid("route_id").references(() => routes.id, { onDelete: "set null" }),
     recordId: uuid("record_id").references(() => records.id, { onDelete: "set null" }),
+    runId: uuid("run_id").references((): AnyPgColumn => actionRuns.id, { onDelete: "set null" }),
+    duplicateOfId: uuid("duplicate_of_id").references((): AnyPgColumn => inboxItems.id, {
+      onDelete: "set null",
+    }),
+    /** `{id, name, ruleName}` when a rule in another of the owner's workspaces matched. */
+    otherWorkspace: jsonb("other_workspace").$type<Record<string, unknown>>(),
+    error: text("error"),
     result: jsonb("result").$type<Record<string, unknown>>(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
     ...timestamps(),
   },
   (t) => [
@@ -373,6 +393,11 @@ export const decisionLog = pgTable(
     decidedBy: text("decided_by").notNull(),
     ruleId: uuid("rule_id").references(() => rules.id, { onDelete: "set null" }),
     finalRouteId: uuid("final_route_id").references(() => routes.id, { onDelete: "set null" }),
+    /** `route` | `save` | `dismiss` | `triage` (sent to triage: no final route yet). */
+    finalKind: text("final_kind").notNull().default("route"),
+    aiCallId: uuid("ai_call_id").references((): AnyPgColumn => aiCalls.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("decision_log_ws_created_idx").on(t.workspaceId, t.createdAt)],
@@ -391,4 +416,23 @@ export const views = pgTable(
     ...timestamps(),
   },
   (t) => [index("views_ws_type_idx").on(t.workspaceId, t.typeId)],
+);
+
+/** Every AI call, with its input and output (ADR 0002). */
+export const aiCalls = pgTable(
+  "ai_calls",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** e.g. `classify` */
+    purpose: text("purpose").notNull(),
+    model: text("model").notNull(),
+    request: jsonb("request").notNull(),
+    response: jsonb("response"),
+    error: text("error"),
+    durationMs: integer("duration_ms"),
+    usage: jsonb("usage"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("ai_calls_ws_created_idx").on(t.workspaceId, t.createdAt)],
 );

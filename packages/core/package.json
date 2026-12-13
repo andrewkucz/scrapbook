@@ -14,6 +14,7 @@
     "@scrapbook/contract": "workspace:*",
     "@scrapbook/db": "workspace:*",
     "@scrapbook/fields": "workspace:*",
+    "@scrapbook/signals": "workspace:*",
     "arctic": "catalog:",
     "drizzle-orm": "catalog:",
     "pg": "catalog:",

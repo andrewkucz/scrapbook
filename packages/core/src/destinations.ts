@@ -422,7 +422,13 @@ async function enqueue(scope: WorkspaceScope, runId: string, deps: DestinationDe
 /** Queues a send. Exactly one of `recordId` and `url` is normally given; both is allowed. */
 export async function sendToDestination(
   scope: WorkspaceScope,
-  input: { id: string; recordId?: string | null; url?: string | null },
+  input: {
+    id: string;
+    recordId?: string | null;
+    url?: string | null;
+    /** The inbox item whose decision started this send; a final failure flags it. */
+    inboxItemId?: string | null;
+  },
   deps: DestinationDeps,
 ): Promise<Run> {
   const dest = await requireDestination(scope, input.id);
@@ -435,6 +441,7 @@ export async function sendToDestination(
     provider: dest.actionId.split(":")[1] ?? "",
     accountId: dest.accountId,
     recordId: input.recordId ?? null,
+    inboxItemId: input.inboxItemId ?? null,
     trigger: input.recordId
       ? { kind: "record", url: input.url ?? null }
       : { kind: "url", url: input.url },
@@ -534,9 +541,21 @@ export async function executeRun(
     });
     return getRun(scope, runId);
   };
-  const fail = (error: string, extra: Partial<typeof schema.actionRuns.$inferInsert> = {}) => {
+  const fail = async (
+    error: string,
+    extra: Partial<typeof schema.actionRuns.$inferInsert> = {},
+  ) => {
     note(`Failed: ${error}`);
-    return finish({ status: "failed", error, ...extra });
+    const out = await finish({ status: "failed", error, ...extra });
+    // ADR 0010: a destination failure flags the inbox item (likely misclassified); it can be
+    // decided again from triage.
+    if (run.inboxItemId) {
+      await scope.update(schema.inboxItems, run.inboxItemId, {
+        status: "failed",
+        error: `Sending to "${run.destinationName ?? "the destination"}" failed: ${error}`,
+      });
+    }
+    return out;
   };
 
   const dest = run.destinationId
@@ -637,6 +656,13 @@ export async function executeRun(
       .onConflictDoNothing();
   }
   note(ref ? `Created ${ref.id}` : "Done");
+  if (run.inboxItemId) {
+    // A retried send that now succeeds clears the item's failure.
+    const item = await scope.findById(schema.inboxItems, run.inboxItemId);
+    if (item?.runId === run.id && item.status === "failed") {
+      await scope.update(schema.inboxItems, item.id, { status: "done", error: null });
+    }
+  }
   return finish({
     status: "succeeded",
     error: null,

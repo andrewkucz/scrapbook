@@ -10,10 +10,11 @@ apps/
   mobile/       Expo (iOS only): capture, triage, lists
 packages/
   contract/     oRPC contract shared by web, mobile and the OpenAPI spec
-  core/         kernel logic: workspace-scoped data access, jobs, (later) types/records/classifier
+  core/         kernel logic: workspace-scoped data access, jobs, types/records, destinations, inbox + classifier
   db/           Drizzle kernel schema + migrations
   fields/       field-kind registry
   connectors/   ActionProvider contract + connectors
+  signals/      URL normalization, short links, page signals (ScrapeLoom definitions)
   auth/         Better Auth config (sessions, API keys, Expo)
   ui/           shared shadcn/ui components
   config/       shared tsconfig
@@ -39,6 +40,22 @@ curl -H "x-api-key: sb_…" http://localhost:3001/api/v1/me
 ```
 
 API reference: `/api/v1/docs`; OpenAPI spec: `/api/v1/openapi.json`. Send `x-workspace-id` to act in a specific workspace.
+
+## The inbox
+
+Anything you capture lands in **Inbox**: paste a link anywhere on the web inbox, share it to Scrapbook from any iOS app, or `POST /api/v1/inbox` (`{"url": "…"}` or `{"text": "…"}`). Capture is instant; a background job then resolves short links, strips tracking parameters, reads the page's signals (title, Open Graph, JSON-LD types, oEmbed captions) and classifies it:
+
+1. **Routes** (`/routes`) are where things can go: a type to create a record of, a destination to send to, both, or neither (an untyped record). **Add starter routes** for an example set with host rules.
+2. **Rules** (`/rules`) are JSONata conditions over `{url, host, path, query, text, source, signals}` that either pick a route or narrow the candidates. They always apply. Use the test panel to try one against a recent item.
+3. If several routes remain and AI is on (workspace settings, plus `OPENROUTER_API_KEY` on the server), an LLM picks among them. Picks at or above the confidence threshold (0.6 by default) apply automatically; everything else waits in triage with the pick pre-selected.
+4. **Triage** is one tap: a route, **Just save**, or **Dismiss**. **Remember for this host** turns the choice into a rule. Every decision is in `/decisions`.
+
+Without an OpenRouter key everything still works: ambiguous items simply go to triage.
+
+```bash
+curl -H "x-api-key: sb_…" -H 'content-type: application/json' \
+  -d '{"url": "https://vm.tiktok.com/…"}' http://localhost:3001/api/v1/inbox
+```
 
 ## Sending to another app (destinations)
 

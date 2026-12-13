@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { errorMessage } from "./errors";
+import { errorMessage, isConflict } from "./errors";
 
 const withIssues = (message: string, issues: unknown[]) =>
   Object.assign(new Error(message), { data: { issues } });
@@ -40,5 +40,16 @@ describe("errorMessage", () => {
         ]),
       ),
     ).toBe('Invalid fields: Duplicate key "shared"');
+  });
+});
+
+describe("isConflict", () => {
+  it("recognizes a 409 by code or status", () => {
+    expect(isConflict(Object.assign(new Error("In use"), { code: "CONFLICT", status: 409 }))).toBe(
+      true,
+    );
+    expect(isConflict({ status: 409 })).toBe(true);
+    expect(isConflict(Object.assign(new Error("Nope"), { code: "NOT_FOUND" }))).toBe(false);
+    expect(isConflict(null)).toBe(false);
   });
 });

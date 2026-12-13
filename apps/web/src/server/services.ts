@@ -8,11 +8,14 @@ import path from "node:path";
 
 import { createAuth } from "@scrapbook/auth";
 import {
+  DEFAULT_CLASSIFIER_MODEL,
+  type InboxDeps,
   JobRuntime,
   SecretBox,
   WorkspaceScope,
   accountRefreshJob,
   destinationSendJob,
+  inboxProcessJob,
   setUpAllWorkspaces,
   systemJobs,
   typeMigrationJob,
@@ -26,16 +29,24 @@ function createServices() {
   const auth = createAuth(ENV, db);
   const box = new SecretBox(ENV.SECRETS_MASTER_KEY);
   const scopeFor = (workspaceId: string) => new WorkspaceScope(db, workspaceId);
+  const classifierModel = ENV.CLASSIFIER_MODEL || DEFAULT_CLASSIFIER_MODEL;
+  const llm = ENV.OPENROUTER_API_KEY
+    ? { apiKey: ENV.OPENROUTER_API_KEY, model: classifierModel }
+    : null;
+  // The inbox job queues destination sends, so it needs the runtime it runs in.
+  const inboxDeps: InboxDeps = { box, llm };
   const kernelJobs = [
     typeMigrationJob(scopeFor),
     destinationSendJob(scopeFor, { box }),
     accountRefreshJob(db, box),
+    inboxProcessJob(scopeFor, inboxDeps),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
     connectionString: ENV.DATABASE_URL,
     work: ENV.JOBS_ENABLED !== false,
   });
-  return { db, auth, jobs, box, appUrl: ENV.BETTER_AUTH_URL };
+  inboxDeps.jobs = jobs;
+  return { db, auth, jobs, box, appUrl: ENV.BETTER_AUTH_URL, llm, classifierModel };
 }
 
 type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };

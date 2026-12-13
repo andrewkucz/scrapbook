@@ -1,0 +1,72 @@
+{
+  "$comment": "Seed data for `routes.addStarter`: example routes and host rules. Targets (types, destinations) are left for the user to set. Rules reference routes by key.",
+  "routes": [
+    {
+      "key": "recipe",
+      "label": "Recipe",
+      "description": "Something to cook: a recipe page, or a cooking video or post that shows how to make a dish.",
+      "examples": [
+        "A short video showing how to make crispy rice salad",
+        "https://www.allrecipes.com/recipe/..."
+      ]
+    },
+    {
+      "key": "restaurant",
+      "label": "Restaurant",
+      "description": "A place to eat or drink: a restaurant, cafe or bar page, a map pin, or a video reviewing a place.",
+      "examples": ["A video review of a ramen shop", "https://maps.app.goo.gl/..."]
+    },
+    {
+      "key": "media",
+      "label": "Media",
+      "description": "Something to read or watch later."
+    },
+    {
+      "key": "book",
+      "parent": "media",
+      "label": "Book",
+      "description": "A book to read: a book page, review or recommendation.",
+      "examples": ["https://www.goodreads.com/book/show/..."]
+    },
+    {
+      "key": "tv_show",
+      "parent": "media",
+      "label": "TV show",
+      "description": "A TV series or episode to watch.",
+      "examples": ["An IMDb page for a series (og:type video.tv_show)"]
+    },
+    {
+      "key": "movie",
+      "parent": "media",
+      "label": "Movie",
+      "description": "A film to watch.",
+      "examples": ["An IMDb page for a film (og:type video.movie)"]
+    }
+  ],
+  "rules": [
+    {
+      "name": "Short videos are food, a place or something to watch",
+      "priority": 100,
+      "condition": "host = \"tiktok.com\" or $contains(host, \".tiktok.com\")",
+      "outcome": { "kind": "narrow", "routes": ["recipe", "restaurant", "media"] }
+    },
+    {
+      "name": "IMDb titles are a show or a film",
+      "priority": 100,
+      "condition": "host = \"imdb.com\" and $contains(path, \"/title/\")",
+      "outcome": { "kind": "narrow", "routes": ["tv_show", "movie"] }
+    },
+    {
+      "name": "Goodreads is books",
+      "priority": 50,
+      "condition": "host = \"goodreads.com\"",
+      "outcome": { "kind": "route", "route": "book" }
+    },
+    {
+      "name": "Map pins are places",
+      "priority": 50,
+      "condition": "(host = \"google.com\" and $substring(path, 0, 6) = \"/maps/\") or host = \"maps.google.com\" or host = \"maps.app.goo.gl\"",
+      "outcome": { "kind": "route", "route": "restaurant" }
+    }
+  ]
+}

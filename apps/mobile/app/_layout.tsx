@@ -6,12 +6,14 @@ import { useEffect } from "react";
 
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/lib/orpc";
+import { useShareReceiver } from "@/lib/use-share-receiver";
 
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const { data: session, isPending } = authClient.useSession();
   const signedIn = Boolean(session?.user);
+  useShareReceiver(isPending ? null : signedIn);
 
   useEffect(() => {
     if (!isPending) void SplashScreen.hideAsync();
@@ -26,6 +28,8 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ title: "scrapbook" }} />
           <Stack.Screen name="types/[id]" options={{ title: "" }} />
           <Stack.Screen name="needs-fixing" options={{ title: "Needs fixing" }} />
+          <Stack.Screen name="inbox/index" options={{ title: "Inbox" }} />
+          <Stack.Screen name="inbox/[id]" options={{ title: "", headerLargeTitle: false }} />
           <Stack.Screen name="record/[id]" options={{ title: "", headerLargeTitle: false }} />
           <Stack.Screen
             name="pick-relation"

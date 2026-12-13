@@ -23,3 +23,10 @@ export function errorMessage(error: unknown): string {
     .map(({ where, message }) => (where ? `${where}: ${message}` : message));
   return details.length === 0 ? error.message : `${error.message}: ${details.join("; ")}`;
 }
+
+/** An oRPC conflict (409), e.g. deleting something that's still in use. */
+export function isConflict(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { code?: unknown; status?: unknown };
+  return e.code === "CONFLICT" || e.status === 409;
+}

@@ -1,6 +1,8 @@
 import type { Auth, Session } from "@scrapbook/auth";
-import type { JobRuntime, SecretBox } from "@scrapbook/core";
+import type { InboxDeps, JobRuntime, LlmConfig, SecretBox } from "@scrapbook/core";
 import type { Database } from "@scrapbook/db";
+
+type FetchFn = NonNullable<InboxDeps["webFetch"]>;
 
 /** Base context for every oRPC call. Services are injected so the router is testable. */
 export type RequestContext = {
@@ -12,6 +14,12 @@ export type RequestContext = {
   box: SecretBox;
   /** Public URL of the app (OAuth redirect URIs). */
   appUrl: string;
+  /** The classifier's LLM step; null when no API key is configured (AI off). */
+  llm: LlmConfig | null;
+  /** The model the LLM step uses (shown even when it isn't configured). */
+  classifierModel: string | null;
+  /** Fetch for short links and page signals (tests pass a fake). */
+  webFetch?: FetchFn;
 };
 
 export type Services = {
@@ -20,6 +28,9 @@ export type Services = {
   jobs: JobRuntime;
   box: SecretBox;
   appUrl: string;
+  llm?: LlmConfig | null;
+  classifierModel?: string;
+  webFetch?: FetchFn;
 };
 
 /** Who is calling, from request headers (session cookie or `x-api-key`). */
@@ -33,5 +44,8 @@ export async function createContext(services: Services, headers: Headers): Promi
     jobs: services.jobs,
     box: services.box,
     appUrl: services.appUrl,
+    llm: services.llm ?? null,
+    classifierModel: services.classifierModel ?? services.llm?.model ?? null,
+    webFetch: services.webFetch,
   };
 }

@@ -18,6 +18,7 @@ import { useEffect } from "react";
 import { Alert, View } from "react-native";
 
 import { authClient } from "@/lib/auth-client";
+import { usePendingCaptures } from "@/lib/capture-queue";
 import { errorCode, errorMessage } from "@/lib/errors";
 import { client, orpc, queryClient, switchWorkspace } from "@/lib/orpc";
 import { getWorkspaceId } from "@/lib/workspace";
@@ -58,6 +59,8 @@ export default function HomeScreen() {
   const needsFixing = useQuery(
     orpc.records.list.queryOptions({ input: { needsFixing: true, limit: 1 } }),
   );
+  const inboxStats = useQuery(orpc.inbox.stats.queryOptions());
+  const pending = usePendingCaptures();
 
   // A remembered workspace that no longer exists (or belongs to another account): fall back.
   useEffect(() => {
@@ -88,11 +91,27 @@ export default function HomeScreen() {
   }
 
   const fixCount = needsFixing.data?.total ?? 0;
+  const open = inboxStats.data?.open;
+  const inboxCount =
+    (open ? (open.new ?? 0) + (open.triage ?? 0) + (open.failed ?? 0) : 0) + pending.length;
 
   return (
     <View className="flex-1">
       <Host style={{ flex: 1 }}>
         <Form modifiers={[refreshable(refresh)]}>
+          <Section>
+            <Button
+              onPress={() => router.push("/inbox")}
+              modifiers={[primary, badge(inboxCount ? String(inboxCount) : undefined)]}
+            >
+              <HStack spacing={10}>
+                <Image systemName="tray" color={inboxCount ? "blue" : "gray"} size={17} />
+                <Text>Inbox</Text>
+                <Spacer />
+              </HStack>
+            </Button>
+          </Section>
+
           <Section title="Workspace">
             {me.data ? (
               <Picker<string>
