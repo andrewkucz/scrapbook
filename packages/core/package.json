@@ -10,7 +10,9 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@scrapbook/contract": "workspace:*",
     "@scrapbook/db": "workspace:*",
+    "@scrapbook/fields": "workspace:*",
     "drizzle-orm": "catalog:",
     "pg": "catalog:",
     "pg-boss": "catalog:",

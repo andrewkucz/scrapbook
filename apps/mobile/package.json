@@ -19,6 +19,7 @@
     "@orpc/contract": "catalog:",
     "@orpc/tanstack-query": "catalog:",
     "@scrapbook/contract": "workspace:*",
+    "@scrapbook/fields": "workspace:*",
     "@tanstack/react-query": "catalog:",
     "@varlock/expo-integration": "1.2.2",
     "better-auth": "catalog:",

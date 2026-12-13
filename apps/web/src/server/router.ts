@@ -1,5 +1,5 @@
 import { implement, ORPCError } from "@orpc/server";
-import { WORKSPACE_HEADER, contract } from "@scrapbook/contract";
+import { WORKSPACE_COOKIE, WORKSPACE_HEADER, contract } from "@scrapbook/contract";
 import {
   databaseReachable,
   lastHeartbeatAt,
@@ -22,11 +22,20 @@ const authed = os.use(async ({ context, next }) => {
 
 /** Resolves the workspace the call acts in. Every kernel query goes through `context.scope`. */
 const scoped = authed.use(async ({ context, next }) => {
-  const requested = context.headers.get(WORKSPACE_HEADER);
+  const requested =
+    context.headers.get(WORKSPACE_HEADER) ?? readCookie(context.headers, WORKSPACE_COOKIE);
   const resolved = await resolveWorkspace(context.db, context.user.id, requested);
   if (!resolved) throw new ORPCError("NOT_FOUND", { message: "Unknown workspace" });
   return next({ context: { workspace: resolved.workspace, scope: resolved.scope } });
 });
+
+function readCookie(headers: Headers, name: string): string | null {
+  for (const part of (headers.get("cookie") ?? "").split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(v.join("="));
+  }
+  return null;
+}
 
 const toWorkspace = (w: Workspace) => ({
   id: w.id,

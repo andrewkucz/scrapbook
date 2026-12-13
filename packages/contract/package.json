@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@orpc/contract": "catalog:",
+    "@scrapbook/fields": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

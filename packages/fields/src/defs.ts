@@ -1,0 +1,208 @@
+/**
+ * Field definitions: the shape of `type_defs.fields` and trait fields (ADR 0004).
+ *
+ * Pure zod + TypeScript so web, mobile and the contract can import it. Validation
+ * (Ajv), converters and SQL projection live in the other modules of this package.
+ */
+import { z } from "zod";
+
+/** Keys become JSONB keys and SQL view column names, so they stay boring. */
+export const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+export const keySchema = z
+  .string()
+  .regex(KEY_PATTERN, "Use lowercase letters, digits and _, starting with a letter (max 40)");
+
+/** "Want to go!" → "want_to_go". Falls back to `fallback` if nothing usable is left. */
+export function toKey(label: string, fallback = "field"): string {
+  const key = label
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/^(\d)/, "_$1")
+    .replace(/^_/, "f_")
+    .slice(0, 40);
+  return KEY_PATTERN.test(key) ? key : fallback;
+}
+
+export const choiceSchema = z.object({
+  key: keySchema,
+  label: z.string().min(1),
+  color: z.string().optional(),
+});
+export type Choice = z.infer<typeof choiceSchema>;
+
+const choicesOptions = z.object({ choices: z.array(choiceSchema).default([]) });
+
+/** Options per field kind. */
+export const fieldOptionSchemas = {
+  text: z.object({ maxLength: z.number().int().positive().optional() }),
+  longText: z.object({}),
+  number: z.object({
+    min: z.number().optional(),
+    max: z.number().optional(),
+    integer: z.boolean().optional(),
+    unit: z.string().optional(),
+  }),
+  rating: z.object({ max: z.number().int().min(1).max(10).default(5) }),
+  date: z.object({}),
+  url: z.object({}),
+  select: choicesOptions,
+  multiSelect: choicesOptions,
+  /** An ordered lifecycle: choices are in order (e.g. want → in progress → done). */
+  status: choicesOptions,
+  relation: z.object({
+    /** Type whose records this field links to. */
+    targetTypeId: z.uuid(),
+    multiple: z.boolean().default(false),
+  }),
+  externalRef: z.object({
+    /** Fixed provider (e.g. "tmdb"); free-form when unset. */
+    provider: z.string().optional(),
+    /** Builds a link from the id, e.g. "https://example.org/item/{id}". */
+    urlTemplate: z.string().optional(),
+  }),
+  image: z.object({}),
+} as const;
+
+export type FieldKindName = keyof typeof fieldOptionSchemas;
+export const FIELD_KINDS = Object.keys(fieldOptionSchemas) as FieldKindName[];
+export const fieldKindSchema = z.enum(FIELD_KINDS as [FieldKindName, ...FieldKindName[]]);
+
+export type FieldOptions<K extends FieldKindName> = z.output<(typeof fieldOptionSchemas)[K]>;
+
+/** Human-facing metadata for pickers and docs. */
+export const FIELD_KIND_INFO: Record<FieldKindName, { label: string; description: string }> = {
+  text: { label: "Text", description: "A single line of text" },
+  longText: { label: "Long text", description: "Paragraphs, notes" },
+  number: { label: "Number", description: "A number, optionally with a unit" },
+  rating: { label: "Rating", description: "Stars from 0 to a maximum" },
+  date: { label: "Date", description: "A calendar date" },
+  url: { label: "URL", description: "A web link" },
+  select: { label: "Select", description: "One choice from a list" },
+  multiSelect: { label: "Multi-select", description: "Several choices from a list (tags)" },
+  status: { label: "Status", description: "An ordered lifecycle (e.g. want → doing → done)" },
+  relation: { label: "Relation", description: "Links to records of another type" },
+  externalRef: { label: "External ref", description: "An id in another system (provider + id)" },
+  image: { label: "Image", description: "An image URL" },
+};
+
+export const traitRefSchema = z.object({ id: z.uuid(), version: z.number().int() });
+
+const baseField = {
+  /** Stable id: survives key renames, so edits can be told apart from remove + add. */
+  id: z.string().min(1).max(40),
+  key: keySchema,
+  name: z.string().min(1).max(100),
+  description: z.string().max(500).optional(),
+  required: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+  /** Provenance when copied from a trait (copy-on-create). */
+  trait: traitRefSchema.optional(),
+};
+
+export const fieldDefSchema = z.discriminatedUnion("kind", [
+  z.object({ ...baseField, kind: z.literal("text"), options: fieldOptionSchemas.text.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("longText"), options: fieldOptionSchemas.longText.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("number"), options: fieldOptionSchemas.number.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("rating"), options: fieldOptionSchemas.rating.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("date"), options: fieldOptionSchemas.date.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("url"), options: fieldOptionSchemas.url.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("select"), options: fieldOptionSchemas.select.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("multiSelect"), options: fieldOptionSchemas.multiSelect.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("status"), options: fieldOptionSchemas.status.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("relation"), options: fieldOptionSchemas.relation }),
+  z.object({ ...baseField, kind: z.literal("externalRef"), options: fieldOptionSchemas.externalRef.prefault({}) }),
+  z.object({ ...baseField, kind: z.literal("image"), options: fieldOptionSchemas.image.prefault({}) }),
+]);
+
+/** A field as stored in `type_defs.fields` / `traits.fields`. */
+export type FieldDef = z.output<typeof fieldDefSchema>;
+/** Input shape (options may be omitted and get defaults). */
+export type FieldDefInput = z.input<typeof fieldDefSchema>;
+export type FieldDefOfKind<K extends FieldKindName> = Extract<FieldDef, { kind: K }>;
+
+export const fieldListSchema = z
+  .array(fieldDefSchema)
+  .max(200)
+  .superRefine((fields, ctx) => {
+    const keys = new Set<string>();
+    const ids = new Set<string>();
+    fields.forEach((f, i) => {
+      if (keys.has(f.key)) ctx.addIssue({ code: "custom", path: [i, "key"], message: `Duplicate key "${f.key}"` });
+      if (ids.has(f.id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: `Duplicate id "${f.id}"` });
+      keys.add(f.key);
+      ids.add(f.id);
+    });
+  });
+
+/** Short random id for new fields (not cryptographic). */
+export function newFieldId(): string {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+// ---------- Values ----------
+
+/** Value shapes per kind, as stored in `records.data` (relations: as returned by the API). */
+export type FieldValue<K extends FieldKindName> = {
+  text: string;
+  longText: string;
+  number: number;
+  rating: number;
+  /** ISO date, YYYY-MM-DD */
+  date: string;
+  url: string;
+  select: string;
+  multiSelect: string[];
+  status: string;
+  /** Record ids. Stored in `links`, never in JSONB. */
+  relation: string[];
+  externalRef: { provider: string; id: string; url?: string };
+  image: string;
+}[K];
+
+export type RecordData = Record<string, unknown>;
+
+/** A value is empty when a form would show nothing (used for `required`). */
+export function isEmptyValue(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
+/** Builds an external-ref link from the field's `urlTemplate`. */
+export function externalRefUrl(field: FieldDefOfKind<"externalRef">, id: string): string | undefined {
+  return field.options.urlTemplate?.replaceAll("{id}", encodeURIComponent(id));
+}
+
+/** Choice label for select / multiSelect / status values. */
+export function choiceLabel(field: FieldDef, key: string): string {
+  if (field.kind === "select" || field.kind === "multiSelect" || field.kind === "status") {
+    return field.options.choices.find((c) => c.key === key)?.label ?? key;
+  }
+  return key;
+}
+
+// ---------- Type settings ----------
+
+export const typeSettingsSchema = z.object({
+  /** Field whose value becomes the record title. Defaults to the first text field. */
+  titleField: z.string().optional(),
+  /** Reject invalid records instead of saving them with `valid=false`. */
+  strict: z.boolean().optional(),
+  description: z.string().max(500).optional(),
+});
+export type TypeSettings = z.infer<typeof typeSettingsSchema>;
+
+/** The field that provides a record's title. */
+export function titleFieldOf(fields: FieldDef[], settings: TypeSettings): FieldDef | undefined {
+  return (
+    fields.find((f) => f.key === settings.titleField) ??
+    fields.find((f) => f.kind === "text") ??
+    fields.find((f) => f.kind === "url" || f.kind === "longText")
+  );
+}
