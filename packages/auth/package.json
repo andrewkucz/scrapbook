@@ -6,10 +6,10 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "build": "tsc -b",
-    "check-types": "tsc -b"
+    "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@better-auth/api-key": "catalog:",
     "@better-auth/core": "1.7.30",
     "@better-auth/drizzle-adapter": "1.7.30",
     "@better-auth/expo": "catalog:",
@@ -20,6 +20,6 @@
   },
   "devDependencies": {
     "@scrapbook/config": "workspace:*",
-    "typescript": "^6.0.3"
+    "typescript": "catalog:"
   }
 }

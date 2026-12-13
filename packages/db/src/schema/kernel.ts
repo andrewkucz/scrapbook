@@ -1,0 +1,290 @@
+/**
+ * Kernel tables (ADR 0004). These are the only tables Drizzle manages besides auth.
+ * Domain data never gets its own table: records keep it as JSONB keyed by field key.
+ *
+ * Every row carries `workspace_id`. Isolation is enforced by the data-access layer in
+ * `@scrapbook/core`, not by RLS (ADR 0007).
+ */
+import { sql } from "drizzle-orm";
+import {
+  type AnyPgColumn,
+  boolean,
+  customType,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+import { user } from "./auth";
+
+const tsvector = customType<{ data: string }>({
+  dataType: () => "tsvector",
+});
+
+const id = () =>
+  uuid("id")
+    .primaryKey()
+    .default(sql`uuidv7()`);
+
+const timestamps = () => ({
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+const workspaceId = () =>
+  uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" });
+
+/** Per-workspace settings (ADR 0007). */
+export type WorkspaceSettings = {
+  /** AI (classifier LLM step) allowed in this workspace. NSFW workspaces default to off. */
+  aiEnabled?: boolean;
+  /** Excluded from cross-workspace search. */
+  hiddenFromSearch?: boolean;
+};
+
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    icon: text("icon"),
+    position: integer("position").notNull().default(0),
+    settings: jsonb("settings").$type<WorkspaceSettings>().notNull().default({}),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("workspaces_owner_key_uq").on(t.ownerId, t.key)],
+);
+
+export const typeDefs = pgTable(
+  "type_defs",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    icon: text("icon"),
+    version: integer("version").notNull().default(1),
+    /** Our own field list: the source of truth for JSON Schema, forms, OpenAPI, views. */
+    fields: jsonb("fields").$type<unknown[]>().notNull().default([]),
+    settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("type_defs_ws_key_uq").on(t.workspaceId, t.key)],
+);
+
+export const records = pgTable(
+  "records",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** NULL = untyped capture. */
+    typeId: uuid("type_id").references(() => typeDefs.id, { onDelete: "restrict" }),
+    /** Keyed by field key. Unknown keys are preserved. */
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    title: text("title"),
+    search: tsvector("search").generatedAlwaysAs(sql`to_tsvector('simple', coalesce(title, ''))`),
+    source: jsonb("source").$type<Record<string, unknown>>(),
+    valid: boolean("valid").notNull().default(true),
+    issues: jsonb("issues").$type<unknown[]>().notNull().default([]),
+    ...timestamps(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("records_ws_type_idx").on(t.workspaceId, t.typeId),
+    index("records_data_gin").using("gin", t.data),
+    index("records_search_gin").using("gin", t.search),
+  ],
+);
+
+/** Relations, backlinks and ordering. Never store record ids inside JSONB. */
+export const links = pgTable(
+  "links",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    fromId: uuid("from_id")
+      .notNull()
+      .references(() => records.id, { onDelete: "cascade" }),
+    toId: uuid("to_id")
+      .notNull()
+      .references(() => records.id, { onDelete: "cascade" }),
+    fieldKey: text("field_key").notNull(),
+    position: doublePrecision("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("links_from_idx").on(t.workspaceId, t.fromId, t.fieldKey),
+    index("links_to_idx").on(t.workspaceId, t.toId),
+  ],
+);
+
+/** Dedupe, enrichment, import and sync handles: (provider, external id) → record. */
+export const externalRefs = pgTable(
+  "external_refs",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    recordId: uuid("record_id")
+      .notNull()
+      .references(() => records.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    externalId: text("external_id").notNull(),
+    url: text("url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("external_refs_ws_provider_id_uq").on(t.workspaceId, t.provider, t.externalId),
+    index("external_refs_record_idx").on(t.recordId),
+  ],
+);
+
+/** Encrypted credentials for one external system (ADR 0007, 0012). */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    provider: text("provider").notNull(),
+    label: text("label").notNull(),
+    /** Credential discriminator (`apiKey`, `bearer`, `oauth2`, `basic`). */
+    credentialType: text("credential_type").notNull(),
+    /** AES-256-GCM ciphertext of the credential JSON. Never returned by the API. */
+    credentials: text("credentials").notNull(),
+    scopes: text("scopes").array().notNull().default([]),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [index("accounts_ws_provider_idx").on(t.workspaceId, t.provider)],
+);
+
+export const destinations = pgTable("destinations", {
+  id: id(),
+  workspaceId: workspaceId(),
+  name: text("name").notNull(),
+  actionId: text("action_id").notNull(),
+  accountId: uuid("account_id").references(() => accounts.id, { onDelete: "restrict" }),
+  /** JSONata expression: record → action input. */
+  mapping: text("mapping").notNull(),
+  requireApproval: boolean("require_approval").notNull().default(true),
+  ...timestamps(),
+});
+
+/** Routes are the classifier's label set. Groups have children; the classifier ends on a leaf. */
+export const routes = pgTable(
+  "routes",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    parentId: uuid("parent_id").references((): AnyPgColumn => routes.id, {
+      onDelete: "cascade",
+    }),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    description: text("description"),
+    examples: jsonb("examples").$type<string[]>().notNull().default([]),
+    typeId: uuid("type_id").references(() => typeDefs.id, { onDelete: "set null" }),
+    destinationId: uuid("destination_id").references(() => destinations.id, {
+      onDelete: "set null",
+    }),
+    /** Per-route override of the LLM auto-apply threshold. */
+    autoApplyThreshold: doublePrecision("auto_apply_threshold"),
+    position: integer("position").notNull().default(0),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("routes_ws_key_uq").on(t.workspaceId, t.key)],
+);
+
+export type RuleOutcome =
+  | { kind: "route"; routeId: string }
+  | { kind: "narrow"; routeIds: string[] };
+
+/** Deterministic, user-configured, always auto-applied. */
+export const rules = pgTable(
+  "rules",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text("name").notNull(),
+    priority: integer("priority").notNull().default(0),
+    /** JSONata condition over { url, host, path, signals, source }. */
+    condition: text("condition").notNull(),
+    outcome: jsonb("outcome").$type<RuleOutcome>().notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    ...timestamps(),
+  },
+  (t) => [index("rules_ws_priority_idx").on(t.workspaceId, t.priority)],
+);
+
+export const inboxItems = pgTable(
+  "inbox_items",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    url: text("url"),
+    normalizedUrl: text("normalized_url"),
+    text: text("text"),
+    /** Where it came from: { kind: 'web' | 'share' | 'api' | ..., ... }. */
+    source: jsonb("source").$type<Record<string, unknown>>().notNull().default({}),
+    /** `new` → `classified` → `triage` → `done` | `failed`. */
+    status: text("status").notNull().default("new"),
+    signals: jsonb("signals").$type<Record<string, unknown>>().notNull().default({}),
+    routeId: uuid("route_id").references(() => routes.id, { onDelete: "set null" }),
+    recordId: uuid("record_id").references(() => records.id, { onDelete: "set null" }),
+    result: jsonb("result").$type<Record<string, unknown>>(),
+    ...timestamps(),
+  },
+  (t) => [
+    index("inbox_items_ws_status_idx").on(t.workspaceId, t.status),
+    index("inbox_items_ws_url_idx").on(t.workspaceId, t.normalizedUrl),
+  ],
+);
+
+export const decisionLog = pgTable(
+  "decision_log",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    inboxItemId: uuid("inbox_item_id").references(() => inboxItems.id, { onDelete: "set null" }),
+    signals: jsonb("signals").$type<Record<string, unknown>>().notNull().default({}),
+    candidates: jsonb("candidates").$type<string[]>().notNull().default([]),
+    /** { routeId, confidence, reason } from the LLM step, if it ran. */
+    suggestion: jsonb("suggestion").$type<Record<string, unknown>>(),
+    model: text("model"),
+    /** `rule` | `llm` | `user`. */
+    decidedBy: text("decided_by").notNull(),
+    ruleId: uuid("rule_id").references(() => rules.id, { onDelete: "set null" }),
+    finalRouteId: uuid("final_route_id").references(() => routes.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("decision_log_ws_created_idx").on(t.workspaceId, t.createdAt)],
+);
+
+export const views = pgTable(
+  "views",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    typeId: uuid("type_id").references(() => typeDefs.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    position: integer("position").notNull().default(0),
+    ...timestamps(),
+  },
+  (t) => [index("views_ws_type_idx").on(t.workspaceId, t.typeId)],
+);

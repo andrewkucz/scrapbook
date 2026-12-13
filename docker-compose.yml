@@ -1,3 +1,6 @@
+# Local dev: `pnpm db:start` runs only Postgres (host port 5436).
+# Full stack / Dokploy: `docker compose up -d --build`. Set real secrets in the environment
+# (Dokploy: project env). The defaults below are for local use only.
 name: scrapbook
 
 services:
@@ -5,18 +8,17 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-      secrets:
-        - web_env
     init: true
     ports:
-      - "3001:3001"
-    env_file:
-      - path: apps/web/.env
-        required: false
+      - "${WEB_PORT:-3001}:3001"
     environment:
-      BETTER_AUTH_URL: http://localhost:3001
-      CORS_ORIGIN: http://localhost:3001
+      NODE_ENV: production
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3001}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-insecure-secret-change-me-0000}
+      SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY:-bG9jYWwtb25seS1pbnNlY3VyZS1rZXktY2hhbmdlLW0=}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/scrapbook
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      CLASSIFIER_MODEL: ${CLASSIFIER_MODEL:-anthropic/claude-sonnet-5.5}
     depends_on:
       postgres:
         condition: service_healthy
@@ -26,36 +28,30 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://localhost:3001/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+          "fetch('http://localhost:3001/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
+      start_period: 20s
     restart: unless-stopped
 
   postgres:
     image: postgres:18
-    container_name: scrapbook-postgres
     environment:
       POSTGRES_DB: scrapbook
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5436}:5432"
     volumes:
       - scrapbook_postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
     restart: unless-stopped
 
 volumes:
   scrapbook_postgres_data:
-
-# BuildKit makes these available only while install/build commands run.
-secrets:
-  web_env:
-    file: apps/web/.env

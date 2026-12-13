@@ -3,9 +3,11 @@
 Accepted
 
 ## Decision
+
 **Strong typing goes on the machinery; domains are data.** "Movie", "Restaurant" and "Book" never appear in source code.
 
 **In code (TypeScript):**
+
 - **Kernel:** Workspace, TypeDef, Record, Link, ExternalRef, InboxItem, Route, Rule, Destination, Account, View, DecisionLog. These are real columns managed by Drizzle.
 - **Field-kind registry** (closed set): `text`, `longText`, `number`, `money`, `rating`, `date`, `datetime`, `duration`, `url`, `select`, `multiSelect`, `status` (ordered lifecycle), `relation`, `externalRef` (provider + id), `geo`, `image`/`file`, `rank`. Each kind is one module: JSON Schema fragment, validator, web and native widgets, renderer, filter/sort operators, index strategy, converters to and from other kinds.
 - **View kinds:** table, list, gallery, board (select/status field), calendar (date field), map (geo field), ranked (rank field). They are generic over field kinds.
@@ -14,6 +16,7 @@ Accepted
 **As data:** types and fields, traits, records, views, dashboards, routes, rules, mappings, enrichment bindings.
 
 **Storage:**
+
 ```sql
 type_defs     (id, workspace_id, key, name, icon, version, fields jsonb, settings jsonb)
               -- fields: [{key, name, kind, options, required, hidden, trait?: {id, version}}]
@@ -26,6 +29,7 @@ links         (id, workspace_id, from_id, to_id, field_key, position)  -- relati
 external_refs (record_id, provider, external_id, url)                  -- dedupe, enrichment, import, sync
 -- + inbox_items, routes, rules, destinations, accounts, views, decision_log, pg-boss tables
 ```
+
 - **Our own field-list format is the source of truth.** JSON Schema (Ajv), forms, OpenAPI, MCP tools, LLM schemas and ScrapeLoom output schemas are generated from it.
 - **Validation is lenient:** an invalid record still saves with `valid=false` + `issues` and shows up in a "needs fixing" view. Strict mode is opt-in per type.
 - Relations live in `links`, never as ids inside JSONB.
@@ -39,18 +43,21 @@ external_refs (record_id, provider, external_id, url)                  -- dedupe
 **Schema evolution:** adding, hiding or renaming the display name of a field is metadata only. Renaming a key or changing a kind runs as a pg-boss job (kind changes go through the converter with a preview). Conversion failures are flagged, not dropped.
 
 ## Acceptance tests (config only, no domain code)
-| Case | Needs |
-|---|---|
-| Beli-like restaurants | geo, externalRef(places), status, rating, rank, multiSelect; map + ranked views; Places enrichment |
-| Sofa-like lists | status, dates, externalRef(tmdb), lists via relation + `links.position`; board + gallery views |
-| Goodreads-like books | status as shelves, rating, dates, externalRef(isbn); a "Goodreads CSV" exporter mapping |
-| Bill tracker | money, due date, status; calendar view; email source + extraction |
+
+| Case                        | Needs                                                                                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Beli-like restaurants       | geo, externalRef(places), status, rating, rank, multiSelect; map + ranked views; Places enrichment                                 |
+| Sofa-like lists             | status, dates, externalRef(tmdb), lists via relation + `links.position`; board + gallery views                                     |
+| Goodreads-like books        | status as shelves, rating, dates, externalRef(isbn); a "Goodreads CSV" exporter mapping                                            |
+| Bill tracker                | money, due date, status; calendar view; email source + extraction                                                                  |
 | A type invented on the spot | Create it in the UI, add a route description, optionally a ScrapeLoom enricher. **If this needs a deploy, the design has failed.** |
 
 When something needs code, add a field kind, view kind or capability — never a domain.
 
 ## Rejected
+
 Per-type DDL tables (every field change becomes a migration); EAV; domain types in code; schemaless documents without a registry; MongoDB; multi-typing; live (non-copied) traits.
 
 ## Revisit when
+
 JSONB performance hurts for one large type (promote it to a real table behind the same API), or lenient validation lets too much junk in.

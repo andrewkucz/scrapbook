@@ -3,6 +3,7 @@
 Each phase aims at the shortest path to daily use, not completeness.
 
 ## Phase 0 — Skeleton
+
 - Vite+ monorepo: `apps/web`, `apps/mobile`, `packages/*` ([0013](decisions/0013-monorepo-orpc-expo.md))
 - Postgres + Drizzle kernel migrations; pg-boss running in the web process
 - Better Auth (web + Expo) and API keys
@@ -10,6 +11,7 @@ Each phase aims at the shortest path to daily use, not completeness.
 - Deployment via Dokploy
 
 ## Phase 1 — Types lite
+
 - Workspaces + switcher ([0007](decisions/0007-workspaces.md))
 - Field kinds, first set: text, longText, number, rating, date, url, select, multiSelect, status, relation, externalRef, image
 - Type editor with copy-on-create traits
@@ -18,6 +20,7 @@ Each phase aims at the shortest path to daily use, not completeness.
 - **Done when** it works as a dynamic list keeper (movies, restaurants, books) on web and phone.
 
 ## Phase 2 — One destination
+
 - `ActionProvider` contract + generic OpenAPI connector ([0009](decisions/0009-connector-contract.md))
 - Accounts: API keys first, then Arctic OAuth
 - Recitree `importUrl`, triggered manually from a record or URL
@@ -25,6 +28,7 @@ Each phase aims at the shortest path to daily use, not completeness.
 - Job log and connector health
 
 ## Phase 3 — Inbox, rules, classifier
+
 - Capture: web paste, iOS share (`expo-sharing`), API
 - URL normalization; ScrapeLoom signals (oEmbed, JSON-LD, Open Graph)
 - Rule editor (route/narrow outcomes, always auto-applied)
@@ -34,6 +38,7 @@ Each phase aims at the shortest path to daily use, not completeness.
 - **Done when** a shared link lands in the right place, or sits in triage needing one tap.
 
 ## Later (unordered)
+
 - Destinations: VB, Google Calendar, Todoist
 - Enrichers bound to types (TMDB, OpenLibrary, Places)
 - View kinds: board, calendar, map, gallery, ranked

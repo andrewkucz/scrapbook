@@ -3,7 +3,9 @@
 Accepted
 
 ## Decision
+
 **Layout (draft):**
+
 ```
 apps/
   web/         TanStack Start: UI, oRPC handlers, Better Auth, Arctic callbacks, pg-boss workers (same process)
@@ -17,17 +19,20 @@ packages/
 ```
 
 **Tooling:** **Vite+** with pnpm workspaces and a catalog.
+
 - `vp check` runs lint, format and types; `vp run -r` / `--filter` runs tasks across packages; `vp dev` / `vp build` handle the web app.
 - Expo uses Metro, not Vite. Run its scripts with `vp run --filter ./apps/mobile …`.
 - Keep a single React / React Native version via the catalog (duplicates break Expo).
 - Check whether the Vite+ test runner works with the RN packages. If not, keep mobile tests to pure-TS packages.
 
 **API: oRPC** mounted in TanStack Start server routes. No Hono.
+
 - `RPCHandler` at `/api/rpc/*` serves the web and Expo clients.
 - `OpenAPIHandler` at `/api/v1/*` serves the personal REST API and its OpenAPI spec (curl, scripts, n8n, iOS Shortcuts, later MCP).
 - The contract is defined first (`@orpc/contract`) in `packages/contract`. The web app also calls through the oRPC client, so there is one API surface.
 
 **Mobile: Expo, iOS only.** No Android build; we don't design for it.
+
 - `RPCLink` needs an explicit base URL (`EXPO_PUBLIC_API_URL`).
 - Auth: `@better-auth/expo` (server `expo()` plugin + `expoClient`, sessions in `expo-secure-store`). There's a reported issue with colon-separated keys in `expo-secure-store`.
 - **Share target: `expo-sharing` receive support** (SDK 58+, experimental).
@@ -40,8 +45,10 @@ packages/
   - The app doesn't mirror the web UI.
 
 ## Consequences
+
 - Each field kind needs two widget sets (shadcn and SwiftUI).
 - The REST API comes free from the same procedures.
 
 ## Revisit when
+
 Expo turns out too heavy for capture and triage. The fallback is a PWA plus an iOS Shortcut.

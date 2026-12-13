@@ -1,35 +1,36 @@
 # Stack
 
-| Layer | Choice | Notes |
-|---|---|---|
-| Monorepo | **Vite+** (`vp`), pnpm workspaces + catalog | Expo runs via package scripts (Metro). See [0013](decisions/0013-monorepo-orpc-expo.md). |
-| Web framework | **TanStack Start** (React) + TanStack Query, Table, Form | |
-| API | **oRPC**, contract-first, mounted in TanStack Start server routes | `/api/rpc` for clients, `/api/v1` for REST + OpenAPI. No Hono. |
-| Database | **Postgres** (JSONB); `pgvector`/PostGIS only when needed | Single datastore |
-| ORM / migrations | **Drizzle**, for kernel tables only | Domain data is JSONB |
-| Jobs / cron | **pg-boss**, inside the web process | |
-| Validation | **Ajv** (JSON Schema 2020-12) | Schemas are generated from field kinds |
-| Expressions | **JSONata** | Used for mappings, rule conditions and exporters (same as ScrapeLoom) |
-| Identity | **Better Auth** (+ API-key plugin, `tanstackStartCookies`, `@better-auth/expo`) | [0012](decisions/0012-tanstack-start-better-auth-arctic.md) |
-| Connected accounts | **Arctic** (`@oslojs/oauth2` as fallback); workspace-scoped `accounts` table | Separate from Better Auth |
-| Secrets at rest | Node `crypto` AES-GCM, master key in an env var | |
-| Signals / scraping | **ScrapeLoom**, `normalize-url`, ClearURLs rules | |
-| Classifier LLM | **OpenRouter**, default `anthropic/claude-sonnet-5.5` | [0010](decisions/0010-classification-first-class.md) |
-| Search | Postgres full-text (`tsvector`); `pgvector` later | |
-| Connectors | Our own `ActionProvider` contract; generic OpenAPI connector; native TS for GCal/Todoist | [0009](decisions/0009-connector-contract.md) |
-| Long-tail automation | **n8n** sidecar via signed webhooks | |
-| Agent surface (later) | **MCP TypeScript SDK** | [0008](decisions/0008-agent-positioning-system-of-record.md) |
-| Email intake (later) | `imapflow` + `postal-mime`, or Cloudflare Email Routing → webhook | |
-| Web UI | **shadcn/ui**, Tailwind | |
-| Web views | Table: **TanStack Table** · Board: **dnd-kit** · Calendar: **FullCalendar v7** · Map: **MapLibre GL** (OpenFreeMap tiles) · Gallery: CSS | Each view kind is a thin wrapper bound to field kinds |
-| Mobile | **Expo**, iOS only; **`@expo/ui`** (SwiftUI) + **Uniwind**; **`expo-sharing`** to receive shares | Doesn't mirror the web UI |
-| Enrichment | TMDB, OpenLibrary/Google Books, Google Places, IGDB | Bound to types via mappings |
-| Files | Disk volume or S3-compatible storage | |
-| Deploy | **Dokploy** + Docker Compose on Andrew's OVHcloud VPS | |
-| Backups | `pg_dump` cron → S3-compatible storage | |
-| Errors | Sentry (optional) + connector health page | |
+| Layer                 | Choice                                                                                                                                   | Notes                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Monorepo              | **Vite+** (`vp`), pnpm workspaces + catalog                                                                                              | Expo runs via package scripts (Metro). See [0013](decisions/0013-monorepo-orpc-expo.md). |
+| Web framework         | **TanStack Start** (React) + TanStack Query, Table, Form                                                                                 |                                                                                          |
+| API                   | **oRPC**, contract-first, mounted in TanStack Start server routes                                                                        | `/api/rpc` for clients, `/api/v1` for REST + OpenAPI. No Hono.                           |
+| Database              | **Postgres** (JSONB); `pgvector`/PostGIS only when needed                                                                                | Single datastore                                                                         |
+| ORM / migrations      | **Drizzle**, for kernel tables only                                                                                                      | Domain data is JSONB                                                                     |
+| Jobs / cron           | **pg-boss**, inside the web process                                                                                                      |                                                                                          |
+| Validation            | **Ajv** (JSON Schema 2020-12)                                                                                                            | Schemas are generated from field kinds                                                   |
+| Expressions           | **JSONata**                                                                                                                              | Used for mappings, rule conditions and exporters (same as ScrapeLoom)                    |
+| Identity              | **Better Auth** (+ API-key plugin, `tanstackStartCookies`, `@better-auth/expo`)                                                          | [0012](decisions/0012-tanstack-start-better-auth-arctic.md)                              |
+| Connected accounts    | **Arctic** (`@oslojs/oauth2` as fallback); workspace-scoped `accounts` table                                                             | Separate from Better Auth                                                                |
+| Secrets at rest       | Node `crypto` AES-GCM, master key in an env var                                                                                          |                                                                                          |
+| Signals / scraping    | **ScrapeLoom**, `normalize-url`, ClearURLs rules                                                                                         |                                                                                          |
+| Classifier LLM        | **OpenRouter**, default `anthropic/claude-sonnet-5.5`                                                                                    | [0010](decisions/0010-classification-first-class.md)                                     |
+| Search                | Postgres full-text (`tsvector`); `pgvector` later                                                                                        |                                                                                          |
+| Connectors            | Our own `ActionProvider` contract; generic OpenAPI connector; native TS for GCal/Todoist                                                 | [0009](decisions/0009-connector-contract.md)                                             |
+| Long-tail automation  | **n8n** sidecar via signed webhooks                                                                                                      |                                                                                          |
+| Agent surface (later) | **MCP TypeScript SDK**                                                                                                                   | [0008](decisions/0008-agent-positioning-system-of-record.md)                             |
+| Email intake (later)  | `imapflow` + `postal-mime`, or Cloudflare Email Routing → webhook                                                                        |                                                                                          |
+| Web UI                | **shadcn/ui**, Tailwind                                                                                                                  |                                                                                          |
+| Web views             | Table: **TanStack Table** · Board: **dnd-kit** · Calendar: **FullCalendar v7** · Map: **MapLibre GL** (OpenFreeMap tiles) · Gallery: CSS | Each view kind is a thin wrapper bound to field kinds                                    |
+| Mobile                | **Expo**, iOS only; **`@expo/ui`** (SwiftUI) + **Uniwind**; **`expo-sharing`** to receive shares                                         | Doesn't mirror the web UI                                                                |
+| Enrichment            | TMDB, OpenLibrary/Google Books, Google Places, IGDB                                                                                      | Bound to types via mappings                                                              |
+| Files                 | Disk volume or S3-compatible storage                                                                                                     |                                                                                          |
+| Deploy                | **Dokploy** + Docker Compose on Andrew's OVHcloud VPS                                                                                    |                                                                                          |
+| Backups               | `pg_dump` cron → S3-compatible storage                                                                                                   |                                                                                          |
+| Errors                | Sentry (optional) + connector health page                                                                                                |                                                                                          |
 
 ## Custom (the thin core)
+
 1. Kernel schema and a data-access layer that scopes every query to a workspace
 2. Field-kind registry: about 15 modules, each with a schema fragment, widgets, renderer, filters, index strategy and converters
 3. Type editor and generated forms (our own renderer, web + native)
@@ -40,6 +41,7 @@
 8. Generated projections: JSON Schema, OpenAPI, per-type SQL views, MCP tools (later)
 
 ## Ruled out
+
 - **NocoBase**, **Glide Data Grid**, Hono.
 - Using any platform as the base (Directus, Baserow, Teable, NocoDB, Payload, PocketBase, Supabase). They own the model or UI, or they don't fit the license, Postgres or dynamic types.
 - Teable, NocoDB, Datasette or Metabase are fine as optional read-mostly tools pointed at the generated SQL views.

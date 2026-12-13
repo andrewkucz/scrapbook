@@ -1,0 +1,24 @@
+{
+  "name": "@scrapbook/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@scrapbook/db": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "pg": "catalog:",
+    "pg-boss": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@scrapbook/config": "workspace:*",
+    "@types/pg": "catalog:",
+    "typescript": "catalog:"
+  }
+}

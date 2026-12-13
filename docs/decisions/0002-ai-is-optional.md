@@ -3,6 +3,7 @@
 Accepted
 
 ## Decision
+
 - Every core feature works with AI off: types, records, workspaces, inbox, rules, triage, destinations, dashboard.
 - AI sits behind a narrow interface and is toggled per workspace. NSFW defaults to off. Allowed uses:
   - **Classify** (in use, [0010](0010-classification-first-class.md)): choose route labels. No tools; output is constrained.
@@ -12,4 +13,5 @@ Accepted
 - Every AI call is logged: input, output, model.
 
 ## Why
+
 LLM failures are silently wrong, whereas code failures are loud. Keeping models tool-less avoids combining private data, untrusted input and outbound calls in one place. Rules learned from triage give most of the routing value deterministically.

@@ -3,7 +3,9 @@
 Accepted. Built after types-lite and one destination ([roadmap](../roadmap.md)).
 
 ## Decision
+
 One inbox accepts URLs from anywhere: web paste, iOS share sheet, API; later email and bots.
+
 1. **Capture** immediately as an untyped `InboxItem` (url, source, workspace, timestamp). Capture never fails or blocks.
 2. **Normalize:** resolve short links (`vm.tiktok.com`), strip tracking params, dedupe.
 3. **Classify** with the hub's own classifier ([0010](0010-classification-first-class.md)).

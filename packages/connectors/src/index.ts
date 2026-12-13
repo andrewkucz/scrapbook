@@ -1,0 +1,83 @@
+/**
+ * The internal connector contract (ADR 0009). Every external system sits behind an
+ * `ActionProvider`; credentials always come from our `accounts` table via `CredentialResolver`.
+ * Connector implementations (openapi, native, webhook, mcp) arrive in Phase 2.
+ */
+export type ConnectorKind = "openapi" | "native" | "webhook" | "mcp" | "activepieces" | "executor";
+
+/** JSON Schema (2020-12) document. */
+export type JSONSchema = Record<string, unknown>;
+
+export interface AccountRef {
+  workspaceId: string;
+  provider: string;
+  accountId: string;
+}
+
+export type Credential =
+  | { type: "none" }
+  | { type: "bearer"; token: string }
+  | { type: "oauth2"; accessToken: string; expiresAt?: number; scopes: string[] }
+  | { type: "apiKey"; in: "header" | "query"; name: string; value: string }
+  | { type: "basic"; username: string; password: string };
+
+export interface CredentialResolver {
+  /** Refreshes OAuth tokens when needed. */
+  resolve(ref: AccountRef): Promise<Credential>;
+}
+
+export interface ActionDescriptor {
+  /** e.g. "openapi:<provider>:<operationId>" */
+  id: string;
+  kind: ConnectorKind;
+  provider: string;
+  title: string;
+  description?: string;
+  input: JSONSchema;
+  output?: JSONSchema;
+  effect: "read" | "write" | "destructive";
+  idempotent?: boolean;
+}
+
+export interface ActionContext {
+  credential: Credential;
+  /** The pg-boss job id. */
+  idempotencyKey: string;
+  signal: AbortSignal;
+  /** Per (workspace, account, action) key-value state. */
+  state: {
+    get<T>(key: string): Promise<T | null>;
+    put<T>(key: string, value: T): Promise<void>;
+  };
+  log(msg: string, data?: unknown): void;
+}
+
+export type ActionResult =
+  | { ok: true; output: unknown; ref?: { id: string; url?: string } }
+  | { ok: false; error: string; retryable: boolean; status?: number };
+
+/** One per connector instance (e.g. per OpenAPI spec). */
+export interface ActionProvider {
+  kind: ConnectorKind;
+  list(): Promise<ActionDescriptor[]>;
+  invoke(actionId: string, input: unknown, ctx: ActionContext): Promise<ActionResult>;
+}
+
+export interface InboundItem {
+  externalId: string;
+  occurredAt: string;
+  payload: unknown;
+}
+
+export interface Source {
+  id: string;
+  provider: string;
+  poll?(
+    ctx: ActionContext,
+    cursor: string | null,
+  ): Promise<{ items: InboundItem[]; cursor: string | null }>;
+  verifyWebhook?(
+    req: { headers: Record<string, string>; body: Uint8Array },
+    ctx: ActionContext,
+  ): Promise<InboundItem[]>;
+}

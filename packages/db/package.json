@@ -6,24 +6,21 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "build": "tsc -b",
-    "check-types": "tsc -b",
-    "db:push": "drizzle-kit push",
+    "check-types": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:deploy": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",
-    "pg": "^8.23.1",
+    "pg": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@scrapbook/config": "workspace:*",
-    "@types/pg": "^8.23.1",
+    "@types/pg": "catalog:",
     "drizzle-kit": "1.0.0-rc.6",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "varlock": "catalog:"
   }
 }

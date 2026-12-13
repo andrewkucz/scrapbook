@@ -3,6 +3,7 @@
 Accepted
 
 ## Decision
+
 - **Postgres** is the only datastore: records, metadata, jobs.
 - **pg-boss** handles queues, retries, cron and singletons, running inside the web process ([0013](0013-monorepo-orpc-expo.md)). No Temporal, Inngest or Trigger.dev.
 - **Deploy:** Docker Compose via **Dokploy** on Andrew's OVHcloud VPS. Containers: web (with workers) + Postgres, plus optional sidecars such as n8n.
@@ -11,4 +12,5 @@ Accepted
 - **Backups:** `pg_dump` covers everything.
 
 ## Revisit when
+
 The workload outgrows pg-boss, or the VPS runs out of headroom.

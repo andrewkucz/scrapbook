@@ -1,12 +1,4 @@
 {
   "extends": "@scrapbook/config/tsconfig.base.json",
-  "compilerOptions": {
-    "composite": true,
-    "declaration": true,
-    "declarationMap": true,
-    "emitDeclarationOnly": true,
-    "outDir": "dist"
-  },
-  "include": ["src/**/*.ts"],
-  "references": []
+  "include": ["src/**/*.ts", "drizzle.config.ts"]
 }

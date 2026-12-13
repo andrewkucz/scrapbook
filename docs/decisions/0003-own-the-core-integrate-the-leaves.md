@@ -3,6 +3,7 @@
 Accepted
 
 ## Decision
+
 - **Build:** the inbox and triage, routes and rules, types and records per workspace, connected accounts, the personal API, views and dashboard, generated forms.
 - **Replace** by modelling them as configured types (enrichment from TMDB, OpenLibrary/Google Books, IGDB, Google Places, plus a one-time import): RYOT, Beli, Sofa, Goodreads, and Notion-as-database.
 - **Integrate:** Google Calendar, Todoist, Recitree, VB.
@@ -14,4 +15,5 @@ Accepted
 **Per-domain test:** if the value is in my data's shape and views, replace the app. If it's in the app's specialist features, integrate and mirror.
 
 ## Revisit when
+
 An integrated app dies, or a replaced domain turns out to need specialist features.

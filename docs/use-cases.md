@@ -3,6 +3,7 @@
 Flows the design must support. Each one must be **configured** from generic parts (sources, rules, routes, mappings, destinations), not hand-coded. ★ = core loop (phase 3).
 
 ## Inbound: URL inbox
+
 - ★ Recipe page or TikTok → classify (TikTok oEmbed caption → recipe?) → Recitree `import-url`
 - ★ VB-supported NSFW link → VB wishlist or collection (one-tap choice), NSFW workspace
 - ★ Google Maps / Beli / restaurant site → Restaurant record, status "want to go"; enrich from Places or JSON-LD
@@ -12,6 +13,7 @@ Flows the design must support. Each one must be **configured** from generic part
 - Product link → wishlist
 
 ## Inbound: other sources
+
 - Browser extension or bookmarklet → inbox
 - Email forward to `save@` → links extracted into the inbox
 - RSS / newsletters → inbox (optionally filtered); ScrapeLoom handles the feeds
@@ -21,6 +23,7 @@ Flows the design must support. Each one must be **configured** from generic part
 - One-time imports: Sofa CSV, Goodreads CSV, Letterboxd, RYOT, Notion
 
 ## Outbound
+
 - Triage decision → call a destination
 - Restaurant "want to go" + date → Google Calendar event
 - Media with a release date → calendar event or Todoist task
@@ -31,9 +34,11 @@ Flows the design must support. Each one must be **configured** from generic part
 - Scheduled export of a workspace (backup, Obsidian-readable)
 
 ## Dashboard
+
 - Today: calendar events, Todoist due items, bills due, nearby "want to go" restaurants
 - Media: in progress, recently finished, upcoming
 - Inbox health: untriaged count, routed by rule vs by hand
 
 ## Implication
+
 Most outbound flows are either a push on a triage decision or "record of type T reaches state S → call action A". Build that small generic mechanism, not a workflow builder.

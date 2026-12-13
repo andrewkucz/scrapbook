@@ -1,16 +1,14 @@
 {
-  "name": "native",
+  "name": "@scrapbook/mobile",
   "version": "1.0.0",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
     "dev": "expo start --clear",
-    "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild": "expo prebuild",
-    "web": "expo start --web",
-    "check-types": "tsc -b ../../packages/api && tsc --noEmit",
+    "check-types": "tsc --noEmit",
     "env:generate": "varlock codegen"
   },
   "dependencies": {
@@ -19,8 +17,9 @@
     "@expo/vector-icons": "^15.0.2",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
     "@orpc/tanstack-query": "catalog:",
-    "@scrapbook/api": "workspace:*",
+    "@scrapbook/contract": "workspace:*",
     "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@varlock/expo-integration": "1.2.2",
@@ -39,8 +38,8 @@
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
     "heroui-native": "^1.0.11",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-keyboard-controller": "1.22.7",
@@ -60,8 +59,8 @@
   "devDependencies": {
     "@scrapbook/config": "workspace:*",
     "@types/node": "catalog:",
-    "@types/react": "~19.3.0",
+    "@types/react": "catalog:",
     "babel-preset-expo": "~58.0.28",
-    "typescript": "~6.0.3"
+    "typescript": "catalog:"
   }
 }

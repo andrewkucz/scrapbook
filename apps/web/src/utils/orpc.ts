@@ -1,27 +1,22 @@
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createRouterClient } from "@orpc/server";
-import type { RouterClient } from "@orpc/server";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { appRouter } from "@scrapbook/api/routers/index";
+import type { ApiClient } from "@scrapbook/contract";
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { toast } from "sonner";
 
-import { createContext } from "../context";
+import { createContext } from "@/server/context";
+import { router } from "@/server/router";
 
 export function createQueryClient() {
   return new QueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
         toast.error(`Error: ${error.message}`, {
-          action: {
-            label: "retry",
-            onClick: () => {
-              query.invalidate();
-            },
-          },
+          action: { label: "retry", onClick: () => query.invalidate() },
         });
       },
     }),
@@ -29,28 +24,25 @@ export function createQueryClient() {
   });
 }
 
-const getORPCClient = createIsomorphicFn()
-  .server(() =>
-    createRouterClient(appRouter, {
-      context: async () => {
-        return createContext({ req: getRequest() });
-      },
+/**
+ * One API surface: during SSR the router is called in-process with the incoming request's
+ * headers; in the browser the same contract goes over `/api/rpc`.
+ */
+const getClient = createIsomorphicFn()
+  .server((): ApiClient =>
+    createRouterClient(router, {
+      context: () => createContext(getRequest().headers),
     }),
   )
-  .client((): RouterClient<typeof appRouter> => {
-    const link = new RPCLink({
-      url: `${window.location.origin}/api/rpc`,
-      fetch(url, options) {
-        return fetch(url, {
-          ...options,
-          credentials: "include",
-        });
-      },
-    });
+  .client((): ApiClient =>
+    createORPCClient(
+      new RPCLink({
+        url: `${window.location.origin}/api/rpc`,
+        fetch: (url, options) => fetch(url, { ...options, credentials: "include" }),
+      }),
+    ),
+  );
 
-    return createORPCClient(link);
-  });
-
-export const client: RouterClient<typeof appRouter> = getORPCClient();
+export const client: ApiClient = getClient();
 
 export const orpc = createTanstackQueryUtils(client);
