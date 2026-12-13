@@ -9,7 +9,9 @@ import path from "node:path";
 import { createAuth } from "@scrapbook/auth";
 import {
   JobRuntime,
+  SecretBox,
   WorkspaceScope,
+  destinationSendJob,
   setUpAllWorkspaces,
   systemJobs,
   typeMigrationJob,
@@ -21,12 +23,14 @@ import { ENV } from "../env";
 function createServices() {
   const db = createDb(ENV);
   const auth = createAuth(ENV, db);
-  const kernelJobs = [typeMigrationJob((workspaceId) => new WorkspaceScope(db, workspaceId))];
+  const box = new SecretBox(ENV.SECRETS_MASTER_KEY);
+  const scopeFor = (workspaceId: string) => new WorkspaceScope(db, workspaceId);
+  const kernelJobs = [typeMigrationJob(scopeFor), destinationSendJob(scopeFor, { box })];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
     connectionString: ENV.DATABASE_URL,
     work: ENV.JOBS_ENABLED !== false,
   });
-  return { db, auth, jobs };
+  return { db, auth, jobs, box };
 }
 
 type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };
@@ -34,7 +38,7 @@ type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };
 const g = globalThis as typeof globalThis & { __scrapbook?: Services };
 const services: Services = (g.__scrapbook ??= createServices());
 
-export const { db, auth, jobs } = services;
+export const { db, auth, jobs, box } = services;
 
 /** Kernel migrations live in packages/db; resolved from the web app's working directory. */
 export const migrationsFolder =

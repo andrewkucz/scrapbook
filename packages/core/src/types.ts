@@ -177,6 +177,15 @@ export async function createType(
       seen.set(f.key, t.name);
     }
   }
+  for (const f of input.fields ?? []) {
+    const trait = seen.get(f.key);
+    if (trait) {
+      throw new ValidationError(
+        `Field "${f.name}" has key "${f.key}", which trait "${trait}" also has`,
+        [{ field: f.key, message: `Also in trait "${trait}"` }],
+      );
+    }
+  }
   const fields = await checkFields(scope, [...copied, ...(input.fields ?? [])]);
 
   const row = await scope.insert(schema.typeDefs, {

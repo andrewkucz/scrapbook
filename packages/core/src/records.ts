@@ -105,10 +105,36 @@ async function linksFor(
   return out;
 }
 
+type ExternalRefItem = RecordItem["externalRefs"][number];
+
+async function refsFor(
+  scope: WorkspaceScope,
+  recordIds: string[],
+): Promise<Map<string, ExternalRefItem[]>> {
+  const out = new Map<string, ExternalRefItem[]>();
+  if (recordIds.length === 0) return out;
+  const rows = await scope.findMany(schema.externalRefs, {
+    where: inArray(schema.externalRefs.recordId, recordIds),
+    orderBy: asc(schema.externalRefs.createdAt),
+  });
+  for (const r of rows) {
+    const list = out.get(r.recordId) ?? [];
+    list.push({
+      provider: r.provider,
+      externalId: r.externalId,
+      url: r.url,
+      origin: r.origin === "action" ? "action" : "field",
+    });
+    out.set(r.recordId, list);
+  }
+  return out;
+}
+
 function toItem(
   row: RecordRow,
   type: LoadedType | null,
   links?: Map<string, RecordRef[]>,
+  externalRefs: ExternalRefItem[] = [],
 ): RecordItem {
   const data: RecordData = { ...row.data };
   const relations: Record<string, RecordRef[]> = {};
@@ -125,6 +151,7 @@ function toItem(
     valid: row.valid,
     issues: (row.issues ?? []) as RecordIssue[],
     relations,
+    externalRefs,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -221,7 +248,12 @@ async function writeExternalRefs(
 ) {
   await scope.db
     .delete(schema.externalRefs)
-    .where(scope.where(schema.externalRefs, eq(schema.externalRefs.recordId, recordId)));
+    .where(
+      scope.where(
+        schema.externalRefs,
+        and(eq(schema.externalRefs.recordId, recordId), eq(schema.externalRefs.origin, "field")),
+      ),
+    );
   for (const f of type?.fields ?? []) {
     if (f.kind !== "externalRef") continue;
     const v = data[f.key] as { provider?: unknown; id?: unknown; url?: unknown } | undefined;
@@ -384,8 +416,8 @@ export async function getRecord(scope: WorkspaceScope, id: string): Promise<Reco
   const row = await scope.findById(schema.records, id);
   if (!row || row.deletedAt) throw new NotFoundError("Record not found");
   const type = row.typeId ? await requireType(scope, row.typeId) : null;
-  const links = await linksFor(scope, [id]);
-  return toItem(row, type, links.get(id));
+  const [links, refs] = await Promise.all([linksFor(scope, [id]), refsFor(scope, [id])]);
+  return toItem(row, type, links.get(id), refs.get(id));
 }
 
 export type ListRecordsQuery = {
@@ -438,13 +470,16 @@ export async function listRecords(
     ? await scope.findMany(schema.typeDefs, { where: inArray(schema.typeDefs.id, typeIds) })
     : [];
   const typeById = new Map(types.map((t) => [t.id, loadedType(t)]));
-  const links = await linksFor(
-    scope,
-    rows.map((x) => x.id),
-  );
+  const ids = rows.map((x) => x.id);
+  const [links, refs] = await Promise.all([linksFor(scope, ids), refsFor(scope, ids)]);
   return {
     items: rows.map((row) =>
-      toItem(row, row.typeId ? (typeById.get(row.typeId) ?? null) : null, links.get(row.id)),
+      toItem(
+        row,
+        row.typeId ? (typeById.get(row.typeId) ?? null) : null,
+        links.get(row.id),
+        refs.get(row.id),
+      ),
     ),
     total: count?.n ?? 0,
   };

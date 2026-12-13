@@ -163,6 +163,8 @@ export const externalRefs = pgTable(
     provider: text("provider").notNull(),
     externalId: text("external_id").notNull(),
     url: text("url"),
+    /** `field` (from an externalRef field value) or `action` (created by a destination). */
+    origin: text("origin").notNull().default("field"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
@@ -190,17 +192,98 @@ export const accounts = pgTable(
   (t) => [index("accounts_ws_provider_idx").on(t.workspaceId, t.provider)],
 );
 
+/**
+ * A connector instance (ADR 0009), e.g. one OpenAPI spec. `provider` is the key accounts,
+ * action ids (`openapi:<provider>:<operationId>`) and external refs use.
+ */
+export const connectors = pgTable(
+  "connectors",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    provider: text("provider").notNull(),
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    /** Kind-specific config, e.g. `{specUrl, baseUrl}` for `openapi`. */
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    /** Cached spec (openapi). Reloaded on demand, so the connector works when the source is down. */
+    spec: jsonb("spec").$type<Record<string, unknown>>(),
+    specLoadedAt: timestamp("spec_loaded_at", { withTimezone: true }),
+    specError: text("spec_error"),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("connectors_ws_provider_uq").on(t.workspaceId, t.provider)],
+);
+
+/** `ActionContext.state`: small key/value store per (workspace, account, action). */
+export const connectorState = pgTable(
+  "connector_state",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** `<accountId or "-">:<actionId>` */
+    scope: text("scope").notNull(),
+    key: text("key").notNull(),
+    value: jsonb("value"),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("connector_state_uq").on(t.workspaceId, t.scope, t.key)],
+);
+
 export const destinations = pgTable("destinations", {
   id: id(),
   workspaceId: workspaceId(),
   name: text("name").notNull(),
   actionId: text("action_id").notNull(),
   accountId: uuid("account_id").references(() => accounts.id, { onDelete: "restrict" }),
-  /** JSONata expression: record → action input. */
+  /** JSONata expression: `{url, record, workspace}` → action input. */
   mapping: text("mapping").notNull(),
+  /** Optional JSONata expression: `{output, input, record, url}` → `{id, url}` of the created item. */
+  resultMap: text("result_map"),
+  /** Records of this type offer the destination; null = any record or a bare URL. */
+  typeId: uuid("type_id").references(() => typeDefs.id, { onDelete: "set null" }),
   requireApproval: boolean("require_approval").notNull().default(true),
   ...timestamps(),
 });
+
+/** One invocation of a destination's action: the job log. */
+export const actionRuns = pgTable(
+  "action_runs",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    destinationId: uuid("destination_id").references(() => destinations.id, {
+      onDelete: "set null",
+    }),
+    actionId: text("action_id").notNull(),
+    provider: text("provider").notNull(),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
+    recordId: uuid("record_id").references(() => records.id, { onDelete: "set null" }),
+    /** What started it: `{kind: "record"}`, `{kind: "url", url}`. */
+    trigger: jsonb("trigger").$type<Record<string, unknown>>().notNull(),
+    /** queued | running | retrying | succeeded | failed */
+    status: text("status").notNull().default("queued"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(4),
+    input: jsonb("input"),
+    output: jsonb("output"),
+    error: text("error"),
+    httpStatus: integer("http_status"),
+    refId: text("ref_id"),
+    refUrl: text("ref_url"),
+    log: jsonb("log").$type<unknown[]>().notNull().default([]),
+    jobId: text("job_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    durationMs: integer("duration_ms"),
+  },
+  (t) => [
+    index("action_runs_ws_created_idx").on(t.workspaceId, t.createdAt),
+    index("action_runs_destination_idx").on(t.destinationId),
+    index("action_runs_record_idx").on(t.recordId),
+  ],
+);
 
 /** Routes are the classifier's label set. Groups have children; the classifier ends on a leaf. */
 export const routes = pgTable(

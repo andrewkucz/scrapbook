@@ -10,10 +10,14 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "ajv": "catalog:",
+    "ajv-formats": "catalog:",
+    "jsonata": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@scrapbook/config": "workspace:*",
+    "@types/node": "catalog:",
     "typescript": "catalog:"
   }
 }

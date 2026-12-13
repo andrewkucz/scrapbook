@@ -2,6 +2,28 @@ import { implement, ORPCError } from "@orpc/server";
 import { WORKSPACE_COOKIE, WORKSPACE_HEADER, contract } from "@scrapbook/contract";
 import {
   ConflictError,
+  createAccount,
+  createConnector,
+  createDestination,
+  deleteAccount,
+  deleteConnector,
+  deleteDestination,
+  getConnector,
+  getDestination,
+  getRun,
+  listAccounts,
+  listConnectorActions,
+  listConnectors,
+  listDestinations,
+  listRuns,
+  previewMapping,
+  reloadConnector,
+  retryRun,
+  sendToDestination,
+  suggestMapping,
+  updateAccount,
+  updateConnector,
+  updateDestination,
   NotFoundError,
   ValidationError,
   createRecord,
@@ -177,6 +199,74 @@ export const router = os.router({
     delete: scoped.records.delete.handler(async ({ input, context }) => ({
       ok: await deleteRecord(context.scope, input.id),
     })),
+  },
+  connectors: {
+    list: scoped.connectors.list.handler(({ context }) => listConnectors(context.scope)),
+    get: scoped.connectors.get.handler(({ input, context }) =>
+      getConnector(context.scope, input.id),
+    ),
+    create: scoped.connectors.create.handler(({ input, context }) =>
+      createConnector(context.scope, input),
+    ),
+    update: scoped.connectors.update.handler(({ input: { id, ...input }, context }) =>
+      updateConnector(context.scope, id, input),
+    ),
+    reload: scoped.connectors.reload.handler(({ input, context }) =>
+      reloadConnector(context.scope, input.id),
+    ),
+    delete: scoped.connectors.delete.handler(async ({ input, context }) => ({
+      ok: await deleteConnector(context.scope, input.id),
+    })),
+    actions: scoped.connectors.actions.handler(({ input, context }) =>
+      listConnectorActions(context.scope, input.id),
+    ),
+  },
+  accounts: {
+    list: scoped.accounts.list.handler(({ input, context }) =>
+      listAccounts(context.scope, context.box, input),
+    ),
+    create: scoped.accounts.create.handler(({ input, context }) =>
+      createAccount(context.scope, context.box, input),
+    ),
+    update: scoped.accounts.update.handler(({ input: { id, ...input }, context }) =>
+      updateAccount(context.scope, context.box, id, input),
+    ),
+    delete: scoped.accounts.delete.handler(async ({ input, context }) => ({
+      ok: await deleteAccount(context.scope, input.id),
+    })),
+  },
+  destinations: {
+    list: scoped.destinations.list.handler(({ input, context }) =>
+      listDestinations(context.scope, input),
+    ),
+    get: scoped.destinations.get.handler(({ input, context }) =>
+      getDestination(context.scope, input.id),
+    ),
+    create: scoped.destinations.create.handler(({ input, context }) =>
+      createDestination(context.scope, input),
+    ),
+    update: scoped.destinations.update.handler(({ input: { id, ...input }, context }) =>
+      updateDestination(context.scope, id, input),
+    ),
+    delete: scoped.destinations.delete.handler(async ({ input, context }) => ({
+      ok: await deleteDestination(context.scope, input.id),
+    })),
+    suggestMapping: scoped.destinations.suggestMapping.handler(async ({ input, context }) => ({
+      mapping: await suggestMapping(context.scope, input.actionId),
+    })),
+    preview: scoped.destinations.preview.handler(({ input, context }) =>
+      previewMapping(context.scope, input),
+    ),
+    send: scoped.destinations.send.handler(({ input, context }) =>
+      sendToDestination(context.scope, input, { box: context.box, jobs: context.jobs }),
+    ),
+  },
+  runs: {
+    list: scoped.runs.list.handler(({ input, context }) => listRuns(context.scope, input)),
+    get: scoped.runs.get.handler(({ input, context }) => getRun(context.scope, input.id)),
+    retry: scoped.runs.retry.handler(({ input, context }) =>
+      retryRun(context.scope, input.id, { box: context.box, jobs: context.jobs }),
+    ),
   },
 });
 

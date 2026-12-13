@@ -7,3 +7,7 @@ export * from "./traits";
 export * from "./types";
 export * from "./workspaces";
 export * from "./field-list";
+export * from "./accounts";
+export * from "./connectors";
+export * from "./destinations";
+export * from "./secrets";

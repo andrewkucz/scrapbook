@@ -1,7 +1,7 @@
 /**
  * The internal connector contract (ADR 0009). Every external system sits behind an
  * `ActionProvider`; credentials always come from our `accounts` table via `CredentialResolver`.
- * Connector implementations (openapi, native, webhook, mcp) arrive in Phase 2.
+ * Implementations: `openapi` (./openapi). Mappings between shapes are JSONata (./mapping).
  */
 export type ConnectorKind = "openapi" | "native" | "webhook" | "mcp" | "activepieces" | "executor";
 
@@ -37,6 +37,9 @@ export interface ActionDescriptor {
   output?: JSONSchema;
   effect: "read" | "write" | "destructive";
   idempotent?: boolean;
+  /** HTTP-backed actions: shown in the UI and in "copy as curl". */
+  http?: { method: string; path: string };
+  tags?: string[];
 }
 
 export interface ActionContext {
@@ -81,3 +84,7 @@ export interface Source {
     ctx: ActionContext,
   ): Promise<InboundItem[]>;
 }
+
+export * from "./mapping";
+export * from "./openapi";
+export * from "./validate";

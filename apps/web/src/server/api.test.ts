@@ -2,7 +2,7 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createAuth } from "@scrapbook/auth";
 import type { ApiClient } from "@scrapbook/contract";
-import { JobRuntime, systemJobs } from "@scrapbook/core";
+import { JobRuntime, SecretBox, systemJobs } from "@scrapbook/core";
 import { TEST_DATABASE_URL, createTestDb } from "@scrapbook/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -19,7 +19,8 @@ const auth = createAuth(
   db,
 );
 const jobs = new JobRuntime(systemJobs, { connectionString: TEST_DATABASE_URL, work: false });
-const api = createApi({ db, auth, jobs });
+const box = new SecretBox(Buffer.alloc(32, 7).toString("base64"));
+const api = createApi({ db, auth, jobs, box });
 
 let apiKey: string;
 

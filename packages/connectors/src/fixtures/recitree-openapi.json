@@ -1,0 +1,5109 @@
+{
+  "servers": [{ "url": "https://recitree.akucz.com/api" }],
+  "info": {
+    "title": "Recitree API",
+    "version": "1.0.0",
+    "description": "Recipes, meal planning and grocery generation for a shared household.\n\nAll endpoints except `/health` require a Better Auth session cookie or an `x-api-key` header. Sessions use the active household; user-owned API keys use the owner's oldest household membership.\n\nAuthentication, API key management and household membership are served by Better Auth under `/api/auth/*`; see its reference at `/api/auth/reference`."
+  },
+  "tags": [
+    { "name": "Household", "description": "The active household that scopes all data." },
+    { "name": "Stores", "description": "Where groceries are bought." },
+    { "name": "Items", "description": "Canonical items used by recipes and grocery lists." },
+    {
+      "name": "Product Links",
+      "description": "Retailer product pages saved per item and store. Several links for one item and store are alternatives."
+    },
+    { "name": "Categories", "description": "Item groups used by recipe requirements." },
+    { "name": "Recipes", "description": "Reusable recipe definitions." },
+    {
+      "name": "Recipe Folders",
+      "description": "One level of folders. Unfiled recipes are the go-tos; imports land in the newly added folder."
+    },
+    { "name": "Plan", "description": "Week and on-deck meal plans." },
+    { "name": "Saved Lists", "description": "Reusable item lists that feed grocery generation." },
+    {
+      "name": "Grocery",
+      "description": "Derived grocery candidates, persisted weekly decisions and the shopping view."
+    },
+    {
+      "name": "Stats",
+      "description": "Planning history. Meals removed from a plan are treated as mistakes."
+    },
+    { "name": "System" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "User-owned API key created through /api/auth/api-key/create. Takes precedence over cookies."
+      },
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "description": "Better Auth session cookie obtained through Apple sign-in."
+      }
+    },
+    "schemas": {
+      "Store": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "name": { "type": "string" },
+          "url": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "description": "The store's website, if set."
+          },
+          "icon": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+          },
+          "productLookup": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": { "retailer": { "type": "string" } },
+                "required": ["retailer"]
+              },
+              { "type": "null" }
+            ],
+            "description": "Set when the store's website has a supported retailer platform: products can be scanned by barcode there."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "icon",
+          "productLookup",
+          "position",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "A place groceries are bought. Ordered by `position`."
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "name": { "type": "string" },
+          "defaultStoreId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Store this item is normally bought at."
+          },
+          "infrequentlyPurchased": {
+            "type": "boolean",
+            "description": "The household usually already has this item (salt, olive oil...). It is deselected by default and sorted last during grocery generation."
+          },
+          "deferredNeedSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "x-native-type": "date",
+                "description": "ISO 8601 timestamp."
+              },
+              { "type": "null" }
+            ],
+            "description": "Set when the household ran out but only needs to restock once a planned meal uses the item. While set, the item is selected by default during grocery generation. Cleared on week rollover if it was picked up."
+          },
+          "archivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "x-native-type": "date",
+                "description": "ISO 8601 timestamp."
+              },
+              { "type": "null" }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          },
+          "aliases": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Other names for this item (\"scallions\" for \"green onions\"), alphabetically. Name matching (search, quick add, recipe import) also matches these."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "defaultStoreId",
+          "infrequentlyPurchased",
+          "deferredNeedSince",
+          "archivedAt",
+          "createdAt",
+          "updatedAt",
+          "categoryIds",
+          "aliases"
+        ],
+        "description": "Canonical thing that can appear in a recipe or grocery workflow: chicken breast, garlic, paper towels..."
+      },
+      "ItemSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "name": { "type": "string" },
+          "defaultStoreId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "infrequentlyPurchased": { "type": "boolean" },
+          "deferredNeed": {
+            "type": "boolean",
+            "description": "The household ran out; see `Item.deferredNeedSince`."
+          }
+        },
+        "required": ["id", "name", "defaultStoreId", "infrequentlyPurchased", "deferredNeed"]
+      },
+      "ItemDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "name": { "type": "string" },
+          "defaultStoreId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Store this item is normally bought at."
+          },
+          "infrequentlyPurchased": {
+            "type": "boolean",
+            "description": "The household usually already has this item (salt, olive oil...). It is deselected by default and sorted last during grocery generation."
+          },
+          "deferredNeedSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "x-native-type": "date",
+                "description": "ISO 8601 timestamp."
+              },
+              { "type": "null" }
+            ],
+            "description": "Set when the household ran out but only needs to restock once a planned meal uses the item. While set, the item is selected by default during grocery generation. Cleared on week rollover if it was picked up."
+          },
+          "archivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "x-native-type": "date",
+                "description": "ISO 8601 timestamp."
+              },
+              { "type": "null" }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          },
+          "aliases": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Other names for this item (\"scallions\" for \"green onions\"), alphabetically. Name matching (search, quick add, recipe import) also matches these."
+          },
+          "defaultStore": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Resource identifier (UUID)."
+              },
+              "name": { "type": "string" },
+              "icon": {
+                "anyOf": [{ "type": "string" }, { "type": "null" }],
+                "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+              }
+            },
+            "required": ["id", "name", "icon"]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            }
+          },
+          "recipes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            },
+            "description": "Recipes that use this item as an ingredient."
+          },
+          "savedLists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            },
+            "description": "Saved lists that include this item."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "defaultStoreId",
+          "infrequentlyPurchased",
+          "deferredNeedSince",
+          "archivedAt",
+          "createdAt",
+          "updatedAt",
+          "categoryIds",
+          "aliases",
+          "defaultStore",
+          "categories",
+          "recipes",
+          "savedLists"
+        ]
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "name": { "type": "string" },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "name": { "type": "string" },
+                "defaultStoreId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "infrequentlyPurchased": { "type": "boolean" },
+                "deferredNeed": {
+                  "type": "boolean",
+                  "description": "The household ran out; see `Item.deferredNeedSince`."
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "Other names for the item; see `Item.aliases`."
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "defaultStoreId",
+                "infrequentlyPurchased",
+                "deferredNeed",
+                "aliases"
+              ]
+            },
+            "description": "Member items, in category order."
+          }
+        },
+        "required": ["id", "name", "position", "items"],
+        "description": "User-defined item group such as Vegetables or Side Dishes."
+      },
+      "InstructionBlock": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": { "const": "step" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 5000 }
+            },
+            "required": ["type", "text"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": { "const": "note" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 5000 }
+            },
+            "required": ["type", "text"]
+          }
+        ]
+      },
+      "RecipeIngredient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "itemName": { "type": "string" },
+          "text": {
+            "type": "string",
+            "description": "Human-friendly wording. Display-only; never parsed for quantities."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["id", "itemId", "itemName", "text", "position"]
+      },
+      "RecipeSection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "title": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "instructions": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/InstructionBlock" }
+          },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "ingredients": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RecipeIngredient" }
+          }
+        },
+        "required": ["id", "title", "instructions", "position", "ingredients"]
+      },
+      "RecipeRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "itemCategoryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "categoryName": { "type": "string" },
+          "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["id", "itemCategoryId", "categoryName", "label", "position"],
+        "description": "A choice from an item category required when the recipe is planned, e.g. \"Vegetable side\"."
+      },
+      "RecipeSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "folderId": {
+            "anyOf": [
+              { "type": "string", "format": "uuid", "description": "Resource identifier (UUID)." },
+              { "type": "null" }
+            ],
+            "description": "Folder the recipe is filed in, or null for the top level (the go-tos / main rotation)."
+          },
+          "name": { "type": "string" },
+          "type": {
+            "enum": ["meal", "item"],
+            "type": "string",
+            "description": "`meal` recipes are planned; `item` recipes produce a component (dough, dressing...)."
+          },
+          "description": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "ingredientCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "requirementCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "itemCategoryId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "categoryName": { "type": "string" },
+                "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+              },
+              "required": ["id", "itemCategoryId", "categoryName", "label"]
+            },
+            "description": "Requirements in display order."
+          },
+          "inWeek": { "type": "boolean" },
+          "onDeck": { "type": "boolean" },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          }
+        },
+        "required": [
+          "id",
+          "folderId",
+          "name",
+          "type",
+          "description",
+          "ingredientCount",
+          "requirementCount",
+          "requirements",
+          "inWeek",
+          "onDeck",
+          "updatedAt"
+        ]
+      },
+      "Recipe": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "folderId": {
+            "anyOf": [
+              { "type": "string", "format": "uuid", "description": "Resource identifier (UUID)." },
+              { "type": "null" }
+            ],
+            "description": "Folder the recipe is filed in, or null for the top level (the go-tos / main rotation)."
+          },
+          "name": { "type": "string" },
+          "type": {
+            "enum": ["meal", "item"],
+            "type": "string",
+            "description": "`meal` recipes are planned; `item` recipes produce a component (dough, dressing...)."
+          },
+          "description": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "sourceUrl": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "notes": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "sections": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RecipeSection" }
+          },
+          "requirements": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RecipeRequirement" }
+          },
+          "weekMealId": {
+            "anyOf": [
+              { "type": "string", "format": "uuid", "description": "Resource identifier (UUID)." },
+              { "type": "null" }
+            ],
+            "description": "Meal id if this recipe is in the week plan."
+          },
+          "onDeckMealId": {
+            "anyOf": [
+              { "type": "string", "format": "uuid", "description": "Resource identifier (UUID)." },
+              { "type": "null" }
+            ],
+            "description": "Meal id if this recipe is on deck."
+          }
+        },
+        "required": [
+          "id",
+          "folderId",
+          "name",
+          "type",
+          "description",
+          "sourceUrl",
+          "notes",
+          "createdAt",
+          "updatedAt",
+          "sections",
+          "requirements",
+          "weekMealId",
+          "onDeckMealId"
+        ]
+      },
+      "RecipeFolder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "name": { "type": "string" },
+          "kind": {
+            "enum": ["newly_added", "custom"],
+            "type": "string",
+            "description": "`newly_added` is the household's single landing folder for imported recipes: always listed first, renameable but not deletable. `custom` folders are user-created."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Order among custom folders."
+          },
+          "recipeCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["id", "name", "kind", "position", "recipeCount"],
+        "description": "One level of recipe organization. Recipes without a folder are the household's go-tos: the tried-and-true main rotation."
+      },
+      "MealRequirementSelection": {
+        "type": "object",
+        "properties": {
+          "recipeRequirementId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "category": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Resource identifier (UUID)."
+              },
+              "name": { "type": "string" }
+            },
+            "required": ["id", "name"]
+          },
+          "selectedItem": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "name": { "type": "string" }
+                },
+                "required": ["id", "name"]
+              },
+              { "type": "null" }
+            ],
+            "description": "NULL until a choice is made for this meal."
+          }
+        },
+        "required": ["recipeRequirementId", "label", "category", "selectedItem"]
+      },
+      "Meal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "plan": {
+            "enum": ["week", "on_deck"],
+            "type": "string",
+            "description": "`week` drives grocery generation; `on_deck` holds meals for later."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "recipe": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Resource identifier (UUID)."
+              },
+              "name": { "type": "string" },
+              "type": {
+                "enum": ["meal", "item"],
+                "type": "string",
+                "description": "`meal` recipes are planned; `item` recipes produce a component (dough, dressing...)."
+              }
+            },
+            "required": ["id", "name", "type"]
+          },
+          "requirements": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/MealRequirementSelection" }
+          }
+        },
+        "required": ["id", "plan", "position", "createdAt", "recipe", "requirements"],
+        "description": "A recipe placed in the week or on-deck plan."
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "week": { "type": "array", "items": { "$ref": "#/components/schemas/Meal" } },
+          "onDeck": { "type": "array", "items": { "$ref": "#/components/schemas/Meal" } }
+        },
+        "required": ["week", "onDeck"]
+      },
+      "SavedListSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "name": { "type": "string" },
+          "description": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "itemCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Activated for the current week's grocery generation."
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Offered on the Plan tab for one-tap activation while it isn't active."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "position",
+          "itemCount",
+          "active",
+          "pinned",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "Reusable collection such as \"Things We Get Every Week\"."
+      },
+      "SavedList": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Resource identifier (UUID)."
+          },
+          "name": { "type": "string" },
+          "description": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "itemCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Activated for the current week's grocery generation."
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Offered on the Plan tab for one-tap activation while it isn't active."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "x-native-type": "date",
+            "description": "ISO 8601 timestamp."
+          },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ItemSummary" } }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "position",
+          "itemCount",
+          "active",
+          "pinned",
+          "createdAt",
+          "updatedAt",
+          "items"
+        ]
+      },
+      "GroceryCandidate": {
+        "type": "object",
+        "properties": {
+          "item": { "$ref": "#/components/schemas/ItemSummary" },
+          "mealCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Number of distinct week meals using the item (ingredients + requirement selections). Display when > 1."
+          },
+          "meals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "recipeId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "recipeId", "name"]
+            }
+          },
+          "savedLists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            }
+          },
+          "fromRecipe": { "type": "boolean" },
+          "fromRequirement": { "type": "boolean" },
+          "fromSavedList": { "type": "boolean" },
+          "manuallyAdded": { "type": "boolean" },
+          "decision": {
+            "anyOf": [{ "type": "boolean" }, { "type": "null" }],
+            "description": "Persisted `week_items.needed`; null when the user has not decided yet."
+          },
+          "suggested": {
+            "type": "boolean",
+            "description": "Computed default used until a decision is persisted."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "`locked || (decision ?? suggested)`; the checkbox state to render."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "The household ran out of the item and something this week uses it, so it is always needed. Render checked and disabled; `POST /grocery/decisions` saves it as needed regardless."
+          },
+          "needsReview": {
+            "type": "boolean",
+            "description": "True when there is no persisted decision, or a locked item was decided not needed."
+          },
+          "group": {
+            "enum": ["regular", "infrequent"],
+            "type": "string",
+            "description": "`infrequent` items render last / in a 'Usually have' section. Items with a deferred need are always `regular`."
+          }
+        },
+        "required": [
+          "item",
+          "mealCount",
+          "meals",
+          "savedLists",
+          "fromRecipe",
+          "fromRequirement",
+          "fromSavedList",
+          "manuallyAdded",
+          "decision",
+          "suggested",
+          "selected",
+          "locked",
+          "needsReview",
+          "group"
+        ],
+        "description": "An item derived from the week plan or active saved lists, deduplicated by item."
+      },
+      "GroceryCandidates": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/GroceryCandidate" }
+          },
+          "needsReviewCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["candidates", "needsReviewCount"]
+      },
+      "GroceryListItem": {
+        "type": "object",
+        "properties": {
+          "item": { "$ref": "#/components/schemas/ItemSummary" },
+          "mealCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "meals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "recipeId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "recipeId", "name"]
+            }
+          },
+          "savedLists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                "name": { "type": "string" }
+              },
+              "required": ["id", "name"]
+            }
+          },
+          "manuallyAdded": { "type": "boolean" },
+          "checked": { "type": "boolean" },
+          "checkedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "x-native-type": "date",
+                "description": "ISO 8601 timestamp."
+              },
+              { "type": "null" }
+            ],
+            "description": "When the item was checked off; null while unchecked."
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Effective store: weekly override, else the item's default."
+          },
+          "storeIdOverride": {
+            "anyOf": [
+              { "type": "string", "format": "uuid", "description": "Resource identifier (UUID)." },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "mealCount",
+          "meals",
+          "savedLists",
+          "manuallyAdded",
+          "checked",
+          "checkedAt",
+          "storeId",
+          "storeIdOverride"
+        ]
+      },
+      "GroceryList": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "store": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "name": { "type": "string" },
+                    "icon": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                    }
+                  },
+                  "required": ["id", "name", "icon"]
+                },
+                "items": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/GroceryListItem" }
+                }
+              },
+              "required": ["store", "items"]
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "checkedCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "needsReviewCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Candidates without a decision, e.g. after adding a meal. Prompt to review."
+          }
+        },
+        "required": ["groups", "totalCount", "checkedCount", "needsReviewCount"],
+        "description": "The actual shopping view: needed items by store."
+      },
+      "CurrentHousehold": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "slug": { "type": "string" },
+          "role": {
+            "type": "string",
+            "description": "Caller's role in the household (owner, admin, member)."
+          },
+          "user": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
+            "required": ["id", "name"]
+          }
+        },
+        "required": ["id", "name", "slug", "role", "user"]
+      },
+      "RecipeStat": {
+        "type": "object",
+        "properties": {
+          "recipe": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Resource identifier (UUID)."
+              },
+              "name": { "type": "string" },
+              "type": {
+                "enum": ["meal", "item"],
+                "type": "string",
+                "description": "`meal` recipes are planned; `item` recipes produce a component (dough, dressing...)."
+              }
+            },
+            "required": ["id", "name", "type"]
+          },
+          "timesPlanned": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Times cooked or kept through a week, plus one if it is in this week's plan."
+          },
+          "timesCooked": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Times explicitly marked as cooked."
+          },
+          "inWeek": { "type": "boolean" },
+          "lastPlannedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "x-native-type": "date",
+                "description": "ISO 8601 timestamp."
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["recipe", "timesPlanned", "timesCooked", "inWeek", "lastPlannedAt"]
+      },
+      "RecipeStats": {
+        "type": "object",
+        "properties": {
+          "totals": {
+            "type": "object",
+            "properties": {
+              "timesPlanned": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "timesCooked": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "recipes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Distinct recipes planned at least once."
+              }
+            },
+            "required": ["timesPlanned", "timesCooked", "recipes"]
+          },
+          "recipes": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RecipeStat" },
+            "description": "Most planned first."
+          }
+        },
+        "required": ["totals", "recipes"]
+      }
+    }
+  },
+  "security": [{ "sessionCookie": [] }, { "apiKey": [] }],
+  "openapi": "3.1.1",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "healthCheck",
+        "summary": "Health check",
+        "tags": ["System"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "anyOf": [{}, { "not": {} }] } } }
+          }
+        }
+      }
+    },
+    "/household": {
+      "get": {
+        "operationId": "household.current",
+        "summary": "Get the active household",
+        "description": "The household (organization) that scopes all other endpoints for this session.",
+        "tags": ["Household"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CurrentHousehold" } }
+            }
+          }
+        }
+      }
+    },
+    "/household/settings": {
+      "get": {
+        "operationId": "household.settings",
+        "summary": "Get household settings",
+        "description": "Settings shared by every member of the active household.",
+        "tags": ["Household"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mealsPerWeek": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 21,
+                          "description": "Number of meals the household aims to plan each week."
+                        },
+                        { "type": "null" }
+                      ],
+                      "description": "Meals the household aims to plan each week, or null for no target. Until this many are planned this week, clients warn before reviewing groceries."
+                    }
+                  },
+                  "required": ["mealsPerWeek"],
+                  "description": "Settings shared by every member of the active household."
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "household.updateSettings",
+        "summary": "Update household settings",
+        "description": "Any member may change them; the change applies to everyone in the household.",
+        "tags": ["Household"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mealsPerWeek": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 21,
+                        "description": "Number of meals the household aims to plan each week."
+                      },
+                      { "type": "null" }
+                    ],
+                    "description": "null clears the weekly meal target."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mealsPerWeek": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 21,
+                          "description": "Number of meals the household aims to plan each week."
+                        },
+                        { "type": "null" }
+                      ],
+                      "description": "Meals the household aims to plan each week, or null for no target. Until this many are planned this week, clients warn before reviewing groceries."
+                    }
+                  },
+                  "required": ["mealsPerWeek"],
+                  "description": "Settings shared by every member of the active household."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/household/invites": {
+      "get": {
+        "operationId": "household.listInvites",
+        "summary": "List pending invite links",
+        "description": "Unused, unexpired invite links for the active household. Owners and admins only.",
+        "tags": ["Household"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date",
+                        "description": "ISO 8601 timestamp."
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date",
+                        "description": "ISO 8601 timestamp."
+                      },
+                      "createdBy": {
+                        "anyOf": [{ "type": "string" }, { "type": "null" }],
+                        "description": "Name of the member who created the link; null if they haven't shared one."
+                      }
+                    },
+                    "required": ["id", "createdAt", "expiresAt", "createdBy"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "household.createInvite",
+        "summary": "Create an invite link",
+        "description": "Creates a single-use link that adds whoever accepts it to the active household as a member. Expires after 7 days. Owners and admins only.",
+        "tags": ["Household"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "createdBy": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "Name of the member who created the link; null if they haven't shared one."
+                    },
+                    "token": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Secret token; share it as `/join/{token}` on this server. Only returned once."
+                    }
+                  },
+                  "required": ["id", "createdAt", "expiresAt", "createdBy", "token"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/household/invites/{id}": {
+      "delete": {
+        "operationId": "household.revokeInvite",
+        "summary": "Revoke an invite link",
+        "description": "Owners and admins only.",
+        "tags": ["Household"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/household/invites/preview": {
+      "post": {
+        "operationId": "household.previewInvite",
+        "summary": "Preview an invite link",
+        "description": "Shows which household an invite link joins, without using it.",
+        "tags": ["Household"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Secret token from an invite link (`/join/{token}`)."
+                  }
+                },
+                "required": ["token"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "household": {
+                      "type": "object",
+                      "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
+                      "required": ["id", "name"]
+                    },
+                    "invitedBy": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "Name of the member who created the link; null if they haven't shared one."
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "alreadyMember": { "type": "boolean" }
+                  },
+                  "required": ["household", "invitedBy", "expiresAt", "alreadyMember"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/household/invites/accept": {
+      "post": {
+        "operationId": "household.acceptInvite",
+        "summary": "Accept an invite link",
+        "description": "Joins the invite's household as a member, uses up the link and makes it the session's active household. API key callers (no session) only join.",
+        "tags": ["Household"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Secret token from an invite link (`/join/{token}`)."
+                  }
+                },
+                "required": ["token"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "household": {
+                      "type": "object",
+                      "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
+                      "required": ["id", "name"]
+                    }
+                  },
+                  "required": ["household"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/preferences": {
+      "get": {
+        "operationId": "preferences.get",
+        "summary": "Get my preferences",
+        "description": "Per-user settings for the active household.",
+        "tags": ["Preferences"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "defaultStoreId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        { "type": "null" }
+                      ],
+                      "description": "The caller's chosen default store, or null when unset (the household's oldest store applies)."
+                    },
+                    "defaultStore": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "name": { "type": "string" },
+                        "icon": {
+                          "anyOf": [{ "type": "string" }, { "type": "null" }],
+                          "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                        }
+                      },
+                      "required": ["id", "name", "icon"],
+                      "description": "Effective default store: `defaultStoreId`, else the household's oldest store. New items are assigned here."
+                    }
+                  },
+                  "required": ["defaultStoreId", "defaultStore"],
+                  "description": "The caller's personal settings within the active household."
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "preferences.update",
+        "summary": "Update my preferences",
+        "tags": ["Preferences"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "defaultStoreId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      { "type": "null" }
+                    ],
+                    "description": "null clears the setting so the household's oldest store is used."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "defaultStoreId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        { "type": "null" }
+                      ],
+                      "description": "The caller's chosen default store, or null when unset (the household's oldest store applies)."
+                    },
+                    "defaultStore": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "name": { "type": "string" },
+                        "icon": {
+                          "anyOf": [{ "type": "string" }, { "type": "null" }],
+                          "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                        }
+                      },
+                      "required": ["id", "name", "icon"],
+                      "description": "Effective default store: `defaultStoreId`, else the household's oldest store. New items are assigned here."
+                    }
+                  },
+                  "required": ["defaultStoreId", "defaultStore"],
+                  "description": "The caller's personal settings within the active household."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores": {
+      "get": {
+        "operationId": "stores.list",
+        "summary": "List stores",
+        "description": "Stores of the active household in display order.",
+        "tags": ["Stores"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Store" } }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "stores.create",
+        "summary": "Create a store",
+        "description": "An optional `url` sets the store's `icon` to that website's favicon.",
+        "tags": ["Stores"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "url": {
+                    "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }],
+                    "description": "Store website (a bare domain works). Its favicon becomes the store's `icon`; null or empty clears both."
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Store" } }
+            }
+          }
+        }
+      }
+    },
+    "/stores/{id}": {
+      "patch": {
+        "operationId": "stores.update",
+        "summary": "Update a store",
+        "description": "Setting `url` refreshes the store's `icon`; null clears both.",
+        "tags": ["Stores"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "url": {
+                    "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }],
+                    "description": "Store website (a bare domain works). Its favicon becomes the store's `icon`; null or empty clears both."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Store" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "stores.delete",
+        "summary": "Delete a store",
+        "description": "Items using this store as their default move to the caller's default store (or, if this was it, the oldest remaining store). Weekly store overrides and members' default-store preferences pointing here are cleared, and product links saved for this store are deleted. The household's last store cannot be deleted (409).",
+        "tags": ["Stores"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores/order": {
+      "put": {
+        "operationId": "stores.reorder",
+        "summary": "Reorder stores",
+        "tags": ["Stores"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Every identifier in the collection, in the desired order. Position = array index."
+                  }
+                },
+                "required": ["ids"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/items": {
+      "get": {
+        "operationId": "items.list",
+        "summary": "List items",
+        "description": "Canonical items of the household, alphabetically. Archived items are hidden by default. `search` matches item names and aliases.",
+        "tags": ["Items"],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Case-insensitive filter on the item's name or any of its aliases."
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "includeArchived",
+            "in": "query",
+            "schema": { "type": "boolean", "default": false },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Item" } }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "items.create",
+        "summary": "Create an item",
+        "description": "Without `defaultStoreId`, the item is assigned to the caller's default store (see `GET /preferences`). Fails with 409 if the name is taken by another item or is an alias of one (pick that item instead).",
+        "tags": ["Items"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "defaultStoreId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Defaults to the caller's default store."
+                  },
+                  "infrequentlyPurchased": { "type": "boolean", "default": false },
+                  "deferredNeed": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Mark the item as run out (deferred need)."
+                  },
+                  "categoryIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Categories this item belongs to."
+                  },
+                  "aliases": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "description": "Other names for the item. Must not be another item's name or alias (409); one equal to the item's own name is ignored."
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } }
+          }
+        }
+      }
+    },
+    "/items/{id}": {
+      "get": {
+        "operationId": "items.get",
+        "summary": "Get an item",
+        "description": "Includes the default store, categories, and where the item is used.",
+        "tags": ["Items"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ItemDetail" } }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "items.update",
+        "summary": "Update an item",
+        "description": "Renaming an item to one of its own aliases swaps them: the alias is removed. Fails with 409 if the new name or an alias belongs to another item.",
+        "tags": ["Items"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "defaultStoreId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "infrequentlyPurchased": { "type": "boolean" },
+                  "deferredNeed": {
+                    "type": "boolean",
+                    "description": "true marks the item as run out (keeps the original timestamp if already set); false clears it."
+                  },
+                  "categoryIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Replaces the item's category memberships when provided."
+                  },
+                  "aliases": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "description": "Replaces the item's aliases when provided."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "items.delete",
+        "summary": "Delete an item",
+        "description": "Permanently deletes the item, clearing meal requirement selections that chose it. Fails with 409 if any recipe uses the item; archive it instead.",
+        "tags": ["Items"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/items/{sourceId}/merge": {
+      "post": {
+        "operationId": "items.merge",
+        "summary": "Merge a duplicate item into another",
+        "description": "Moves everything that uses the source item to the target in one transaction, then deletes the source: recipe ingredients, meal requirement selections, saved lists, categories, product links and this week's grocery state. The source's aliases move too and, with `keepNameAsAlias` (default), its name becomes another alias of the target.\n\nWhere both items already had an equivalent entry they are combined: one saved-list or category membership, or product link with the same URL at the same store (the target's), is kept; week state takes the most-needed decision, OR-s manually added and checked, and keeps the target's store override unless only the source had one. The earliest ran-out date is kept. Returns the target.\n\nFails with 400 when both ids are the same item, or 404 if either isn't in the household.",
+        "tags": ["Items"],
+        "parameters": [
+          {
+            "name": "sourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The duplicate item. It is deleted."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The item that remains and takes over the source's references."
+                  },
+                  "keepNameAsAlias": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Keep the source's name as an alias of the target, so it still finds the target."
+                  }
+                },
+                "required": ["targetId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } }
+          }
+        }
+      }
+    },
+    "/items/{id}/archive": {
+      "post": {
+        "operationId": "items.archive",
+        "summary": "Archive an item",
+        "description": "Hides the item from pickers while keeping existing recipe references intact.",
+        "tags": ["Items"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } }
+          }
+        }
+      }
+    },
+    "/items/{id}/unarchive": {
+      "post": {
+        "operationId": "items.unarchive",
+        "summary": "Restore an archived item",
+        "tags": ["Items"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } }
+          }
+        }
+      }
+    },
+    "/product-links": {
+      "get": {
+        "operationId": "productLinks.list",
+        "summary": "List product links",
+        "description": "Product links of the active household, optionally for one item and/or store. Ordered by store, then item, then oldest first.",
+        "tags": ["Product Links"],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only links for this item."
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "storeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only links for this store."
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      "storeId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      "url": { "type": "string" },
+                      "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                      "upc": {
+                        "anyOf": [{ "type": "string" }, { "type": "null" }],
+                        "description": "Barcode scanned for this product, if any."
+                      },
+                      "storeProductId": {
+                        "anyOf": [{ "type": "string" }, { "type": "null" }],
+                        "description": "The retailer's product id (e.g. Walmart's item id), when the store has a supported platform and the URL is one of its product pages."
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date",
+                        "description": "ISO 8601 timestamp."
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date",
+                        "description": "ISO 8601 timestamp."
+                      },
+                      "item": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Resource identifier (UUID)."
+                          },
+                          "name": { "type": "string" }
+                        },
+                        "required": ["id", "name"]
+                      },
+                      "store": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Resource identifier (UUID)."
+                          },
+                          "name": { "type": "string" },
+                          "icon": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                          },
+                          "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        },
+                        "required": ["id", "name", "icon", "url"]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "itemId",
+                      "storeId",
+                      "url",
+                      "label",
+                      "upc",
+                      "storeProductId",
+                      "createdAt",
+                      "updatedAt",
+                      "item",
+                      "store"
+                    ],
+                    "description": "A product page for buying an item at a store. Links for the same item and store are alternatives, not separate things to buy. Scoped to the household."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "productLinks.create",
+        "summary": "Save a product link",
+        "description": "Saves a product page for buying the item at the store. 404 if the item or store isn't in the household; 409 if the same URL is already saved for that item and store.",
+        "tags": ["Product Links"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "storeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "Product page URL (http or https; a missing scheme means https). Stored normalized and in full, including the query."
+                  },
+                  "label": {
+                    "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+                    "description": "Optional display name, e.g. \"Great Value, 16 oz\"."
+                  }
+                },
+                "required": ["itemId", "storeId", "url"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "itemId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "storeId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "url": { "type": "string" },
+                    "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "upc": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "Barcode scanned for this product, if any."
+                    },
+                    "storeProductId": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "The retailer's product id (e.g. Walmart's item id), when the store has a supported platform and the URL is one of its product pages."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "item": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "name": { "type": "string" }
+                      },
+                      "required": ["id", "name"]
+                    },
+                    "store": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "name": { "type": "string" },
+                        "icon": {
+                          "anyOf": [{ "type": "string" }, { "type": "null" }],
+                          "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                        },
+                        "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                      },
+                      "required": ["id", "name", "icon", "url"]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "itemId",
+                    "storeId",
+                    "url",
+                    "label",
+                    "upc",
+                    "storeProductId",
+                    "createdAt",
+                    "updatedAt",
+                    "item",
+                    "store"
+                  ],
+                  "description": "A product page for buying an item at a store. Links for the same item and store are alternatives, not separate things to buy. Scoped to the household."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/stores/{storeId}/product-links": {
+      "get": {
+        "operationId": "productLinks.forGroceryStore",
+        "summary": "Product links for a store's shopping list",
+        "description": "Links saved at the store for every item currently on the shopping list there (by effective store, checked or not), loaded in one request. 404 if the store isn't in the household.",
+        "tags": ["Product Links"],
+        "parameters": [
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      "storeId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      "url": { "type": "string" },
+                      "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                      "upc": {
+                        "anyOf": [{ "type": "string" }, { "type": "null" }],
+                        "description": "Barcode scanned for this product, if any."
+                      },
+                      "storeProductId": {
+                        "anyOf": [{ "type": "string" }, { "type": "null" }],
+                        "description": "The retailer's product id (e.g. Walmart's item id), when the store has a supported platform and the URL is one of its product pages."
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date",
+                        "description": "ISO 8601 timestamp."
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date",
+                        "description": "ISO 8601 timestamp."
+                      },
+                      "item": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Resource identifier (UUID)."
+                          },
+                          "name": { "type": "string" }
+                        },
+                        "required": ["id", "name"]
+                      },
+                      "store": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Resource identifier (UUID)."
+                          },
+                          "name": { "type": "string" },
+                          "icon": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                          },
+                          "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        },
+                        "required": ["id", "name", "icon", "url"]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "itemId",
+                      "storeId",
+                      "url",
+                      "label",
+                      "upc",
+                      "storeProductId",
+                      "createdAt",
+                      "updatedAt",
+                      "item",
+                      "store"
+                    ],
+                    "description": "A product page for buying an item at a store. Links for the same item and store are alternatives, not separate things to buy. Scoped to the household."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/product-links/{id}": {
+      "patch": {
+        "operationId": "productLinks.update",
+        "summary": "Update a product link",
+        "description": "Changes the URL, label (null clears it) or store. 409 if that would duplicate another link of the item at the store.",
+        "tags": ["Product Links"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Move the link to another store."
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "Product page URL (http or https; a missing scheme means https). Stored normalized and in full, including the query."
+                  },
+                  "label": {
+                    "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+                    "description": "Optional display name, e.g. \"Great Value, 16 oz\"."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "itemId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "storeId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "url": { "type": "string" },
+                    "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "upc": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "Barcode scanned for this product, if any."
+                    },
+                    "storeProductId": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "The retailer's product id (e.g. Walmart's item id), when the store has a supported platform and the URL is one of its product pages."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "item": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "name": { "type": "string" }
+                      },
+                      "required": ["id", "name"]
+                    },
+                    "store": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "name": { "type": "string" },
+                        "icon": {
+                          "anyOf": [{ "type": "string" }, { "type": "null" }],
+                          "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                        },
+                        "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                      },
+                      "required": ["id", "name", "icon", "url"]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "itemId",
+                    "storeId",
+                    "url",
+                    "label",
+                    "upc",
+                    "storeProductId",
+                    "createdAt",
+                    "updatedAt",
+                    "item",
+                    "store"
+                  ],
+                  "description": "A product page for buying an item at a store. Links for the same item and store are alternatives, not separate things to buy. Scoped to the household."
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "productLinks.delete",
+        "summary": "Remove a product link",
+        "tags": ["Product Links"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/product-links/scan": {
+      "post": {
+        "operationId": "productLinks.scan",
+        "summary": "Identify a scanned barcode at a store",
+        "description": "Finds the product for a barcode at the store and the household's items linked to it, asking the retailer only when needed:\n\n1. A link at the store already saved with this barcode answers without a lookup (`source: saved`).\n2. Otherwise the store's retailer platform (chosen by its website; only walmart.com for now) looks the barcode up. Links at the store for the same retailer product get the barcode saved, so the next scan skips the lookup.\n3. If none, but the barcode was saved for an item at another store, that item is linked to the product at this store.\n\n`links` is empty when no item is linked yet; save one with `POST /product-links/scan/save`. 400 for an invalid barcode, 404 if the store isn't in the household or the retailer doesn't know the barcode, 412 if the store has no supported retailer, 502 if the retailer lookup fails.",
+        "tags": ["Product Links"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Store to identify the product at; its website picks the retailer."
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "description": "Scanned barcode digits (UPC-A, UPC-E, EAN-8, EAN-13 or GTIN-14)."
+                  }
+                },
+                "required": ["storeId", "code"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "upc": {
+                      "type": "string",
+                      "description": "The barcode, normalized (an EAN-13 with a leading 0 becomes UPC-A)."
+                    },
+                    "product": {
+                      "type": "object",
+                      "properties": {
+                        "storeProductId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "name": { "type": "string" },
+                        "brand": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "url": { "type": "string" }
+                      },
+                      "required": ["storeProductId", "name", "brand", "url"]
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Resource identifier (UUID)."
+                          },
+                          "itemId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Resource identifier (UUID)."
+                          },
+                          "storeId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Resource identifier (UUID)."
+                          },
+                          "url": { "type": "string" },
+                          "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "upc": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "Barcode scanned for this product, if any."
+                          },
+                          "storeProductId": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "The retailer's product id (e.g. Walmart's item id), when the store has a supported platform and the URL is one of its product pages."
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-native-type": "date",
+                            "description": "ISO 8601 timestamp."
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-native-type": "date",
+                            "description": "ISO 8601 timestamp."
+                          },
+                          "item": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "Resource identifier (UUID)."
+                              },
+                              "name": { "type": "string" }
+                            },
+                            "required": ["id", "name"]
+                          },
+                          "store": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "Resource identifier (UUID)."
+                              },
+                              "name": { "type": "string" },
+                              "icon": {
+                                "anyOf": [{ "type": "string" }, { "type": "null" }],
+                                "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                              },
+                              "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                            },
+                            "required": ["id", "name", "icon", "url"]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "itemId",
+                          "storeId",
+                          "url",
+                          "label",
+                          "upc",
+                          "storeProductId",
+                          "createdAt",
+                          "updatedAt",
+                          "item",
+                          "store"
+                        ],
+                        "description": "A product page for buying an item at a store. Links for the same item and store are alternatives, not separate things to buy. Scoped to the household."
+                      },
+                      "description": "Links at the store for this product, newest first. Their items are the household's items for it; empty when no item is linked yet."
+                    },
+                    "source": {
+                      "enum": ["saved", "lookup"],
+                      "type": "string",
+                      "description": "`saved`: recognized from a saved link without asking the retailer."
+                    }
+                  },
+                  "required": ["upc", "product", "links", "source"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/product-links/scan/save": {
+      "post": {
+        "operationId": "productLinks.saveScanned",
+        "summary": "Link a scanned product to an item",
+        "description": "Saves the product from `POST /product-links/scan` for the item at the store, with its barcode. If the item already has a link with that URL at the store, it gets the barcode (and the label, when it had none) instead of failing. 404 if the item or store isn't in the household.",
+        "tags": ["Product Links"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "storeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "upc": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "description": "Scanned barcode digits (UPC-A, UPC-E, EAN-8, EAN-13 or GTIN-14)."
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "Product page URL (http or https; a missing scheme means https). Stored normalized and in full, including the query."
+                  },
+                  "label": {
+                    "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }],
+                    "description": "Optional display name, e.g. \"Great Value, 16 oz\"."
+                  }
+                },
+                "required": ["itemId", "storeId", "upc", "url"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "itemId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "storeId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "url": { "type": "string" },
+                    "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "upc": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "Barcode scanned for this product, if any."
+                    },
+                    "storeProductId": {
+                      "anyOf": [{ "type": "string" }, { "type": "null" }],
+                      "description": "The retailer's product id (e.g. Walmart's item id), when the store has a supported platform and the URL is one of its product pages."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date",
+                      "description": "ISO 8601 timestamp."
+                    },
+                    "item": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "name": { "type": "string" }
+                      },
+                      "required": ["id", "name"]
+                    },
+                    "store": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "name": { "type": "string" },
+                        "icon": {
+                          "anyOf": [{ "type": "string" }, { "type": "null" }],
+                          "description": "Icon image URL (the website's favicon), or null to show a generic store icon."
+                        },
+                        "url": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                      },
+                      "required": ["id", "name", "icon", "url"]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "itemId",
+                    "storeId",
+                    "url",
+                    "label",
+                    "upc",
+                    "storeProductId",
+                    "createdAt",
+                    "updatedAt",
+                    "item",
+                    "store"
+                  ],
+                  "description": "A product page for buying an item at a store. Links for the same item and store are alternatives, not separate things to buy. Scoped to the household."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/categories": {
+      "get": {
+        "operationId": "categories.list",
+        "summary": "List item categories",
+        "description": "Categories with their member items. Used to fulfil recipe requirements.",
+        "tags": ["Categories"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Category" } }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "categories.create",
+        "summary": "Create an item category",
+        "tags": ["Categories"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    }
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Category" } }
+            }
+          }
+        }
+      }
+    },
+    "/categories/{id}": {
+      "get": {
+        "operationId": "categories.get",
+        "summary": "Get an item category",
+        "tags": ["Categories"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Category" } }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "categories.update",
+        "summary": "Rename an item category",
+        "tags": ["Categories"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Category" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "categories.delete",
+        "summary": "Delete an item category",
+        "description": "Fails with 409 while any recipe requirement uses the category.",
+        "tags": ["Categories"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/categories/{id}/items": {
+      "put": {
+        "operationId": "categories.setItems",
+        "summary": "Replace category members",
+        "tags": ["Categories"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Full membership list in display order; replaces existing items."
+                  }
+                },
+                "required": ["itemIds"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Category" } }
+            }
+          }
+        }
+      }
+    },
+    "/categories/order": {
+      "put": {
+        "operationId": "categories.reorder",
+        "summary": "Reorder item categories",
+        "tags": ["Categories"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Every identifier in the collection, in the desired order. Position = array index."
+                  }
+                },
+                "required": ["ids"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes": {
+      "get": {
+        "operationId": "recipes.list",
+        "summary": "List recipes",
+        "description": "Recipe summaries with plan membership, alphabetically.",
+        "tags": ["Recipes"],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": { "type": "string", "maxLength": 200 },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "enum": ["meal", "item"],
+              "type": "string",
+              "description": "`meal` recipes are planned; `item` recipes produce a component (dough, dressing...)."
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "folderId",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Resource identifier (UUID)."
+                },
+                { "const": "none" }
+              ],
+              "description": "Only recipes in this folder; `none` for top-level recipes (the go-tos)."
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/RecipeSummary" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "recipes.create",
+        "summary": "Create a recipe",
+        "description": "Creates a recipe from a full document in one request. Manually created recipes go to the top level (go-tos) unless `folderId` is given.",
+        "tags": ["Recipes"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "type": {
+                    "enum": ["meal", "item"],
+                    "type": "string",
+                    "description": "`meal` recipes are planned; `item` recipes produce a component (dough, dressing...).",
+                    "default": "meal"
+                  },
+                  "description": {
+                    "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }]
+                  },
+                  "sourceUrl": {
+                    "anyOf": [
+                      { "type": "string", "maxLength": 2000, "format": "uri" },
+                      { "type": "null" }
+                    ]
+                  },
+                  "notes": {
+                    "anyOf": [{ "type": "string", "maxLength": 10000 }, { "type": "null" }]
+                  },
+                  "sections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                        },
+                        "instructions": {
+                          "type": "array",
+                          "items": { "$ref": "#/components/schemas/InstructionBlock" },
+                          "default": []
+                        },
+                        "ingredients": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "itemId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "Resource identifier (UUID)."
+                              },
+                              "text": { "type": "string", "minLength": 1, "maxLength": 500 }
+                            },
+                            "required": ["itemId", "text"]
+                          },
+                          "default": []
+                        }
+                      }
+                    },
+                    "default": [],
+                    "description": "Sections in display order."
+                  },
+                  "requirements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Existing requirement id. Keep it to preserve meal selections; omit to create a new requirement."
+                        },
+                        "itemCategoryId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "label": {
+                          "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                        }
+                      },
+                      "required": ["itemCategoryId"]
+                    },
+                    "default": [],
+                    "description": "Requirements in display order."
+                  },
+                  "folderId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      { "type": "null" }
+                    ],
+                    "description": "Folder to file the recipe in. Omit or null for the top level (go-tos)."
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Recipe" } }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/{id}": {
+      "get": {
+        "operationId": "recipes.get",
+        "summary": "Get a recipe",
+        "description": "Full recipe document: sections, ingredients, instructions and requirements.",
+        "tags": ["Recipes"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Recipe" } }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "recipes.replace",
+        "summary": "Replace a recipe",
+        "description": "Replaces the recipe document. Sections and ingredients are rewritten; requirements are matched by `id` so existing meal selections survive. The recipe's folder is unchanged; use `POST /recipes/move`.",
+        "tags": ["Recipes"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "type": {
+                    "enum": ["meal", "item"],
+                    "type": "string",
+                    "description": "`meal` recipes are planned; `item` recipes produce a component (dough, dressing...).",
+                    "default": "meal"
+                  },
+                  "description": {
+                    "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }]
+                  },
+                  "sourceUrl": {
+                    "anyOf": [
+                      { "type": "string", "maxLength": 2000, "format": "uri" },
+                      { "type": "null" }
+                    ]
+                  },
+                  "notes": {
+                    "anyOf": [{ "type": "string", "maxLength": 10000 }, { "type": "null" }]
+                  },
+                  "sections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                        },
+                        "instructions": {
+                          "type": "array",
+                          "items": { "$ref": "#/components/schemas/InstructionBlock" },
+                          "default": []
+                        },
+                        "ingredients": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "itemId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "Resource identifier (UUID)."
+                              },
+                              "text": { "type": "string", "minLength": 1, "maxLength": 500 }
+                            },
+                            "required": ["itemId", "text"]
+                          },
+                          "default": []
+                        }
+                      }
+                    },
+                    "default": [],
+                    "description": "Sections in display order."
+                  },
+                  "requirements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Existing requirement id. Keep it to preserve meal selections; omit to create a new requirement."
+                        },
+                        "itemCategoryId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "label": {
+                          "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                        }
+                      },
+                      "required": ["itemCategoryId"]
+                    },
+                    "default": [],
+                    "description": "Requirements in display order."
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Recipe" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "recipes.delete",
+        "summary": "Delete a recipe",
+        "description": "Also removes the recipe from the week and on-deck plans.",
+        "tags": ["Recipes"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/import": {
+      "post": {
+        "operationId": "recipes.import",
+        "summary": "Import a recipe from text",
+        "description": "Uses AI to parse free-form recipe text into a recipe document and creates it in the newly added folder (unless `folderId` is given). Ingredients are matched to existing items by name; unmatched items are created. Requirements are only added for existing categories. Fails with 422 unless the text has the recipe's ingredients (steps are optional). Requires the `ai` permission (403 otherwise).",
+        "tags": ["Recipes"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50000,
+                    "description": "Free-form recipe text: pasted from a website, typed notes, a transcript..."
+                  },
+                  "sourceUrl": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "format": "uri",
+                    "description": "Where the text came from, saved as the recipe's source."
+                  },
+                  "folderId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      { "type": "null" }
+                    ],
+                    "description": "Folder to file the recipe in. Omit to use the newly added folder; null for the top level (go-tos)."
+                  }
+                },
+                "required": ["text"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Recipe" } }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/import-url": {
+      "post": {
+        "operationId": "recipes.importUrl",
+        "summary": "Import a recipe from a web page",
+        "description": "Fetches the page, extracts its main content and any schema.org recipe data, then imports it like `POST /recipes/import`. TikTok links (including short share links) import the video's caption instead; when the caption doesn't hold a complete recipe but links to a page, that page is imported (and saved as the source) instead. Otherwise the URL is saved as the recipe's source. Fails with 422 unless the recipe's ingredients are found (steps are optional). Only public http(s) hosts on default ports are fetched; pages are limited to 5 MB and 20 seconds. Requires the `ai` permission (403 otherwise).",
+        "tags": ["Recipes"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "format": "uri",
+                    "description": "Web page containing the recipe. Saved as the recipe's source URL."
+                  },
+                  "folderId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      { "type": "null" }
+                    ],
+                    "description": "Folder to file the recipe in. Omit to use the newly added folder; null for the top level (go-tos)."
+                  }
+                },
+                "required": ["url"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Recipe" } }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/move": {
+      "post": {
+        "operationId": "recipes.move",
+        "summary": "Move recipes to a folder",
+        "description": "Files recipes in a folder, or at the top level (the go-tos) when `folderId` is null.",
+        "tags": ["Recipes"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Recipes to move. Ids outside the household are ignored."
+                  },
+                  "folderId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      { "type": "null" }
+                    ],
+                    "description": "Destination folder, or null for the top level (go-tos)."
+                  }
+                },
+                "required": ["ids", "folderId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/{recipeId}/requirements": {
+      "post": {
+        "operationId": "recipes.addRequirement",
+        "summary": "Add a requirement to a recipe",
+        "description": "Appends a requirement without rewriting the rest of the recipe. Already-planned meals get an unchosen selection for it. Fails with 404 if the recipe or category doesn't exist.",
+        "tags": ["Recipes"],
+        "parameters": [
+          {
+            "name": "recipeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemCategoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "label": { "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }] }
+                },
+                "required": ["itemCategoryId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Recipe" } }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/requirements/{id}": {
+      "delete": {
+        "operationId": "recipes.removeRequirement",
+        "summary": "Remove a requirement from a recipe",
+        "description": "Deletes the requirement and any meal selections made for it. Returns the updated recipe.",
+        "tags": ["Recipes"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Recipe" } }
+            }
+          }
+        }
+      }
+    },
+    "/recipe-folders": {
+      "get": {
+        "operationId": "recipeFolders.list",
+        "summary": "List recipe folders",
+        "description": "The newly added folder first, then custom folders in order, with recipe counts. Recipes without a folder (the go-tos) are not counted here.",
+        "tags": ["Recipe Folders"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/RecipeFolder" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "recipeFolders.create",
+        "summary": "Create a recipe folder",
+        "description": "Folder names are unique per household, ignoring case.",
+        "tags": ["Recipe Folders"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 } },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RecipeFolder" } }
+            }
+          }
+        }
+      }
+    },
+    "/recipe-folders/{id}": {
+      "patch": {
+        "operationId": "recipeFolders.update",
+        "summary": "Rename a recipe folder",
+        "description": "The newly added folder can be renamed too.",
+        "tags": ["Recipe Folders"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 } },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RecipeFolder" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "recipeFolders.delete",
+        "summary": "Delete a recipe folder",
+        "description": "Its recipes move to the newly added folder to be re-sorted. The newly added folder itself cannot be deleted (409).",
+        "tags": ["Recipe Folders"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipe-folders/order": {
+      "put": {
+        "operationId": "recipeFolders.reorder",
+        "summary": "Reorder recipe folders",
+        "description": "Orders custom folders. The newly added folder always stays first.",
+        "tags": ["Recipe Folders"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Every identifier in the collection, in the desired order. Position = array index."
+                  }
+                },
+                "required": ["ids"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plan": {
+      "get": {
+        "operationId": "plan.get",
+        "summary": "Get the week and on-deck plans",
+        "description": "Both plan buckets with each meal's requirement selections.",
+        "tags": ["Plan"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Plan" } } }
+          }
+        }
+      }
+    },
+    "/plan/meals": {
+      "post": {
+        "operationId": "plan.addMeal",
+        "summary": "Add a recipe to a plan",
+        "description": "Fails with 409 if the recipe is already in that plan.",
+        "tags": ["Plan"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "plan": {
+                    "enum": ["week", "on_deck"],
+                    "type": "string",
+                    "description": "`week` drives grocery generation; `on_deck` holds meals for later."
+                  }
+                },
+                "required": ["recipeId", "plan"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Meal" } } }
+          }
+        }
+      }
+    },
+    "/plan/meals/batch": {
+      "post": {
+        "operationId": "plan.addMeals",
+        "summary": "Add several recipes to a plan",
+        "description": "Appends the recipes to the end of the plan in the given order, all or nothing. Fails with 409 if any recipe is already in that plan.",
+        "tags": ["Plan"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipeIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Recipes to add, in the order they should appear at the end of the plan."
+                  },
+                  "plan": {
+                    "enum": ["week", "on_deck"],
+                    "type": "string",
+                    "description": "`week` drives grocery generation; `on_deck` holds meals for later."
+                  }
+                },
+                "required": ["recipeIds", "plan"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Meal" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plan/meals/{id}": {
+      "patch": {
+        "operationId": "plan.moveMeal",
+        "summary": "Move a meal between plans",
+        "description": "Moves the meal (and its selections) to the end of another plan. Fails with 409 if the recipe is already there.",
+        "tags": ["Plan"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan": {
+                    "enum": ["week", "on_deck"],
+                    "type": "string",
+                    "description": "`week` drives grocery generation; `on_deck` holds meals for later."
+                  }
+                },
+                "required": ["plan"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Meal" } } }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "plan.removeMeal",
+        "summary": "Remove a meal from its plan",
+        "description": "For meals added by mistake: nothing is recorded in the history.",
+        "tags": ["Plan"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plan/meals/{id}/cook": {
+      "post": {
+        "operationId": "plan.cookMeal",
+        "summary": "Mark a meal as cooked",
+        "description": "Records the meal in the history (counted in recipe stats) and removes it from its plan. Use `DELETE /plan/meals/{id}` instead for meals added by mistake.",
+        "tags": ["Plan"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plan/{plan}/order": {
+      "put": {
+        "operationId": "plan.reorder",
+        "summary": "Reorder meals in a plan",
+        "tags": ["Plan"],
+        "parameters": [
+          {
+            "name": "plan",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": ["week", "on_deck"],
+              "type": "string",
+              "description": "`week` drives grocery generation; `on_deck` holds meals for later."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Meal ids of the plan in the desired order."
+                  }
+                },
+                "required": ["ids"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plan/meals/{mealId}/requirements/{recipeRequirementId}": {
+      "put": {
+        "operationId": "plan.setRequirement",
+        "summary": "Choose an item for a meal requirement",
+        "description": "Sets (or clears with null) the selection for one requirement of a planned meal. The item must belong to the requirement's category.",
+        "tags": ["Plan"],
+        "parameters": [
+          {
+            "name": "mealId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          },
+          {
+            "name": "recipeRequirementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      { "type": "null" }
+                    ],
+                    "description": "Chosen item (must belong to the requirement's category) or null."
+                  }
+                },
+                "required": ["itemId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Meal" } } }
+          }
+        }
+      }
+    },
+    "/plan/on-deck/promote": {
+      "post": {
+        "operationId": "plan.promoteOnDeck",
+        "summary": "Promote on-deck meals to the week",
+        "description": "Moves on-deck meals into the week, keeping their requirement selections. Recipes already in the week are handled per `onConflict`.",
+        "tags": ["Plan"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mealIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "On-deck meals to promote. Defaults to every on-deck meal."
+                  },
+                  "onConflict": {
+                    "enum": ["skip", "replace"],
+                    "type": "string",
+                    "default": "skip",
+                    "description": "When the recipe is already in the week: `skip` leaves the on-deck meal in place; `replace` removes the week copy and promotes the on-deck meal with its selections."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "promoted": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "skipped": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "replaced": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["promoted", "skipped", "replaced"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plan/{plan}/clear": {
+      "post": {
+        "operationId": "plan.clear",
+        "summary": "Clear a plan",
+        "description": "Clearing `on_deck` deletes its meals. Clearing `week` rolls the week over: it deletes week meals, deactivates saved lists, clears deferred needs for items that were picked up, and wipes grocery decisions except manual additions that weren't picked up. Week meals are recorded in the history first. Recipes, catalog data, saved lists and on-deck meals are untouched.",
+        "tags": ["Plan"],
+        "parameters": [
+          {
+            "name": "plan",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": ["week", "on_deck"],
+              "type": "string",
+              "description": "`week` drives grocery generation; `on_deck` holds meals for later."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plan/week/start": {
+      "post": {
+        "operationId": "plan.startNewWeek",
+        "summary": "Start a new week",
+        "description": "Rolls the week over like clearing `week`, then moves every on-deck meal into the new week with its requirement selections.",
+        "tags": ["Plan"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "promoted": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "On-deck meals moved into the new week."
+                    }
+                  },
+                  "required": ["promoted"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/saved-lists": {
+      "get": {
+        "operationId": "savedLists.list",
+        "summary": "List saved lists",
+        "description": "Saved lists with item counts and whether each is active for the current week.",
+        "tags": ["Saved Lists"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/SavedListSummary" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "savedLists.create",
+        "summary": "Create a saved list",
+        "tags": ["Saved Lists"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "description": {
+                    "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }]
+                  },
+                  "pinned": { "type": "boolean" },
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    }
+                  }
+                },
+                "required": ["name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SavedList" } }
+            }
+          }
+        }
+      }
+    },
+    "/saved-lists/{id}": {
+      "get": {
+        "operationId": "savedLists.get",
+        "summary": "Get a saved list",
+        "tags": ["Saved Lists"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SavedList" } }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "savedLists.update",
+        "summary": "Update a saved list",
+        "tags": ["Saved Lists"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "description": {
+                    "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }]
+                  },
+                  "pinned": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SavedList" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "savedLists.delete",
+        "summary": "Delete a saved list",
+        "tags": ["Saved Lists"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/saved-lists/{id}/items": {
+      "put": {
+        "operationId": "savedLists.setItems",
+        "summary": "Replace saved list items",
+        "tags": ["Saved Lists"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Full list contents in display order; replaces existing items."
+                  }
+                },
+                "required": ["itemIds"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SavedList" } }
+            }
+          }
+        }
+      }
+    },
+    "/saved-lists/{id}/active": {
+      "put": {
+        "operationId": "savedLists.setActive",
+        "summary": "Activate or deactivate a saved list for the week",
+        "description": "Active lists contribute their items as grocery-generation candidates (selected by default). Activation never adds items to the shopping list directly.",
+        "tags": ["Saved Lists"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "active": { "type": "boolean" } },
+                "required": ["active"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SavedList" } }
+            }
+          }
+        }
+      }
+    },
+    "/saved-lists/order": {
+      "put": {
+        "operationId": "savedLists.reorder",
+        "summary": "Reorder saved lists",
+        "tags": ["Saved Lists"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    },
+                    "description": "Every identifier in the collection, in the desired order. Position = array index."
+                  }
+                },
+                "required": ["ids"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/candidates": {
+      "get": {
+        "operationId": "grocery.candidates",
+        "summary": "Get grocery-generation candidates",
+        "description": "Derives candidate items from week meal ingredients, week meal requirement selections and active saved lists, deduplicated by item.\n\nNothing is written when this is read. Until a decision is persisted, `selected` uses the computed default: saved-list items and items with a deferred need are selected; otherwise infrequently purchased items are deselected and everything else is selected.\n\nRegular candidates come first; infrequently purchased items without a deferred need are grouped last.",
+        "tags": ["Grocery"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/GroceryCandidates" } }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/decisions": {
+      "post": {
+        "operationId": "grocery.saveDecisions",
+        "summary": "Confirm grocery selections",
+        "description": "Persists explicit needed / not-needed decisions for the week. Explicit decisions always win over computed defaults, so later item metadata edits never silently change a generated list. Items the household ran out of are always saved as needed (see `GroceryCandidate.locked`).",
+        "tags": ["Grocery"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decisions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "itemId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Resource identifier (UUID)."
+                        },
+                        "needed": { "type": "boolean" }
+                      },
+                      "required": ["itemId", "needed"]
+                    },
+                    "description": "Explicit needed / not-needed decisions to persist to week_items."
+                  }
+                },
+                "required": ["decisions"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/GroceryList" } }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/list": {
+      "get": {
+        "operationId": "grocery.list",
+        "summary": "Get the shopping list",
+        "description": "Items that are still valid candidates or were manually added, and whose decision is `needed = true`, grouped by effective store (weekly override, else default store) in store order.",
+        "tags": ["Grocery"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/GroceryList" } }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/items": {
+      "post": {
+        "operationId": "grocery.addItem",
+        "summary": "Manually add an item",
+        "description": "Ad-hoc addition (e.g. paper towels). Upserts the week state with `manually_added = true` and `needed = true`; an item that is also a candidate is still rendered once. `storeId` puts the item at that store for this week only (404 if the store or item doesn't exist).",
+        "tags": ["Grocery"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Resource identifier (UUID)."
+                  },
+                  "storeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Store to buy the item at this week. Omit to use the item's default store (keeping any existing weekly override)."
+                  }
+                },
+                "required": ["itemId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/GroceryList" } }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/quick-add": {
+      "post": {
+        "operationId": "grocery.quickAdd",
+        "summary": "Quick add items by name",
+        "description": "Adds one item per line of `text` to the shopping list, matching existing items by name (case-insensitive) and creating the rest.\n\n`store` picks a store by name; without it the caller's default store is used (see `GET /preferences`). New items get that store as their default. When `store` is given, existing items that normally come from another store are moved there for this week only. Fails with 404 if the named store doesn't exist, or 412 if the household has no stores.",
+        "tags": ["Grocery"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 10000,
+                    "description": "Item names, one per line. Lines are trimmed and blank lines ignored."
+                  },
+                  "store": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Store name (case-insensitive). Defaults to the caller's default store."
+                  }
+                },
+                "required": ["text"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/GroceryList" } }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/items/{itemId}": {
+      "patch": {
+        "operationId": "grocery.updateItem",
+        "summary": "Check off or move a shopping item",
+        "description": "`checked` records pick-up while shopping. `storeIdOverride` moves the item to another store for this week only (null resets to the default store).",
+        "tags": ["Grocery"],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "checked": { "type": "boolean" },
+                  "storeIdOverride": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Resource identifier (UUID)."
+                      },
+                      { "type": "null" }
+                    ],
+                    "description": "null resets to the item's default store."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/GroceryList" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "grocery.removeItem",
+        "summary": "Remove an item from the shopping list",
+        "description": "Records an explicit `needed = false` decision and withdraws any manual addition. The item may still appear (deselected) on the generation screen if it is a candidate.",
+        "tags": ["Grocery"],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Resource identifier (UUID)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/GroceryList" } }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/check": {
+      "post": {
+        "operationId": "grocery.checkItems",
+        "summary": "Check off several shopping items",
+        "description": "Marks each item as picked up, e.g. after handing them to an online cart. Ids that aren't the household's items are ignored.",
+        "tags": ["Grocery"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Resource identifier (UUID)."
+                    }
+                  }
+                },
+                "required": ["itemIds"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/GroceryList" } }
+            }
+          }
+        }
+      }
+    },
+    "/grocery/uncheck-all": {
+      "post": {
+        "operationId": "grocery.uncheckAll",
+        "summary": "Uncheck every shopping item",
+        "tags": ["Grocery"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "const": true } },
+                  "required": ["ok"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stats/recipes": {
+      "get": {
+        "operationId": "stats.recipes",
+        "summary": "Recipe planning stats",
+        "description": "How often each recipe has been planned. Counts meals marked as cooked, meals still planned when a week was cleared, and meals in the current week. Meals removed from a plan are not counted.",
+        "tags": ["Stats"],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 3650,
+              "exclusiveMinimum": 0,
+              "description": "Only count history from the last N days. Defaults to all time."
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RecipeStats" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

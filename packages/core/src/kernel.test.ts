@@ -454,7 +454,9 @@ describe("type changes", () => {
       fields: [{ key: "shared", name: "Again", kind: "text", options: {} }],
     }).catch((e: ValidationError) => e);
     expect(err).toBeInstanceOf(ValidationError);
-    expect((err as ValidationError).issues[0]).toMatchObject({ field: "shared.key" });
+    expect((err as ValidationError).message).toBe(
+      `Field "Again" has key "shared", which trait "One" also has`,
+    );
   });
 });
 

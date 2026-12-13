@@ -15,6 +15,10 @@ import {
 } from "@scrapbook/fields/defs";
 import { z } from "zod";
 
+import { integrations } from "./integrations";
+
+export * from "./integrations";
+
 export const WORKSPACE_HEADER = "x-workspace-id";
 /** The web app remembers the selected workspace in this cookie (read when the header is absent). */
 export const WORKSPACE_COOKIE = "sb_ws";
@@ -327,6 +331,15 @@ export const recordSchema = z.object({
   issues: z.array(recordIssueSchema),
   /** Titles of linked records, per relation field key. */
   relations: z.record(z.string(), z.array(recordRefSchema)),
+  /** Ids this record has elsewhere: from externalRef fields, and items destinations created. */
+  externalRefs: z.array(
+    z.object({
+      provider: z.string(),
+      externalId: z.string(),
+      url: z.string().nullable(),
+      origin: z.enum(["field", "action"]),
+    }),
+  ),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -380,7 +393,7 @@ const records = {
     .output(z.object({ ok: z.boolean() })),
 };
 
-export const contract = { system, me, workspaces, traits, types, records };
+export const contract = { system, me, workspaces, traits, types, records, ...integrations };
 
 export type Contract = typeof contract;
 export type ApiClient = ContractRouterClient<Contract>;
