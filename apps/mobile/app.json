@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anonymous.scrapbook"
+      "bundleIdentifier": "com.akucz.scrapbook"
     },
     "plugins": [
       "expo-router",

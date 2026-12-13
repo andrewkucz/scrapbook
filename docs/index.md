@@ -41,21 +41,22 @@ You are building **scrapbook**: a self-hosted, single-user (for now) data and in
 - You'd change or contradict an accepted ADR, or add a library outside [stack.md](stack.md) for a whole layer. Small utility libraries are fine.
 - You need real credentials, API keys or production URLs.
 - You'd deploy to the VPS (Dokploy) or touch anything outside this repo.
-- You can't resolve how to consume **ScrapeLoom** (Andrew's own TS library). Ask where its package or source lives.
+- You'd need a ScrapeLoom change you can't make in its repo (`../scrapeloom`, see [0015](decisions/0015-deployment-access-scrapeloom.md)).
 - A requirement is ambiguous enough that a guess would be expensive to undo.
 
 Otherwise make the call, then record it: a new ADR for anything structural, otherwise a line in the relevant doc.
 
 ## Environment
 
-| Var                                      | Purpose                                                                                                     |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                           | Postgres (local via Docker Compose)                                                                         |
-| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`  | Better Auth                                                                                                 |
-| `SECRETS_MASTER_KEY`                     | AES-GCM key that encrypts `accounts` credentials                                                            |
-| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL` | Classifier LLM (default `anthropic/claude-sonnet-5.5`). Optional: the classifier runs with AI off if unset. |
-| `EXPO_PUBLIC_API_URL`                    | Mobile app → API base URL                                                                                   |
-| `JOBS_ENABLED`                           | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).         |
+| Var                                      | Purpose                                                                                                                                 |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                           | Postgres (local via Docker Compose)                                                                                                     |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`  | Better Auth                                                                                                                             |
+| `SIGNUP_ALLOWED_EMAILS`                  | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md)) |
+| `SECRETS_MASTER_KEY`                     | AES-GCM key that encrypts `accounts` credentials                                                                                        |
+| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL` | Classifier LLM (default `anthropic/claude-sonnet-5.5`). Optional: the classifier runs with AI off if unset.                             |
+| `EXPO_PUBLIC_API_URL`                    | Mobile app → API base URL                                                                                                               |
+| `JOBS_ENABLED`                           | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                     |
 
 API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Integration tests use a `scrapbook_test` database that `vp test` drops and re-migrates on every run.
 
@@ -124,6 +125,7 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0012](decisions/0012-tanstack-start-better-auth-arctic.md)    | TanStack Start; Better Auth for identity, Arctic for connected accounts               |
 | [0013](decisions/0013-monorepo-orpc-expo.md)                   | Monorepo: web + oRPC API, iOS Expo app, Vite+                                         |
 | [0014](decisions/0014-request-context.md)                      | Request context: caller (session or API key) and workspace (`x-workspace-id`)         |
+| [0015](decisions/0015-deployment-access-scrapeloom.md)         | Production URL, iOS bundle id, invite-only sign-up, ScrapeLoom via local link         |
 
 ## Docs conventions
 

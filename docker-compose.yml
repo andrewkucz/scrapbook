@@ -16,6 +16,7 @@ services:
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3001}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-insecure-secret-change-me-0000}
       SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY:-bG9jYWwtb25seS1pbnNlY3VyZS1rZXktY2hhbmdlLW0=}
+      SIGNUP_ALLOWED_EMAILS: ${SIGNUP_ALLOWED_EMAILS:-}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/scrapbook
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       CLASSIFIER_MODEL: ${CLASSIFIER_MODEL:-anthropic/claude-sonnet-5.5}

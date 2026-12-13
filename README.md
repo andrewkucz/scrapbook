@@ -32,7 +32,7 @@ pnpm dev                                       # web + API on http://localhost:3
 pnpm ios                                       # build and run the iOS app in the Simulator
 ```
 
-The web process applies kernel migrations and starts pg-boss (workers + cron) on boot. Sign up at `/login`, then create an API key under **API keys**:
+The web process applies kernel migrations and starts pg-boss (workers + cron) on boot. Add your email to `SIGNUP_ALLOWED_EMAILS` in `apps/web/.env`, sign up at `/login`, then create an API key under **API keys**:
 
 ```bash
 curl -H "x-api-key: sb_…" http://localhost:3001/api/v1/me
@@ -60,4 +60,4 @@ Each app declares its environment in `.env.schema` ([varlock](https://varlock.de
 
 ## Deploy
 
-`docker-compose.yml` is ready for Dokploy (web + Postgres). Set `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `SECRETS_MASTER_KEY` and `POSTGRES_PASSWORD` in the environment; the defaults in the file are for local use only.
+`docker-compose.yml` is ready for Dokploy (web + Postgres). Production runs at `https://scrapbook.akucz.com`. Set `BETTER_AUTH_URL=https://scrapbook.akucz.com`, `BETTER_AUTH_SECRET`, `SECRETS_MASTER_KEY`, `SIGNUP_ALLOWED_EMAILS` and `POSTGRES_PASSWORD` in the environment; the defaults in the file are for local use only.

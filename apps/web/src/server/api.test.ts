@@ -10,7 +10,14 @@ import { createApi } from "./api";
 
 const BASE = "http://localhost:3001";
 const db = createTestDb();
-const auth = createAuth({ BETTER_AUTH_URL: BASE, BETTER_AUTH_SECRET: "x".repeat(32) }, db);
+const auth = createAuth(
+  {
+    BETTER_AUTH_URL: BASE,
+    BETTER_AUTH_SECRET: "x".repeat(32),
+    SIGNUP_ALLOWED_EMAILS: "*@test.local",
+  },
+  db,
+);
 const jobs = new JobRuntime(systemJobs, { connectionString: TEST_DATABASE_URL, work: false });
 const api = createApi({ db, auth, jobs });
 
@@ -32,6 +39,16 @@ afterAll(async () => {
 
 const rest = (path: string, init: RequestInit = {}) =>
   api.handleRest(new Request(`${BASE}/api/v1${path}`, init));
+
+describe("sign-up allowlist", () => {
+  it("rejects emails that aren't allowed", async () => {
+    await expect(
+      auth.api.signUpEmail({
+        body: { email: "stranger@elsewhere.example", password: "password123", name: "No" },
+      }),
+    ).rejects.toThrow(/not open/);
+  });
+});
 
 describe("REST /api/v1", () => {
   it("authenticates an API key (curl-style)", async () => {
