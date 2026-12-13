@@ -62,6 +62,18 @@ export const connectorSchema = z.object({
   accountCount: z.number().int(),
   destinationCount: z.number().int(),
   health: connectorHealthSchema,
+  /** The OAuth app used to connect accounts; the client secret is never returned. */
+  oauth: z
+    .object({
+      clientId: z.string(),
+      hasClientSecret: z.boolean(),
+      authorizationUrl: z.string(),
+      tokenUrl: z.string(),
+      scopes: z.array(z.string()),
+    })
+    .nullable(),
+  /** Register `<app URL><oauthRedirectPath>` as the redirect URI with the provider. */
+  oauthRedirectPath: z.string(),
   updatedAt: z.iso.datetime(),
 });
 export type Connector = z.infer<typeof connectorSchema>;
@@ -141,6 +153,32 @@ const connectors = {
     })
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ ok: z.boolean() })),
+  /**
+   * Sets the OAuth app for connecting accounts. Endpoints and scopes default to the spec's
+   * oauth2 security scheme. Omit `clientSecret` to keep the stored one. `oauth: null` removes it.
+   */
+  setOAuth: oc
+    .route({
+      method: "PUT",
+      path: "/connectors/{id}/oauth",
+      tags: ["connectors"],
+      summary: "Configure a connector's OAuth client",
+    })
+    .input(
+      z.object({
+        id: z.uuid(),
+        oauth: z
+          .object({
+            clientId: z.string().min(1).max(500),
+            clientSecret: z.string().max(2000).nullish(),
+            authorizationUrl: z.url().nullish(),
+            tokenUrl: z.url().nullish(),
+            scopes: z.array(z.string()).nullish(),
+          })
+          .nullable(),
+      }),
+    )
+    .output(connectorSchema),
   actions: oc
     .route({
       method: "GET",
@@ -216,6 +254,20 @@ const accounts = {
       }),
     )
     .output(accountSchema),
+  /**
+   * Starts connecting an OAuth account: returns the provider's authorization URL. The browser
+   * goes there; the provider redirects back to the connector's `oauthRedirectPath`, which
+   * stores the account and lands on the connector page.
+   */
+  startOAuth: oc
+    .route({
+      method: "POST",
+      path: "/accounts/oauth/start",
+      tags: ["accounts"],
+      summary: "Start connecting an OAuth account",
+    })
+    .input(z.object({ connectorId: z.uuid(), label: z.string().min(1).max(100) }))
+    .output(z.object({ url: z.string() })),
   /** Fails with 409 while a destination uses the account. */
   delete: oc
     .route({

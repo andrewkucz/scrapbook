@@ -14,6 +14,7 @@ import { toKey } from "@scrapbook/fields";
 import { and, asc, count, eq, gte, inArray, like, sql } from "drizzle-orm";
 
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { oauthConfigOf } from "./oauth";
 import type { WorkspaceScope } from "./scope";
 
 type ConnectorRow = typeof schema.connectors.$inferSelect;
@@ -211,6 +212,19 @@ async function toConnectors(scope: WorkspaceScope, rows: ConnectorRow[]): Promis
       accountCount: accountsBy.get(row.provider) ?? 0,
       destinationCount: destinations.filter((d) => d.actionId.startsWith(prefix)).length,
       health: health.get(row.provider) ?? IDLE_HEALTH,
+      oauth: (() => {
+        const oauth = oauthConfigOf(row);
+        return oauth
+          ? {
+              clientId: oauth.clientId,
+              hasClientSecret: !!oauth.clientSecret,
+              authorizationUrl: oauth.authorizationUrl,
+              tokenUrl: oauth.tokenUrl,
+              scopes: oauth.scopes,
+            }
+          : null;
+      })(),
+      oauthRedirectPath: `/api/connect/${encodeURIComponent(row.provider)}/callback`,
       updatedAt: row.updatedAt.toISOString(),
     };
   });
@@ -272,6 +286,7 @@ export async function updateConnector(
   const row = await requireConnector(scope, id);
   const config = row.config as ConnectorConfig;
   const next: ConnectorConfig = {
+    ...config,
     specUrl: input.specUrl === undefined ? config.specUrl : input.specUrl,
     baseUrl: input.baseUrl === undefined ? config.baseUrl : input.baseUrl,
   };

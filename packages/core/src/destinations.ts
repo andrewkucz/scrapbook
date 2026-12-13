@@ -21,6 +21,7 @@ import { AccountCredentialResolver } from "./accounts";
 import { type IntegrationDeps, findAction } from "./connectors";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { type JobRuntime, defineJob } from "./jobs";
+import { oauthRefresher } from "./oauth";
 import { getRecord } from "./records";
 import type { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
@@ -556,7 +557,12 @@ export async function executeRun(
   let credential: Credential = { type: "none" };
   if (dest.accountId) {
     try {
-      credential = await new AccountCredentialResolver(scope, deps.box).resolve({
+      const resolver = new AccountCredentialResolver(
+        scope,
+        deps.box,
+        oauthRefresher(scope, deps.box),
+      );
+      credential = await resolver.resolve({
         workspaceId: scope.workspaceId,
         provider: found.connector.provider,
         accountId: dest.accountId,

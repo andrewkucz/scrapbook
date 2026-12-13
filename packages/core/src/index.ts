@@ -11,3 +11,4 @@ export * from "./accounts";
 export * from "./connectors";
 export * from "./destinations";
 export * from "./secrets";
+export * from "./oauth";

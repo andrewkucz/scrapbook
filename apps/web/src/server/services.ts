@@ -11,6 +11,7 @@ import {
   JobRuntime,
   SecretBox,
   WorkspaceScope,
+  accountRefreshJob,
   destinationSendJob,
   setUpAllWorkspaces,
   systemJobs,
@@ -25,12 +26,16 @@ function createServices() {
   const auth = createAuth(ENV, db);
   const box = new SecretBox(ENV.SECRETS_MASTER_KEY);
   const scopeFor = (workspaceId: string) => new WorkspaceScope(db, workspaceId);
-  const kernelJobs = [typeMigrationJob(scopeFor), destinationSendJob(scopeFor, { box })];
+  const kernelJobs = [
+    typeMigrationJob(scopeFor),
+    destinationSendJob(scopeFor, { box }),
+    accountRefreshJob(db, box),
+  ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
     connectionString: ENV.DATABASE_URL,
     work: ENV.JOBS_ENABLED !== false,
   });
-  return { db, auth, jobs, box };
+  return { db, auth, jobs, box, appUrl: ENV.BETTER_AUTH_URL };
 }
 
 type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };
@@ -38,7 +43,7 @@ type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };
 const g = globalThis as typeof globalThis & { __scrapbook?: Services };
 const services: Services = (g.__scrapbook ??= createServices());
 
-export const { db, auth, jobs, box } = services;
+export const { db, auth, jobs, box, appUrl } = services;
 
 /** Kernel migrations live in packages/db; resolved from the web app's working directory. */
 export const migrationsFolder =

@@ -20,7 +20,7 @@ const auth = createAuth(
 );
 const jobs = new JobRuntime(systemJobs, { connectionString: TEST_DATABASE_URL, work: false });
 const box = new SecretBox(Buffer.alloc(32, 7).toString("base64"));
-const api = createApi({ db, auth, jobs, box });
+const api = createApi({ db, auth, jobs, box, appUrl: "http://localhost:3000" });
 
 let apiKey: string;
 

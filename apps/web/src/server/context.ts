@@ -10,13 +10,28 @@ export type RequestContext = {
   jobs: JobRuntime;
   /** Encrypts and decrypts account credentials (`SECRETS_MASTER_KEY`). */
   box: SecretBox;
+  /** Public URL of the app (OAuth redirect URIs). */
+  appUrl: string;
 };
 
-export type Services = { db: Database; auth: Auth; jobs: JobRuntime; box: SecretBox };
+export type Services = {
+  db: Database;
+  auth: Auth;
+  jobs: JobRuntime;
+  box: SecretBox;
+  appUrl: string;
+};
 
 /** Who is calling, from request headers (session cookie or `x-api-key`). */
 export async function createContext(services: Services, headers: Headers): Promise<RequestContext> {
   // Better Auth throws on a bad or expired API key; treat it like no credentials (→ 401).
   const session = await services.auth.api.getSession({ headers }).catch(() => null);
-  return { headers, session, db: services.db, jobs: services.jobs, box: services.box };
+  return {
+    headers,
+    session,
+    db: services.db,
+    jobs: services.jobs,
+    box: services.box,
+    appUrl: services.appUrl,
+  };
 }

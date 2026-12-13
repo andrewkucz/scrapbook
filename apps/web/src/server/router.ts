@@ -18,6 +18,8 @@ import {
   listRuns,
   previewMapping,
   reloadConnector,
+  setConnectorOAuth,
+  startOAuth,
   retryRun,
   sendToDestination,
   suggestMapping,
@@ -217,6 +219,10 @@ export const router = os.router({
     delete: scoped.connectors.delete.handler(async ({ input, context }) => ({
       ok: await deleteConnector(context.scope, input.id),
     })),
+    setOAuth: scoped.connectors.setOAuth.handler(async ({ input, context }) => {
+      await setConnectorOAuth(context.scope, context.box, input.id, input.oauth);
+      return getConnector(context.scope, input.id);
+    }),
     actions: scoped.connectors.actions.handler(({ input, context }) =>
       listConnectorActions(context.scope, input.id),
     ),
@@ -230,6 +236,13 @@ export const router = os.router({
     ),
     update: scoped.accounts.update.handler(({ input: { id, ...input }, context }) =>
       updateAccount(context.scope, context.box, id, input),
+    ),
+    startOAuth: scoped.accounts.startOAuth.handler(({ input, context }) =>
+      startOAuth(context.scope, context.box, {
+        ...input,
+        userId: context.user.id,
+        appUrl: context.appUrl,
+      }),
     ),
     delete: scoped.accounts.delete.handler(async ({ input, context }) => ({
       ok: await deleteAccount(context.scope, input.id),
