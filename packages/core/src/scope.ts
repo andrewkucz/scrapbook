@@ -33,6 +33,13 @@ export class WorkspaceScope {
     if (!workspaceId) throw new Error("WorkspaceScope requires a workspace id");
   }
 
+  /** Runs `fn` in a transaction with a scope bound to it. */
+  async transaction<T>(fn: (scope: WorkspaceScope) => Promise<T>): Promise<T> {
+    return this.db.transaction((tx) =>
+      fn(new WorkspaceScope(tx as unknown as Database, this.workspaceId)),
+    );
+  }
+
   /** `workspace_id = $ws AND ...conditions`. Use it for any hand-written query. */
   where(table: ScopedTable, ...conditions: (SQL | undefined)[]): SQL {
     return and(eq(table.workspaceId, this.workspaceId), ...conditions) as SQL;

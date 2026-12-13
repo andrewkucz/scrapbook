@@ -51,6 +51,8 @@ export type WorkspaceSettings = {
   aiEnabled?: boolean;
   /** Excluded from cross-workspace search. */
   hiddenFromSearch?: boolean;
+  /** First-time seed data (e.g. traits) has been created. */
+  seeded?: boolean;
 };
 
 export const workspaces = pgTable(
@@ -85,6 +87,22 @@ export const typeDefs = pgTable(
     ...timestamps(),
   },
   (t) => [uniqueIndex("type_defs_ws_key_uq").on(t.workspaceId, t.key)],
+);
+
+/** Reusable bundles of fields, copied into a type when it is created (copy-on-create). */
+export const traits = pgTable(
+  "traits",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    version: integer("version").notNull().default(1),
+    fields: jsonb("fields").$type<unknown[]>().notNull().default([]),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("traits_ws_key_uq").on(t.workspaceId, t.key)],
 );
 
 export const records = pgTable(

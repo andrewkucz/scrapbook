@@ -1,11 +1,31 @@
 import { implement, ORPCError } from "@orpc/server";
 import { WORKSPACE_COOKIE, WORKSPACE_HEADER, contract } from "@scrapbook/contract";
 import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  createRecord,
+  createTrait,
+  createType,
+  createWorkspace,
   databaseReachable,
+  deleteRecord,
+  deleteTrait,
+  deleteType,
+  getRecord,
+  getType,
   lastHeartbeatAt,
+  listRecords,
+  listTraits,
+  listTypes,
   listWorkspaces,
   pingJob,
+  previewKindChange,
   resolveWorkspace,
+  updateRecord,
+  updateTrait,
+  updateType,
+  updateWorkspace,
 } from "@scrapbook/core";
 import type { Workspace } from "@scrapbook/core";
 
@@ -13,8 +33,22 @@ import type { RequestContext } from "./context";
 
 const os = implement(contract).$context<RequestContext>();
 
+/** Maps domain errors from @scrapbook/core to API errors. */
+const base = os.use(async ({ next }) => {
+  try {
+    return await next();
+  } catch (e) {
+    if (e instanceof NotFoundError) throw new ORPCError("NOT_FOUND", { message: e.message });
+    if (e instanceof ConflictError) throw new ORPCError("CONFLICT", { message: e.message });
+    if (e instanceof ValidationError) {
+      throw new ORPCError("BAD_REQUEST", { message: e.message, data: { issues: e.issues } });
+    }
+    throw e;
+  }
+});
+
 /** Requires a session (cookie, bearer or `x-api-key`). */
-const authed = os.use(async ({ context, next }) => {
+const authed = base.use(async ({ context, next }) => {
   const user = context.session?.user;
   if (!user) throw new ORPCError("UNAUTHORIZED");
   return next({ context: { user } });
@@ -22,9 +56,12 @@ const authed = os.use(async ({ context, next }) => {
 
 /** Resolves the workspace the call acts in. Every kernel query goes through `context.scope`. */
 const scoped = authed.use(async ({ context, next }) => {
-  const requested =
-    context.headers.get(WORKSPACE_HEADER) ?? readCookie(context.headers, WORKSPACE_COOKIE);
-  const resolved = await resolveWorkspace(context.db, context.user.id, requested);
+  const header = context.headers.get(WORKSPACE_HEADER);
+  const cookie = readCookie(context.headers, WORKSPACE_COOKIE);
+  // An explicit header must be valid; a stale cookie (e.g. another user's) falls back.
+  const resolved =
+    (await resolveWorkspace(context.db, context.user.id, header ?? cookie)) ??
+    (header ? null : await resolveWorkspace(context.db, context.user.id, null));
   if (!resolved) throw new ORPCError("NOT_FOUND", { message: "Unknown workspace" });
   return next({ context: { workspace: resolved.workspace, scope: resolved.scope } });
 });
@@ -49,7 +86,7 @@ const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOStrin
 
 export const router = os.router({
   system: {
-    health: os.system.health.handler(async ({ context: { db, jobs } }) => {
+    health: base.system.health.handler(async ({ context: { db, jobs } }) => {
       const dbOk = await databaseReachable(db);
       const heartbeat = dbOk ? await lastHeartbeatAt(db) : null;
       return {
@@ -90,9 +127,56 @@ export const router = os.router({
     }),
   },
   workspaces: {
-    list: scoped.workspaces.list.handler(async ({ context }) =>
+    list: authed.workspaces.list.handler(async ({ context }) =>
       (await listWorkspaces(context.db, context.user.id)).map(toWorkspace),
     ),
+    create: authed.workspaces.create.handler(async ({ input, context }) =>
+      toWorkspace(await createWorkspace(context.db, context.user.id, input)),
+    ),
+    update: authed.workspaces.update.handler(async ({ input: { id, ...patch }, context }) =>
+      toWorkspace(await updateWorkspace(context.db, context.user.id, id, patch)),
+    ),
+  },
+  traits: {
+    list: scoped.traits.list.handler(({ context }) => listTraits(context.scope)),
+    create: scoped.traits.create.handler(({ input, context }) => createTrait(context.scope, input)),
+    update: scoped.traits.update.handler(({ input: { id, ...rest }, context }) =>
+      updateTrait(context.scope, id, rest),
+    ),
+    delete: scoped.traits.delete.handler(async ({ input, context }) => ({
+      ok: await deleteTrait(context.scope, input.id),
+    })),
+  },
+  types: {
+    list: scoped.types.list.handler(({ context }) => listTypes(context.scope, context.workspace)),
+    get: scoped.types.get.handler(({ input, context }) =>
+      getType(context.scope, context.workspace, input.id),
+    ),
+    create: scoped.types.create.handler(({ input, context }) =>
+      createType(context.scope, context.workspace, input),
+    ),
+    update: scoped.types.update.handler(({ input, context }) =>
+      updateType(context.scope, context.workspace, input, context.jobs),
+    ),
+    previewKindChange: scoped.types.previewKindChange.handler(({ input, context }) =>
+      previewKindChange(context.scope, input.id, input.fieldId, input.toField),
+    ),
+    delete: scoped.types.delete.handler(async ({ input, context }) => ({
+      ok: await deleteType(context.scope, context.workspace, input.id),
+    })),
+  },
+  records: {
+    list: scoped.records.list.handler(({ input, context }) => listRecords(context.scope, input)),
+    get: scoped.records.get.handler(({ input, context }) => getRecord(context.scope, input.id)),
+    create: scoped.records.create.handler(({ input, context }) =>
+      createRecord(context.scope, { ...input, source: { kind: "api" } }),
+    ),
+    update: scoped.records.update.handler(({ input, context }) =>
+      updateRecord(context.scope, input.id, input.data),
+    ),
+    delete: scoped.records.delete.handler(async ({ input, context }) => ({
+      ok: await deleteRecord(context.scope, input.id),
+    })),
   },
 });
 

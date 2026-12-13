@@ -7,7 +7,13 @@
 import path from "node:path";
 
 import { createAuth } from "@scrapbook/auth";
-import { JobRuntime, systemJobs } from "@scrapbook/core";
+import {
+  JobRuntime,
+  WorkspaceScope,
+  setUpAllWorkspaces,
+  systemJobs,
+  typeMigrationJob,
+} from "@scrapbook/core";
 import { createDb, migrateDb } from "@scrapbook/db";
 
 import { ENV } from "../env";
@@ -15,7 +21,8 @@ import { ENV } from "../env";
 function createServices() {
   const db = createDb(ENV);
   const auth = createAuth(ENV, db);
-  const jobs = new JobRuntime([...systemJobs], {
+  const kernelJobs = [typeMigrationJob((workspaceId) => new WorkspaceScope(db, workspaceId))];
+  const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
     connectionString: ENV.DATABASE_URL,
     work: ENV.JOBS_ENABLED !== false,
   });
@@ -37,6 +44,7 @@ export const migrationsFolder =
 export function boot(): Promise<void> {
   services.booted ??= (async () => {
     await migrateDb(db, migrationsFolder);
+    await setUpAllWorkspaces(db);
     await jobs.start();
     console.log(
       `[boot] migrations applied, jobs ${ENV.JOBS_ENABLED === false ? "send-only" : "running"}`,

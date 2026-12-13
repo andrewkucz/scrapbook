@@ -1,9 +1,13 @@
 import { type Database, schema } from "@scrapbook/db";
-import { and, asc, eq } from "drizzle-orm";
+import { quoteIdent, toKey, workspaceSchemaName } from "@scrapbook/fields";
+import { and, asc, eq, sql } from "drizzle-orm";
 
+import { ConflictError, NotFoundError } from "./errors";
 import { WorkspaceScope } from "./scope";
+import { seedTraits } from "./traits";
 
 export type Workspace = typeof schema.workspaces.$inferSelect;
+export type WorkspaceSettings = Workspace["settings"];
 
 export const DEFAULT_WORKSPACE = { key: "personal", name: "Personal" } as const;
 
@@ -32,27 +36,83 @@ export async function getWorkspace(
   return row ?? null;
 }
 
+/**
+ * SQL schema for the workspace's generated views, plus seed traits (once: a deleted seed
+ * trait stays deleted). Idempotent.
+ */
+async function setUpWorkspace(db: Database, workspace: Workspace) {
+  await db.execute(
+    sql.raw(`create schema if not exists ${quoteIdent(workspaceSchemaName(workspace.key))}`),
+  );
+  if (workspace.settings.seeded) return;
+  await seedTraits(new WorkspaceScope(db, workspace.id));
+  await db
+    .update(schema.workspaces)
+    .set({ settings: { ...workspace.settings, seeded: true } })
+    .where(eq(schema.workspaces.id, workspace.id));
+}
+
+/** Boot step: brings every workspace up to date (view schemas, first-time seeds). */
+export async function setUpAllWorkspaces(db: Database) {
+  for (const w of await db.select().from(schema.workspaces)) await setUpWorkspace(db, w);
+}
+
 export async function createWorkspace(
   db: Database,
   ownerId: string,
-  input: { key: string; name: string; icon?: string | null; settings?: Workspace["settings"] },
+  input: { key?: string; name: string; icon?: string | null; settings?: WorkspaceSettings },
 ): Promise<Workspace> {
+  const key = input.key ?? toKey(input.name, "workspace");
+  const existing = await listWorkspaces(db, ownerId);
+  if (existing.some((w) => w.key === key)) {
+    throw new ConflictError(`A workspace with key "${key}" already exists`);
+  }
   const [row] = await db
     .insert(schema.workspaces)
-    .values({ ownerId, ...input, settings: input.settings ?? { aiEnabled: true } })
+    .values({
+      ownerId,
+      key,
+      name: input.name,
+      icon: input.icon ?? null,
+      position: existing.length,
+      settings: { aiEnabled: true, ...input.settings },
+    })
     .returning();
   if (!row) throw new Error("Failed to create workspace");
+  await setUpWorkspace(db, row);
   return row;
+}
+
+export async function updateWorkspace(
+  db: Database,
+  ownerId: string,
+  id: string,
+  patch: { name?: string; icon?: string | null; settings?: WorkspaceSettings },
+): Promise<Workspace> {
+  const current = await getWorkspace(db, ownerId, id);
+  if (!current) throw new NotFoundError("Workspace not found");
+  const [row] = await db
+    .update(schema.workspaces)
+    .set({
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+      ...(patch.settings ? { settings: { ...current.settings, ...patch.settings } } : {}),
+    })
+    .where(and(eq(schema.workspaces.ownerId, ownerId), eq(schema.workspaces.id, id)))
+    .returning();
+  return row!;
 }
 
 /** Every user has at least one workspace; the first is created on demand. */
 export async function ensureDefaultWorkspace(db: Database, ownerId: string): Promise<Workspace[]> {
   const existing = await listWorkspaces(db, ownerId);
   if (existing.length > 0) return existing;
-  await db
+  const [row] = await db
     .insert(schema.workspaces)
     .values({ ownerId, ...DEFAULT_WORKSPACE, settings: { aiEnabled: true } })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning();
+  if (row) await setUpWorkspace(db, row);
   return listWorkspaces(db, ownerId);
 }
 

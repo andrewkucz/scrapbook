@@ -7,7 +7,12 @@
  */
 import { oc } from "@orpc/contract";
 import type { ContractRouterClient, InferContractRouterOutputs } from "@orpc/contract";
-import { fieldDefSchema, fieldListSchema, keySchema, typeSettingsSchema } from "@scrapbook/fields/defs";
+import {
+  fieldDefSchema,
+  fieldListSchema,
+  keySchema,
+  typeSettingsSchema,
+} from "@scrapbook/fields/defs";
 import { z } from "zod";
 
 export const WORKSPACE_HEADER = "x-workspace-id";
@@ -116,7 +121,12 @@ const workspaces = {
     .route({ method: "GET", path: "/workspaces", tags: ["workspaces"], summary: "List workspaces" })
     .output(z.array(workspaceSchema)),
   create: oc
-    .route({ method: "POST", path: "/workspaces", tags: ["workspaces"], summary: "Create a workspace" })
+    .route({
+      method: "POST",
+      path: "/workspaces",
+      tags: ["workspaces"],
+      summary: "Create a workspace",
+    })
     .input(
       z.object({
         name: z.string().min(1).max(100),
@@ -128,7 +138,12 @@ const workspaces = {
     )
     .output(workspaceSchema),
   update: oc
-    .route({ method: "PATCH", path: "/workspaces/{id}", tags: ["workspaces"], summary: "Rename or reconfigure a workspace" })
+    .route({
+      method: "PATCH",
+      path: "/workspaces/{id}",
+      tags: ["workspaces"],
+      summary: "Rename or reconfigure a workspace",
+    })
     .input(
       z.object({
         id: z.uuid(),
@@ -169,7 +184,12 @@ const traits = {
     .output(traitSchema),
   /** Bumps the version. Types that copied the trait keep their copy. */
   update: oc
-    .route({ method: "PUT", path: "/traits/{id}", tags: ["traits"], summary: "Edit a trait (new version)" })
+    .route({
+      method: "PUT",
+      path: "/traits/{id}",
+      tags: ["traits"],
+      summary: "Edit a trait (new version)",
+    })
     .input(traitInput.extend({ id: z.uuid() }))
     .output(traitSchema),
   delete: oc
@@ -244,22 +264,40 @@ const types = {
         fields: fieldListSchema,
       }),
     )
-    .output(z.object({ type: typeDefSchema, changes: z.array(fieldChangeSchema), jobId: z.string().nullable() })),
+    .output(
+      z.object({
+        type: typeDefSchema,
+        changes: z.array(fieldChangeSchema),
+        jobId: z.string().nullable(),
+      }),
+    ),
   /** Dry run of a kind change: how many existing values convert cleanly. */
   previewKindChange: oc
-    .route({ method: "POST", path: "/types/{id}/preview-kind-change", tags: ["types"], summary: "Preview converting a field to another kind" })
+    .route({
+      method: "POST",
+      path: "/types/{id}/preview-kind-change",
+      tags: ["types"],
+      summary: "Preview converting a field to another kind",
+    })
     .input(z.object({ id: z.uuid(), fieldId: z.string(), toField: fieldDefSchema }))
     .output(
       z.object({
         total: z.number().int(),
         converted: z.number().int(),
         failed: z.number().int(),
-        samples: z.array(z.object({ recordId: z.uuid(), from: z.unknown(), to: z.unknown(), ok: z.boolean() })),
+        samples: z.array(
+          z.object({ recordId: z.uuid(), from: z.unknown(), to: z.unknown(), ok: z.boolean() }),
+        ),
       }),
     ),
   /** Only types without live records can be deleted. */
   delete: oc
-    .route({ method: "DELETE", path: "/types/{id}", tags: ["types"], summary: "Delete a type with no records" })
+    .route({
+      method: "DELETE",
+      path: "/types/{id}",
+      tags: ["types"],
+      summary: "Delete a type with no records",
+    })
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ ok: z.boolean() })),
 };
@@ -272,7 +310,11 @@ export const recordIssueSchema = z.object({
   message: z.string(),
 });
 
-export const recordRefSchema = z.object({ id: z.uuid(), title: z.string().nullable(), typeId: z.uuid().nullable() });
+export const recordRefSchema = z.object({
+  id: z.uuid(),
+  title: z.string().nullable(),
+  typeId: z.uuid().nullable(),
+});
 export type RecordRef = z.infer<typeof recordRefSchema>;
 
 export const recordSchema = z.object({
@@ -319,11 +361,21 @@ const records = {
     .output(recordSchema),
   /** Merges `data` into the record; a key set to null is removed. */
   update: oc
-    .route({ method: "PATCH", path: "/records/{id}", tags: ["records"], summary: "Update a record" })
+    .route({
+      method: "PATCH",
+      path: "/records/{id}",
+      tags: ["records"],
+      summary: "Update a record",
+    })
     .input(z.object({ id: z.uuid(), data: z.record(z.string(), z.unknown()) }))
     .output(recordSchema),
   delete: oc
-    .route({ method: "DELETE", path: "/records/{id}", tags: ["records"], summary: "Delete a record" })
+    .route({
+      method: "DELETE",
+      path: "/records/{id}",
+      tags: ["records"],
+      summary: "Delete a record",
+    })
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ ok: z.boolean() })),
 };

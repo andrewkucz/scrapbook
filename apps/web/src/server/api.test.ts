@@ -92,6 +92,67 @@ describe("REST /api/v1", () => {
   });
 });
 
+describe("workspaces over REST", () => {
+  const json = (body: unknown) => JSON.stringify(body);
+  const call = (path: string, init: RequestInit & { ws?: string } = {}) =>
+    rest(path, {
+      ...init,
+      headers: {
+        "x-api-key": apiKey,
+        "content-type": "application/json",
+        ...(init.ws ? { "x-workspace-id": init.ws } : {}),
+        ...(init.headers as Record<string, string>),
+      },
+    });
+
+  it("scopes types to the workspace picked by header or cookie", async () => {
+    const created = await call("/workspaces", {
+      method: "POST",
+      body: json({ name: "Second space" }),
+    });
+    expect(created.status).toBe(200);
+    const second = await created.json();
+    expect(second.key).toBe("second_space");
+
+    const t = await call("/types", {
+      method: "POST",
+      ws: second.id,
+      body: json({
+        name: "Only here",
+        fields: [{ id: "a", key: "title", name: "Title", kind: "text" }],
+      }),
+    });
+    expect(t.status).toBe(200);
+    expect((await t.json()).sqlView).toBe("ws_second_space.only_here");
+
+    const inDefault = await (await call("/types")).json();
+    expect(inDefault.map((x: { key: string }) => x.key)).not.toContain("only_here");
+    const viaCookie = await (
+      await call("/types", { headers: { cookie: `sb_ws=${second.id}` } })
+    ).json();
+    expect(viaCookie.map((x: { key: string }) => x.key)).toEqual(["only_here"]);
+    // A stale cookie falls back to the default workspace instead of failing.
+    const stale = await call("/types", {
+      headers: { cookie: "sb_ws=00000000-0000-7000-8000-000000000000" },
+    });
+    expect(stale.status).toBe(200);
+  });
+
+  it("maps domain errors to HTTP statuses", async () => {
+    expect((await call("/records/00000000-0000-7000-8000-000000000000")).status).toBe(404);
+    const dupe = await call("/types", { method: "POST", body: json({ name: "Twice" }) });
+    expect(dupe.status).toBe(200);
+    expect((await call("/types", { method: "POST", body: json({ name: "Twice" }) })).status).toBe(
+      409,
+    );
+    const badField = await call("/types", {
+      method: "POST",
+      body: json({ name: "Bad", fields: [{ id: "a", key: "Not A Key", name: "x", kind: "text" }] }),
+    });
+    expect(badField.status).toBe(400);
+  });
+});
+
 describe("RPC /api/rpc", () => {
   const client: ApiClient = createORPCClient(
     new RPCLink({
@@ -105,7 +166,7 @@ describe("RPC /api/rpc", () => {
     const me = await client.me.get();
     expect(me.user.name).toBe("Api");
     const ws = await client.workspaces.list();
-    expect(ws.map((w) => w.key)).toEqual(["personal"]);
+    expect(ws.map((w) => w.key)).toContain("personal");
   });
 
   it("queues a job in the caller's workspace", async () => {

@@ -103,18 +103,58 @@ const baseField = {
 };
 
 export const fieldDefSchema = z.discriminatedUnion("kind", [
-  z.object({ ...baseField, kind: z.literal("text"), options: fieldOptionSchemas.text.prefault({}) }),
-  z.object({ ...baseField, kind: z.literal("longText"), options: fieldOptionSchemas.longText.prefault({}) }),
-  z.object({ ...baseField, kind: z.literal("number"), options: fieldOptionSchemas.number.prefault({}) }),
-  z.object({ ...baseField, kind: z.literal("rating"), options: fieldOptionSchemas.rating.prefault({}) }),
-  z.object({ ...baseField, kind: z.literal("date"), options: fieldOptionSchemas.date.prefault({}) }),
+  z.object({
+    ...baseField,
+    kind: z.literal("text"),
+    options: fieldOptionSchemas.text.prefault({}),
+  }),
+  z.object({
+    ...baseField,
+    kind: z.literal("longText"),
+    options: fieldOptionSchemas.longText.prefault({}),
+  }),
+  z.object({
+    ...baseField,
+    kind: z.literal("number"),
+    options: fieldOptionSchemas.number.prefault({}),
+  }),
+  z.object({
+    ...baseField,
+    kind: z.literal("rating"),
+    options: fieldOptionSchemas.rating.prefault({}),
+  }),
+  z.object({
+    ...baseField,
+    kind: z.literal("date"),
+    options: fieldOptionSchemas.date.prefault({}),
+  }),
   z.object({ ...baseField, kind: z.literal("url"), options: fieldOptionSchemas.url.prefault({}) }),
-  z.object({ ...baseField, kind: z.literal("select"), options: fieldOptionSchemas.select.prefault({}) }),
-  z.object({ ...baseField, kind: z.literal("multiSelect"), options: fieldOptionSchemas.multiSelect.prefault({}) }),
-  z.object({ ...baseField, kind: z.literal("status"), options: fieldOptionSchemas.status.prefault({}) }),
+  z.object({
+    ...baseField,
+    kind: z.literal("select"),
+    options: fieldOptionSchemas.select.prefault({}),
+  }),
+  z.object({
+    ...baseField,
+    kind: z.literal("multiSelect"),
+    options: fieldOptionSchemas.multiSelect.prefault({}),
+  }),
+  z.object({
+    ...baseField,
+    kind: z.literal("status"),
+    options: fieldOptionSchemas.status.prefault({}),
+  }),
   z.object({ ...baseField, kind: z.literal("relation"), options: fieldOptionSchemas.relation }),
-  z.object({ ...baseField, kind: z.literal("externalRef"), options: fieldOptionSchemas.externalRef.prefault({}) }),
-  z.object({ ...baseField, kind: z.literal("image"), options: fieldOptionSchemas.image.prefault({}) }),
+  z.object({
+    ...baseField,
+    kind: z.literal("externalRef"),
+    options: fieldOptionSchemas.externalRef.prefault({}),
+  }),
+  z.object({
+    ...baseField,
+    kind: z.literal("image"),
+    options: fieldOptionSchemas.image.prefault({}),
+  }),
 ]);
 
 /** A field as stored in `type_defs.fields` / `traits.fields`. */
@@ -130,8 +170,10 @@ export const fieldListSchema = z
     const keys = new Set<string>();
     const ids = new Set<string>();
     fields.forEach((f, i) => {
-      if (keys.has(f.key)) ctx.addIssue({ code: "custom", path: [i, "key"], message: `Duplicate key "${f.key}"` });
-      if (ids.has(f.id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: `Duplicate id "${f.id}"` });
+      if (keys.has(f.key))
+        ctx.addIssue({ code: "custom", path: [i, "key"], message: `Duplicate key "${f.key}"` });
+      if (ids.has(f.id))
+        ctx.addIssue({ code: "custom", path: [i, "id"], message: `Duplicate id "${f.id}"` });
       keys.add(f.key);
       ids.add(f.id);
     });
@@ -175,7 +217,10 @@ export function isEmptyValue(value: unknown): boolean {
 }
 
 /** Builds an external-ref link from the field's `urlTemplate`. */
-export function externalRefUrl(field: FieldDefOfKind<"externalRef">, id: string): string | undefined {
+export function externalRefUrl(
+  field: FieldDefOfKind<"externalRef">,
+  id: string,
+): string | undefined {
   return field.options.urlTemplate?.replaceAll("{id}", encodeURIComponent(id));
 }
 
