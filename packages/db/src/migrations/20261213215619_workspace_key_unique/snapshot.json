@@ -1,0 +1,84 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "38fe58fe-2e36-472e-8410-f0216472d2ce",
+  "prevIds": [
+    "e61ac349-9b1c-4964-a018-075c21a44b80"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspaces",
+        "workspaces_owner_key_uq"
+      ],
+      "writes": [
+        "s|idx|public.workspaces_owner_key_uq",
+        "n|idx|public.workspaces_owner_key_uq",
+        "e|idx|public.workspaces_owner_key_uq",
+        "n|rel|public.workspaces_owner_key_uq"
+      ],
+      "reads": [
+        "n|tbl|public.workspaces",
+        "n|sch|public",
+        "e|col|public.workspaces.owner_id",
+        "e|col|public.workspaces.key"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.workspaces.key.owner_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspaces",
+        "workspaces_key_uq"
+      ],
+      "writes": [
+        "s|idx|public.workspaces_key_uq",
+        "n|idx|public.workspaces_key_uq",
+        "e|idx|public.workspaces_key_uq",
+        "n|rel|public.workspaces_key_uq"
+      ],
+      "reads": [
+        "n|tbl|public.workspaces",
+        "n|sch|public",
+        "n|col|public.workspaces.key"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspaces",
+        "name": "workspaces_key_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"workspaces_owner_key_uq\"]"
+    }
+  ]
+}

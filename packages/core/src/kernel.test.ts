@@ -44,6 +44,20 @@ describe("workspaces", () => {
     expect(rows).toHaveLength(1);
   });
 
+  it("give every workspace a globally unique key, since it names a schema", async () => {
+    const one = await createTestUser(db);
+    const two = await createTestUser(db);
+    const [a] = await ensureDefaultWorkspace(db, one.id);
+    const [b] = await ensureDefaultWorkspace(db, two.id);
+    expect(a!.key).not.toEqual(b!.key);
+    const shared = await createWorkspace(db, one.id, { name: "Shared name" });
+    const again = await createWorkspace(db, two.id, { name: "Shared name" });
+    expect([shared.key, again.key]).toEqual(["shared_name", "shared_name_2"]);
+    await expect(createWorkspace(db, two.id, { key: "shared_name", name: "X" })).rejects.toThrow(
+      /already exists/,
+    );
+  });
+
   it("seed the default workspace too", async () => {
     const user = await createTestUser(db);
     const [personal] = await ensureDefaultWorkspace(db, user.id);

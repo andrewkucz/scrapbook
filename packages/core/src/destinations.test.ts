@@ -228,7 +228,8 @@ describe("connectors, accounts and destinations", () => {
     expect(run).toMatchObject({ status: "failed", attempts: 1, httpStatus: 422 });
     expect(run.error).toBe("422 status 422");
     const retried = await retryRun(c.scope, run.id, deps);
-    expect(retried).toMatchObject({ status: "succeeded", attempts: 2 });
+    expect(retried).toMatchObject({ status: "succeeded", attempts: 1, maxAttempts: 4 });
+    expect(retried.log.map((l) => l.message)).toContain("Retried by hand");
   });
 
   it("retries server errors and gives up after the last attempt", async () => {

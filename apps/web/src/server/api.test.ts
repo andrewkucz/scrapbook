@@ -167,7 +167,7 @@ describe("RPC /api/rpc", () => {
     const me = await client.me.get();
     expect(me.user.name).toBe("Api");
     const ws = await client.workspaces.list();
-    expect(ws.map((w) => w.key)).toContain("personal");
+    expect(ws.map((w) => w.name)).toContain("Personal");
   });
 
   it("queues a job in the caller's workspace", async () => {

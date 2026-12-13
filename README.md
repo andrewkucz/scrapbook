@@ -40,6 +40,15 @@ curl -H "x-api-key: sb_…" http://localhost:3001/api/v1/me
 
 API reference: `/api/v1/docs`; OpenAPI spec: `/api/v1/openapi.json`. Send `x-workspace-id` to act in a specific workspace.
 
+## Sending to another app (destinations)
+
+1. **Connectors → Add connector**: paste an OpenAPI spec URL (e.g. Recitree's `https://recitree.akucz.com/api/openapi.json`). Its actions are listed on the connector page.
+2. On the connector page, **add an account**: pick the spec's API-key scheme and paste the key. Keys are encrypted with `SECRETS_MASTER_KEY` and never shown again. For OAuth APIs, set the connector's OAuth client, register `<app URL>/api/connect/<provider>/callback` with the provider, then use **Connect**.
+3. **Destinations → New**: pick the action (e.g. `recipes.importUrl`) and the account, then write the JSONata mapping (e.g. `{"url": url}`). The preview shows the input for a sample record or URL. An optional result mapping turns the response into a link, e.g. `{"id": output.id, "url": "recitree://recipe/" & output.id}`.
+4. Send from a record's **Send to…** menu or the destination's **Send a URL** form. Each send is a background job. Its run appears under **Runs** with its attempts and log, and retryable failures (network, 429, 5xx) are retried 3 times with backoff. The connector page shows health over the last 7 days.
+
+To try this without external services, point a connector at scrapbook's own spec (`http://localhost:3001/api/v1/openapi.json`) with an API key from **Settings → API keys**.
+
 ## Commands
 
 | Command                                | What it does                                                     |
@@ -51,6 +60,8 @@ API reference: `/api/v1/docs`; OpenAPI spec: `/api/v1/openapi.json`. Send `x-wor
 | `pnpm db:generate` / `pnpm db:migrate` | Generate a migration from the Drizzle schema / apply migrations  |
 | `pnpm auth:generate`                   | Regenerate Better Auth tables (then re-apply the `auth_` prefix) |
 | `docker compose up -d --build`         | Full stack (web + Postgres), as deployed with Dokploy            |
+
+Job handlers are registered when the dev server boots, so restart `pnpm dev` after changing a job's code.
 
 Integration tests run against `scrapbook_test` on the Compose Postgres; it's dropped and re-migrated on every run. Override with `TEST_DATABASE_URL` (the name must end in `_test`).
 

@@ -1,0 +1,1 @@
+ALTER TABLE "action_runs" ADD COLUMN "destination_name" text;

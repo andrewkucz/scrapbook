@@ -69,7 +69,8 @@ export const workspaces = pgTable(
     settings: jsonb("settings").$type<WorkspaceSettings>().notNull().default({}),
     ...timestamps(),
   },
-  (t) => [uniqueIndex("workspaces_owner_key_uq").on(t.ownerId, t.key)],
+  // Globally unique: the key names the workspace's Postgres schema (`ws_<key>`).
+  (t) => [uniqueIndex("workspaces_key_uq").on(t.key)],
 );
 
 export const typeDefs = pgTable(
@@ -255,6 +256,8 @@ export const actionRuns = pgTable(
     destinationId: uuid("destination_id").references(() => destinations.id, {
       onDelete: "set null",
     }),
+    /** Kept so the log still names it after the destination is deleted. */
+    destinationName: text("destination_name"),
     actionId: text("action_id").notNull(),
     provider: text("provider").notNull(),
     accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),

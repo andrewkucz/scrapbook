@@ -66,7 +66,8 @@ describe("workspace resolution", () => {
   it("creates a default workspace on first use", async () => {
     const user = await createTestUser(db);
     const all = await ensureDefaultWorkspace(db, user.id);
-    expect(all.map((w) => w.key)).toEqual(["personal"]);
+    expect(all.map((w) => w.name)).toEqual(["Personal"]);
+    expect(all[0]!.key).toMatch(/^personal(_\d+)?$/);
     expect(await ensureDefaultWorkspace(db, user.id)).toHaveLength(1);
   });
 

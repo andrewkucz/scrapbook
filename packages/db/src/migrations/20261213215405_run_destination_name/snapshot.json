@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e61ac349-9b1c-4964-a018-075c21a44b80",
+  "prevIds": [
+    "b5137bcc-a441-4536-96ac-bfa89823f758"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "action_runs",
+        "destination_name"
+      ],
+      "writes": [
+        "s|col|public.action_runs.destination_name",
+        "n|col|public.action_runs.destination_name",
+        "e|col|public.action_runs.destination_name"
+      ],
+      "reads": [
+        "n|tbl|public.action_runs",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "action_runs",
+        "name": "destination_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

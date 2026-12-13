@@ -356,7 +356,7 @@ async function toRuns(scope: WorkspaceScope, rows: RunRow[]): Promise<Run[]> {
   ]);
   return rows.map((r) =>
     toRun(r, {
-      destination: dests.find((d) => d.id === r.destinationId)?.name,
+      destination: dests.find((d) => d.id === r.destinationId)?.name ?? r.destinationName,
       record: recs.find((x) => x.id === r.recordId)?.title,
     }),
   );
@@ -430,6 +430,7 @@ export async function sendToDestination(
   if (input.recordId) await getRecord(scope, input.recordId);
   const row = await scope.insert(schema.actionRuns, {
     destinationId: dest.id,
+    destinationName: dest.name,
     actionId: dest.actionId,
     provider: dest.actionId.split(":")[1] ?? "",
     accountId: dest.accountId,
@@ -452,9 +453,16 @@ export async function retryRun(
   const row = await scope.findById(schema.actionRuns, id);
   if (!row) throw new NotFoundError("Run not found");
   if (row.status !== "failed") throw new ConflictError("Only failed runs can be retried");
+  // A manual retry starts a fresh round of attempts; the log keeps the earlier ones.
+  const log = [
+    ...(row.log as LogEntry[]),
+    { at: new Date().toISOString(), attempt: row.attempts, message: "Retried by hand" },
+  ];
   await scope.update(schema.actionRuns, id, {
     status: "queued",
-    maxAttempts: row.attempts + SEND_RETRY_LIMIT + 1,
+    attempts: 0,
+    maxAttempts: SEND_RETRY_LIMIT + 1,
+    log,
     error: null,
     httpStatus: null,
     finishedAt: null,

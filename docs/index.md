@@ -127,6 +127,7 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0014](decisions/0014-request-context.md)                      | Request context: caller (session or API key) and workspace (`x-workspace-id`)         |
 | [0015](decisions/0015-deployment-access-scrapeloom.md)         | Production URL, iOS bundle id, invite-only sign-up, ScrapeLoom via local link         |
 | [0016](decisions/0016-types-lite-implementation.md)            | Types lite: field ids and keys, traits, links, type-change jobs, per-type SQL views   |
+| [0017](decisions/0017-connectors-destinations-runs.md)         | Connectors, accounts (incl. OAuth), destinations and the run log as built             |
 
 ## Docs conventions
 

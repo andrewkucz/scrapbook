@@ -1,6 +1,6 @@
 import { type Database, schema } from "@scrapbook/db";
 import { quoteIdent, toKey, workspaceSchemaName } from "@scrapbook/fields";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, like, or, sql } from "drizzle-orm";
 
 import { ConflictError, NotFoundError } from "./errors";
 import { WorkspaceScope } from "./scope";
@@ -57,15 +57,40 @@ export async function setUpAllWorkspaces(db: Database) {
   for (const w of await db.select().from(schema.workspaces)) await setUpWorkspace(db, w);
 }
 
+/**
+ * Workspace keys are unique across all users because each names a Postgres schema
+ * (`ws_<key>`). A derived key that's taken gets a numeric suffix.
+ */
+async function freeKey(db: Database, base: string): Promise<string> {
+  const rows = await db
+    .select({ key: schema.workspaces.key })
+    .from(schema.workspaces)
+    .where(or(eq(schema.workspaces.key, base), like(schema.workspaces.key, `${base}\\_%`)));
+  const taken = new Set(rows.map((r) => r.key));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const suffix = `_${n}`;
+    const key = base.slice(0, 40 - suffix.length) + suffix;
+    if (!taken.has(key)) return key;
+  }
+}
+
 export async function createWorkspace(
   db: Database,
   ownerId: string,
   input: { key?: string; name: string; icon?: string | null; settings?: WorkspaceSettings },
 ): Promise<Workspace> {
-  const key = input.key ?? toKey(input.name, "workspace");
   const existing = await listWorkspaces(db, ownerId);
-  if (existing.some((w) => w.key === key)) {
-    throw new ConflictError(`A workspace with key "${key}" already exists`);
+  let key: string;
+  if (input.key) {
+    key = input.key;
+    const [clash] = await db
+      .select({ id: schema.workspaces.id })
+      .from(schema.workspaces)
+      .where(eq(schema.workspaces.key, key));
+    if (clash) throw new ConflictError(`A workspace with key "${key}" already exists`);
+  } else {
+    key = await freeKey(db, toKey(input.name, "workspace"));
   }
   const [row] = await db
     .insert(schema.workspaces)
@@ -107,13 +132,20 @@ export async function updateWorkspace(
 export async function ensureDefaultWorkspace(db: Database, ownerId: string): Promise<Workspace[]> {
   const existing = await listWorkspaces(db, ownerId);
   if (existing.length > 0) return existing;
-  const [row] = await db
-    .insert(schema.workspaces)
-    .values({ ownerId, ...DEFAULT_WORKSPACE, settings: { aiEnabled: true } })
-    .onConflictDoNothing()
-    .returning();
-  if (row) await setUpWorkspace(db, row);
-  return listWorkspaces(db, ownerId);
+  // Concurrent first requests may race. A lost race inserts nothing: either this user's other
+  // request created the workspace (returned below), or another user took the key (try again).
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const key = await freeKey(db, DEFAULT_WORKSPACE.key);
+    const [row] = await db
+      .insert(schema.workspaces)
+      .values({ ownerId, key, name: DEFAULT_WORKSPACE.name, settings: { aiEnabled: true } })
+      .onConflictDoNothing()
+      .returning();
+    if (row) await setUpWorkspace(db, row);
+    const all = await listWorkspaces(db, ownerId);
+    if (all.length > 0) return all;
+  }
+  throw new Error("Couldn't create a default workspace");
 }
 
 /**
