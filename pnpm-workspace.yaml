@@ -1,0 +1,27 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  esbuild: true
+  sharp: true
+overrides:
+  vite@*: npm:@voidzero-dev/vite-plus-core@8.4.0
+catalog:
+  zod: ^4.6.7
+  "@types/node": ^26.6.6
+  varlock: 1.25.0
+  "@tanstack/react-query": ^5.108.7
+  lucide-react: ^1.89.0
+  next-themes: ^0.4.6
+  sonner: ^2.0.8
+  tailwindcss: ^4.3.5
+  "@orpc/server": ^1.17.3
+  "@orpc/client": ^1.17.3
+  "@orpc/openapi": ^1.17.3
+  "@orpc/zod": ^1.17.3
+  "@orpc/tanstack-query": ^1.17.3
+  better-auth: 1.7.30
+  "@tanstack/react-form": ^1.33.5
+  "@types/react-dom": ^19.3.0
+  "@better-auth/expo": 1.7.30
+  drizzle-orm: 1.0.0-rc.6

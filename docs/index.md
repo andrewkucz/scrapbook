@@ -1,0 +1,117 @@
+# Build brief
+
+You are building **the hub**: a self-hosted, single-user data and integration hub. These docs are the spec. This file says how to work. The project root is the parent of `docs/`.
+
+## Read first
+1. [overview.md](overview.md): what the hub is, principles, external systems
+2. [stack.md](stack.md): technology per layer, the custom core, what's ruled out
+3. [roadmap.md](roadmap.md): the phases you'll build
+4. [glossary.md](glossary.md): use these terms in code
+5. The ADRs below, especially [0004](decisions/0004-storage-postgres-with-metadata-layer.md) (data model), [0009](decisions/0009-connector-contract.md) (connectors), [0010](decisions/0010-classification-first-class.md) (classifier) and [0013](decisions/0013-monorepo-orpc-expo.md) (repo layout)
+6. [use-cases.md](use-cases.md): flows the design must eventually support
+
+## How to work
+- Build **one roadmap phase at a time**, starting with Phase 0.
+- At the end of each phase:
+  - meet the phase's done checks (below);
+  - update the docs;
+  - commit;
+  - report what you built, anything you deviated from, and anything left open;
+  - then **stop for review**. Don't start the next phase until told to.
+- Initialize git in the project root if it isn't a repo yet. Commit at logical checkpoints within a phase.
+- Prefer small, boring code that glues mature libraries together. Check current library docs rather than relying on memory; several choices (Vite+, TanStack Start, oRPC, `@expo/ui`, `expo-sharing`) are recent.
+
+## Hard rules
+- **No domain code.** Never write "movie", "restaurant", "book", "recipe" etc. into source code, schemas or migrations. Domains are data (types, routes, rules, mappings). Seed or example data is fine. Sofa, Beli and Goodreads are case studies only.
+- **Everything works with AI off.** The LLM is only used in the classifier's last step and only outputs route labels ([0002](decisions/0002-ai-is-optional.md)).
+- **Workspace scoping everywhere.** Every kernel row has `workspace_id`. Every query goes through the data-access layer, which enforces it. No RLS.
+- Drizzle is for **kernel tables only**. Record data is JSONB keyed by field key.
+- **One API surface:** oRPC contract in `packages/contract`. The web app doesn't use TanStack Start server functions for data.
+- Credentials come only from the `accounts` table via `CredentialResolver`, encrypted at rest.
+- Destinations never classify. Captures never fail or block.
+- **Ruled out:** Hono, NocoBase, Glide Data Grid, Postgres RLS, one table per type, multi-typed records, any platform used as the base.
+- Mobile is **iOS only**.
+- Never commit secrets. Keep a `.env.example`.
+
+## Stop and ask when
+- You'd change or contradict an accepted ADR, or add a library outside [stack.md](stack.md) for a whole layer. Small utility libraries are fine.
+- You need real credentials, API keys or production URLs.
+- You'd deploy to the VPS (Dokploy) or touch anything outside this repo.
+- You can't resolve how to consume **ScrapeLoom** (Andrew's own TS library). Ask where its package or source lives.
+- A requirement is ambiguous enough that a guess would be expensive to undo.
+
+Otherwise make the call, then record it: a new ADR for anything structural, otherwise a line in the relevant doc.
+
+## Environment
+| Var | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres (local via Docker Compose) |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Better Auth |
+| `SECRETS_MASTER_KEY` | AES-GCM key that encrypts `accounts` credentials |
+| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL` | Classifier LLM (default `anthropic/claude-sonnet-5.5`). Optional: the classifier runs with AI off if unset. |
+| `EXPO_PUBLIC_API_URL` | Mobile app → API base URL |
+
+API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. Local dev runs Postgres in Docker Compose; the iOS app runs in the Simulator.
+
+## Testing
+- **Unit tests:**
+  - field kinds: schema fragment, validation, converters;
+  - rule evaluation (route vs narrow);
+  - JSONata mappings;
+  - URL normalization;
+  - OpenAPI spec → actions.
+- **Integration tests** against a real Postgres test database: the data-access layer, **workspace isolation**, lenient validation, generated SQL views, pg-boss jobs.
+- **No live external calls in tests.** Use fixtures: a saved copy of Recitree's OpenAPI spec, ScrapeLoom signal fixtures, recorded OpenRouter responses.
+- **End to end** (from Phase 3): capture → classify → triage → destination, with a mocked connector.
+
+## Done checks per phase
+Every phase also needs: `vp check` clean, tests passing, `docker compose up` working from a clean checkout, docs updated.
+
+**Phase 0 — Skeleton**
+- Monorepo layout as in [0013](decisions/0013-monorepo-orpc-expo.md). The web app and the Expo app both start via `vp run`.
+- Kernel migrations apply to an empty database.
+- Sign in works on web and in the iOS Simulator. An API key authenticates a curl call.
+- One authenticated procedure works through `/api/rpc` (web and mobile client) and `/api/v1` (REST). The OpenAPI spec is served.
+- A pg-boss job and a cron schedule run inside the web process.
+- A Dockerfile + Compose file is ready for Dokploy. Don't deploy without asking.
+
+**Phase 1 — Types lite**
+- Create and switch workspaces. Data never leaks between them (integration test).
+- Create a type in the UI using every Phase 1 field kind, including a trait. Edit it later.
+- Create and edit records through generated forms on web and mobile. An invalid record saves with `valid=false` and appears under "needs fixing".
+- Table view (web) and list view (mobile).
+- A per-type SQL view exists and can be queried with plain SQL.
+- **Acceptance:** build a "Movies" list and a "Restaurants" list entirely through the UI, with no code changes.
+
+**Phase 2 — One destination**
+- Add a Recitree account (API key, encrypted). Load the Recitree OpenAPI spec and list its actions.
+- Configure a destination (action + account + JSONata mapping). Sending a URL runs as a job, and the result links back.
+- Failures retry, show up in the job log, and are visible on the connector health page.
+
+**Phase 3 — Inbox, rules, classifier**
+- Sharing a URL from iOS Safari/TikTok, pasting on the web, or POSTing to the API all create an inbox item immediately.
+- Rules: route and narrow outcomes, editable in the UI, auto-applied.
+- The LLM step only sees the remaining candidate routes, auto-applies at ≥ 0.6, and otherwise pre-selects a suggestion in triage. With AI off, ambiguous items go straight to triage.
+- One tap in triage creates the record and/or calls the destination. Every decision is logged.
+- **Acceptance:** with the initial routes configured (Recipe, Restaurant, Media › Book/TV show/Movie), a recipe TikTok ends up in Recitree, and an IMDb link ends up in triage as TV show vs Movie (or is auto-applied).
+
+## Decisions
+| ADR | Decision |
+|---|---|
+| [0002](decisions/0002-ai-is-optional.md) | AI is optional; deterministic core |
+| [0003](decisions/0003-own-the-core-integrate-the-leaves.md) | Own the core and the data; integrate the leaves |
+| [0004](decisions/0004-storage-postgres-with-metadata-layer.md) | Data model: typed kernel + field kinds in code, domain types as data (Postgres JSONB) |
+| [0005](decisions/0005-mvp-url-inbox.md) | MVP core loop: URL inbox → classify → triage → route |
+| [0006](decisions/0006-runtime-vps-postgres-pgboss.md) | Runtime: Postgres + pg-boss, Docker Compose on a VPS via Dokploy |
+| [0007](decisions/0007-workspaces.md) | Workspaces are the top-level boundary |
+| [0008](decisions/0008-agent-positioning-system-of-record.md) | The hub is a system of record that agents can use |
+| [0009](decisions/0009-connector-contract.md) | Connectors implement our own `ActionProvider` contract |
+| [0010](decisions/0010-classification-first-class.md) | Classifier: rules → signals → LLM (route labels only) |
+| [0011](decisions/0011-libraries-not-platforms.md) | Libraries, not platforms |
+| [0012](decisions/0012-tanstack-start-better-auth-arctic.md) | TanStack Start; Better Auth for identity, Arctic for connected accounts |
+| [0013](decisions/0013-monorepo-orpc-expo.md) | Monorepo: web + oRPC API, iOS Expo app, Vite+ |
+
+## Docs conventions
+- ADRs are short: **Decision**, **Why**, and **Revisit when** where useful. Specs live inline in the ADRs.
+- Open questions go only in [open-questions.md](open-questions.md). Once one is answered, delete it there and record the answer in an ADR.
+- Keep the docs succinct and current. They describe the system as it is meant to be, not its history.

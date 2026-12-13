@@ -1,0 +1,3 @@
+{
+  "extends": "@scrapbook/config/tsconfig.base.json"
+}
