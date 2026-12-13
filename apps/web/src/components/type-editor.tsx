@@ -1,4 +1,5 @@
 import type { TypeDef } from "@scrapbook/contract";
+import { Alert, AlertDescription, AlertTitle } from "@scrapbook/ui/components/alert";
 import { Badge } from "@scrapbook/ui/components/badge";
 import { Button } from "@scrapbook/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@scrapbook/ui/components/card";
@@ -10,10 +11,12 @@ import { Switch } from "@scrapbook/ui/components/switch";
 import { FIELD_KIND_INFO, type FieldDef, KEY_PATTERN, toKey } from "@scrapbook/fields/defs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/errors";
+import { traitKeyCollisions } from "@/lib/key-collisions";
 import { client, orpc } from "@/utils/orpc";
 
 import { ConfirmDialog, DeleteButton } from "./confirm-dialog";
@@ -58,9 +61,12 @@ export function TypeEditor({ type }: { type?: TypeDef }) {
 
   const effectiveKey = type ? type.key : keyTouched ? key : toKey(name, "type");
   const traitNames = Object.fromEntries((traits.data ?? []).map((t) => [t.id, t.name]));
-  const traitFields = (traits.data ?? [])
-    .filter((t) => traitIds.includes(t.id))
-    .flatMap((t) => t.fields.map((f) => ({ ...f, trait: { id: t.id, version: t.version } })));
+  // In the order picked, which is the order the server copies them in.
+  const pickedTraits = traitIds.flatMap((id) => traits.data?.find((t) => t.id === id) ?? []);
+  const traitFields = pickedTraits.flatMap((t) =>
+    t.fields.map((f) => ({ ...f, trait: { id: t.id, version: t.version } })),
+  );
+  const collisions = traitKeyCollisions(pickedTraits, fields);
   const allFields = [...traitFields, ...fields];
   const problems = Object.values(
     fieldProblems(
@@ -69,7 +75,7 @@ export function TypeEditor({ type }: { type?: TypeDef }) {
     ),
   );
   const keyInvalid = !type && !KEY_PATTERN.test(effectiveKey);
-  const canSave = name.trim() && !keyInvalid && problems.length === 0;
+  const canSave = name.trim() && !keyInvalid && problems.length === 0 && collisions.length === 0;
 
   /** Keeps the title field pointing at the same field when its key is renamed. */
   const changeFields = (next: FieldDef[]) => {
@@ -285,6 +291,23 @@ export function TypeEditor({ type }: { type?: TypeDef }) {
                 </span>
               </Label>
             ))}
+            {collisions.length > 0 && (
+              <Alert variant="destructive" className="mt-2">
+                <TriangleAlert />
+                <AlertTitle>Field keys clash</AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc pl-4">
+                    {collisions.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                  <p>
+                    A type can't have two fields with the same key. Untick a trait, or rename your
+                    field's key.
+                  </p>
+                </AlertDescription>
+              </Alert>
+            )}
           </CardContent>
         </Card>
       )}
@@ -347,8 +370,12 @@ export function TypeEditor({ type }: { type?: TypeDef }) {
         </CardContent>
       </Card>
 
-      {problems.length > 0 && (
-        <p className="text-destructive text-sm">Fix the field errors above to save.</p>
+      {collisions.length > 0 ? (
+        <p className="text-destructive text-sm">Resolve the field key clashes above to save.</p>
+      ) : (
+        problems.length > 0 && (
+          <p className="text-destructive text-sm">Fix the field errors above to save.</p>
+        )
       )}
       <div className="flex items-center gap-2">
         <Button onClick={save} disabled={!canSave || busy}>

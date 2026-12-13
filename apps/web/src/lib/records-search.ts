@@ -9,13 +9,18 @@ export type RecordsSearch = {
 
 export const PAGE_SIZE = 50;
 
+/** A zero-based page number from the URL; page 0 is left out of the URL. */
+export function parsePage(value: unknown): number | undefined {
+  const page = Number(value);
+  return Number.isInteger(page) && page > 0 ? page : undefined;
+}
+
 export function parseRecordsSearch(s: Record<string, unknown>): RecordsSearch {
-  const page = Number(s.page);
   return {
     q: typeof s.q === "string" && s.q ? s.q : undefined,
     sort: typeof s.sort === "string" && s.sort ? s.sort : undefined,
     dir: s.dir === "asc" || s.dir === "desc" ? s.dir : undefined,
-    page: Number.isInteger(page) && page > 0 ? page : undefined,
+    page: parsePage(s.page),
     fixing: s.fixing === true || s.fixing === "true" ? true : undefined,
   };
 }

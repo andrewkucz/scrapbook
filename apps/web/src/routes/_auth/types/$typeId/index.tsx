@@ -1,5 +1,5 @@
 import { Badge } from "@scrapbook/ui/components/badge";
-import { Button, buttonVariants } from "@scrapbook/ui/components/button";
+import { buttonVariants } from "@scrapbook/ui/components/button";
 import { Input } from "@scrapbook/ui/components/input";
 import { Label } from "@scrapbook/ui/components/label";
 import { Switch } from "@scrapbook/ui/components/switch";
@@ -8,6 +8,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Pager } from "@/components/pager";
 import { RecordsTable } from "@/components/records-table";
 import { PAGE_SIZE, parseRecordsSearch, recordsListInput } from "@/lib/records-search";
 import { useDebounced } from "@/lib/use-debounced";
@@ -50,9 +51,6 @@ function TypeRecords() {
   }, [debouncedQ, search.q, navigate]);
 
   const page = search.page ?? 0;
-  const total = records.data?.total ?? 0;
-  const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
-  const to = Math.min(total, (page + 1) * PAGE_SIZE);
 
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
@@ -109,31 +107,12 @@ function TypeRecords() {
         />
       </div>
 
-      <div className="flex items-center justify-between text-sm">
-        <span className="text-muted-foreground">
-          {from}–{to} of {total}
-        </span>
-        <span className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page === 0}
-            onClick={() =>
-              void navigate({ search: (s) => ({ ...s, page: page - 1 || undefined }) })
-            }
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={to >= total}
-            onClick={() => void navigate({ search: (s) => ({ ...s, page: page + 1 }) })}
-          >
-            Next
-          </Button>
-        </span>
-      </div>
+      <Pager
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={records.data?.total ?? 0}
+        onPage={(p) => void navigate({ search: (s) => ({ ...s, page: p || undefined }) })}
+      />
     </div>
   );
 }
