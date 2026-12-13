@@ -29,7 +29,8 @@ packages/
 - `vp check` runs lint, format and types (`typeAware` + `typeCheck` on); `vp test` runs all unit and integration tests from the root config; `vp run -r` / `--filter` runs tasks across packages; `vp dev` / `vp build` handle the web app.
 - Expo uses Metro, not Vite. Run its scripts with `vp run --filter ./apps/mobile …`.
 - Keep a single React / React Native version via the catalog (duplicates break Expo).
-- Check whether the Vite+ test runner works with the RN packages. If not, keep mobile tests to pure-TS packages.
+- The Vite+ test runner can't parse React Native's Flow sources, so mobile tests stay in pure-TS packages.
+- `expo-dev-client` is left out for now: its SDK 58 launcher doesn't compile with Xcode 27.0. Debug builds load from Metro without it.
 
 **API: oRPC** mounted in TanStack Start server routes. No Hono.
 

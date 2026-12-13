@@ -1,38 +1,34 @@
 import "@/global.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
-import { HeroUINativeProvider } from "heroui-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { KeyboardProvider } from "react-native-keyboard-controller";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect } from "react";
 
-import { AppThemeProvider } from "@/contexts/app-theme-context";
-import { queryClient } from "@/utils/orpc";
+import { authClient } from "@/lib/auth-client";
+import { queryClient } from "@/lib/orpc";
 
-export const unstable_settings = {
-  anchor: "(drawer)",
-};
+void SplashScreen.preventAutoHideAsync();
 
-function StackLayout() {
-  return (
-    <Stack screenOptions={{}}>
-      <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
-      <Stack.Screen name="modal" options={{ title: "Modal", presentation: "modal" }} />
-    </Stack>
-  );
-}
+export default function RootLayout() {
+  const { data: session, isPending } = authClient.useSession();
+  const signedIn = Boolean(session?.user);
 
-export default function Layout() {
+  useEffect(() => {
+    if (!isPending) void SplashScreen.hideAsync();
+  }, [isPending]);
+
+  if (isPending) return null;
+
   return (
     <QueryClientProvider client={queryClient}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <KeyboardProvider>
-          <AppThemeProvider>
-            <HeroUINativeProvider>
-              <StackLayout />
-            </HeroUINativeProvider>
-          </AppThemeProvider>
-        </KeyboardProvider>
-      </GestureHandlerRootView>
+      <Stack screenOptions={{ headerLargeTitle: true }}>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="index" options={{ title: "scrapbook" }} />
+        </Stack.Protected>
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="sign-in" options={{ title: "scrapbook" }} />
+        </Stack.Protected>
+      </Stack>
     </QueryClientProvider>
   );
 }
