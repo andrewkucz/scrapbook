@@ -40,7 +40,7 @@ You are building **scrapbook**: a self-hosted, single-user (for now) data and in
 
 - You'd change or contradict an accepted ADR, or add a library outside [stack.md](stack.md) for a whole layer. Small utility libraries are fine.
 - You need real credentials, API keys or production URLs.
-- You'd deploy to the VPS (Dokploy) or touch anything outside this repo.
+- You'd change the VPS or Dokploy settings, or touch anything else outside this repo. Deploying itself needs no ask: pushing to `main` deploys (see [AGENTS.md](../AGENTS.md)).
 - You'd need a ScrapeLoom change you can't make in its repo (`../scrapeloom`, see [0015](decisions/0015-deployment-access-scrapeloom.md)).
 - A requirement is ambiguous enough that a guess would be expensive to undo.
 
@@ -83,7 +83,7 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 - Sign in works on web and in the iOS Simulator. An API key authenticates a curl call.
 - One authenticated procedure works through `/api/rpc` (web and mobile client) and `/api/v1` (REST). The OpenAPI spec is served.
 - A pg-boss job and a cron schedule run inside the web process.
-- A Dockerfile + Compose file is ready for Dokploy. Don't deploy without asking.
+- A Dockerfile + Compose file is ready for Dokploy. Pushing to `main` deploys it.
 
 **Phase 1 — Types lite**
 
