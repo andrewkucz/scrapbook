@@ -203,6 +203,11 @@ const toWorkspace = (w: Workspace) => ({
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
 const enrichDeps = (context: RequestContext) => ({ box: context.box, fetch: context.webFetch });
+const importDeps = (context: RequestContext) => ({
+  box: context.box,
+  jobs: context.jobs,
+  fetch: context.webFetch,
+});
 
 /** What the inbox needs from the request: job runtime, credentials box, LLM, web fetch. */
 const inboxDeps = (context: RequestContext) => ({
@@ -597,13 +602,13 @@ export const router = os.router({
       ok: await deleteImporter(context.scope, input.id),
     })),
     inspect: scoped.importers.inspect.handler(({ input, context }) =>
-      inspectImportFile(context.scope, input),
+      inspectImportFile(context.scope, input, importDeps(context)),
     ),
     preview: scoped.importers.preview.handler(({ input, context }) =>
-      previewImport(context.scope, input),
+      previewImport(context.scope, input, importDeps(context)),
     ),
     run: scoped.importers.run.handler(({ input, context }) =>
-      startImport(context.scope, input, { jobs: context.jobs }),
+      startImport(context.scope, input, importDeps(context)),
     ),
     runs: scoped.importers.runs.handler(({ input, context }) =>
       listImportRuns(context.scope, input.id),

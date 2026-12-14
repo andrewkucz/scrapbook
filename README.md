@@ -101,9 +101,9 @@ A type's page shows its records as a table by default. **Add view** saves other 
 
 ## Import and export
 
-- **Importers**: upload a CSV for a type. Scrapbook suggests a mapping from the headers (JSONata, e.g. ``{"rating": row.`My Rating`}``), converts text to each field's kind, and previews the first rows. With a **match field** (an id or URL column), importing the same export again updates changed rows instead of duplicating them. Imports don't fire triggers.
+- **Importers**: upload a CSV for a type. Scrapbook suggests a mapping from the headers (JSONata, e.g. ``{"rating": row.`My Rating`}``), converts text to each field's kind, and previews the first rows. With a **match field** (an id or URL column), importing the same export again updates changed rows instead of duplicating them. Imports don't fire triggers. Importers can also read **JSON** files or fetch an **API** (GET, with an account for the key), picking the rows with a JSONata expression such as `data.items`. API importers can re-run hourly or daily.
 - **Exporters**: render a type as a file another app imports, such as the Goodreads or Letterboxd import CSV templates (adjust the field keys) or "All fields". Each row is a JSONata mapping over the record, with an optional filter.
-- **Workspace export**: a zip of `workspace.json` (everything except credentials), one CSV per type, and one Markdown note per record (Obsidian-readable). Run one by hand or schedule it daily or weekly in workspace settings. Files go to `EXPORT_DIR`, a Docker volume in compose.
+- **Workspace export**: a zip of `workspace.json` (everything except credentials), one CSV per type, and one Markdown note per record (Obsidian-readable). Run one by hand or schedule it daily or weekly in workspace settings. Files go to `EXPORT_DIR`, a Docker volume in compose. **Restore** an export from Settings → Export: it always becomes a new workspace, and anything that used an account lists itself to reconnect.
 
 ## Enrichers
 

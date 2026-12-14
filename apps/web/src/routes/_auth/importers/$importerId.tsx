@@ -1,4 +1,6 @@
+import type { Importer } from "@scrapbook/contract";
 import { Alert, AlertDescription, AlertTitle } from "@scrapbook/ui/components/alert";
+import { Badge } from "@scrapbook/ui/components/badge";
 import { Button } from "@scrapbook/ui/components/button";
 import {
   Card,
@@ -10,6 +12,8 @@ import {
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { Play } from "lucide-react";
+import { Label } from "@scrapbook/ui/components/label";
+import { NativeSelect, NativeSelectOption } from "@scrapbook/ui/components/native-select";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -19,7 +23,15 @@ import { ImportRunsTable } from "@/components/import-runs";
 import { ImporterEditor } from "@/components/importer-editor";
 import { errorMessage, isNotFound } from "@/lib/errors";
 import { POLL_MS } from "@/lib/integrations";
-import { importRunSummary, isTransferPending } from "@/lib/transfer";
+import {
+  IMPORT_SCHEDULES,
+  type ImportSchedule,
+  importFilePicker,
+  importFormatLabel,
+  importRunSummary,
+  importerUpdateInput,
+  isTransferPending,
+} from "@/lib/transfer";
 import { client, orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/importers/$importerId")({
@@ -88,6 +100,7 @@ function ImporterPage() {
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold">{importer.name}</h1>
+        <Badge variant="outline">{importFormatLabel(importer.format)}</Badge>
         <span className="text-muted-foreground text-sm">
           into {importer.typeName ?? "a deleted type"}
           {importer.matchField ? (
@@ -116,7 +129,11 @@ function ImporterPage() {
         </Alert>
       )}
 
-      <RunWithFile importerId={importerId} busy={pending} />
+      {importer.format === "api" ? (
+        <ApiSourceCard importer={importer} busy={pending} />
+      ) : (
+        <RunWithFile importerId={importerId} format={importer.format} busy={pending} />
+      )}
 
       <section className="grid gap-2">
         <h2 className="text-lg font-semibold">Runs</h2>
@@ -137,7 +154,98 @@ function ImporterPage() {
   );
 }
 
-function RunWithFile({ importerId, busy }: { importerId: string; busy: boolean }) {
+/** An API importer's source, its schedule, and a way to run it now. */
+function ApiSourceCard({ importer, busy }: { importer: Importer; busy: boolean }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const run = useMutation({
+    mutationFn: () => client.importers.run({ id: importer.id }),
+    onMutate: () => setError(null),
+    onSuccess: async () => {
+      toast.success("Import queued");
+      await queryClient.invalidateQueries({ queryKey: orpc.importers.key() });
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+  const schedule = useMutation({
+    mutationFn: (value: ImportSchedule) =>
+      client.importers.update(importerUpdateInput(importer, { schedule: value })),
+    onMutate: () => setError(null),
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(orpc.importers.get.queryKey({ input: { id: saved.id } }), saved);
+      toast.success(
+        saved.schedule === "off" ? "Schedule off" : `Runs ${saved.schedule} from now on`,
+      );
+      await queryClient.invalidateQueries({ queryKey: orpc.importers.list.key() });
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+  const url = importer.source?.url;
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>Source</CardTitle>
+        <CardDescription className="break-all">
+          GET{" "}
+          {url ? (
+            <a href={url} target="_blank" rel="noreferrer" className="font-mono hover:underline">
+              {url}
+            </a>
+          ) : (
+            "no URL"
+          )}
+          {importer.rows ? (
+            <>
+              {" "}
+              · rows <code>{importer.rows}</code>
+            </>
+          ) : null}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription className="whitespace-pre-line">{error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="grid gap-1">
+            <Label htmlFor="importer-schedule">Schedule</Label>
+            <NativeSelect
+              id="importer-schedule"
+              value={schedule.isPending ? schedule.variables : importer.schedule}
+              disabled={schedule.isPending}
+              onChange={(e) => schedule.mutate(e.target.value as ImportSchedule)}
+            >
+              {IMPORT_SCHEDULES.map((s) => (
+                <NativeSelectOption key={s.value} value={s.value}>
+                  {s.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <Button disabled={run.isPending || busy} onClick={() => run.mutate()}>
+            <Play /> {busy ? "An import is running…" : "Run now"}
+          </Button>
+        </div>
+        <p className="text-muted-foreground text-xs">
+          Fetches the URL and imports with the saved mapping, in the background. A scheduled run
+          that fails shows up below and is tried again next time.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function RunWithFile({
+  importerId,
+  format,
+  busy,
+}: {
+  importerId: string;
+  format: "csv" | "json";
+  busy: boolean;
+}) {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<PickedFile | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -167,7 +275,12 @@ function RunWithFile({ importerId, busy }: { importerId: string; busy: boolean }
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <FileDrop file={file} onFile={setFile} disabled={run.isPending} />
+        <FileDrop
+          file={file}
+          onFile={setFile}
+          disabled={run.isPending}
+          {...importFilePicker(format)}
+        />
         <Button
           className="justify-self-start"
           disabled={!file || run.isPending || busy}

@@ -27,12 +27,29 @@ export const importRunSchema = z.object({
 });
 export type ImportRun = z.infer<typeof importRunSchema>;
 
+export const importFormatSchema = z.enum(["csv", "json", "api"]);
+export const importScheduleSchema = z.enum(["off", "hourly", "daily"]);
+export const importSourceSchema = z.object({
+  url: z.url({ protocol: /^https?$/ }).max(2_000),
+  headers: z.record(z.string(), z.string().max(2_000)).optional(),
+});
+
 export const importerSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   typeId: z.uuid(),
   typeName: z.string().nullable(),
-  format: z.enum(["csv"]),
+  /** `csv` and `json` import an uploaded file; `api` fetches `source.url` on each run. */
+  format: importFormatSchema,
+  /**
+   * JSON and API: JSONata selecting the rows (an array of objects) from the document, e.g.
+   * `results` or `data.items`. Empty: the document itself, or its only array of objects.
+   */
+  rows: z.string().nullable(),
+  source: importSourceSchema.nullable(),
+  accountId: z.uuid().nullable(),
+  /** API importers can re-run on their own. */
+  schedule: importScheduleSchema,
   /**
    * JSONata over `{row, index, file}` → record data keyed by field key. `row` maps column
    * headers to cell text, e.g. `{"title": row.Title, "rating": row.\`My Rating\`}`. Text is
@@ -49,12 +66,26 @@ export type Importer = z.infer<typeof importerSchema>;
 const importerInput = z.object({
   name: z.string().min(1).max(200),
   typeId: z.uuid(),
+  format: importFormatSchema.default("csv"),
   mapping: z.string().min(1).max(20_000),
   matchField: z.string().max(60).nullish(),
+  rows: z.string().max(2_000).nullish(),
+  source: importSourceSchema.nullish(),
+  accountId: z.uuid().nullish(),
+  schedule: importScheduleSchema.default("off"),
 });
 
-/** CSV text; 5 MB at most. */
+/** CSV or JSON text; 5 MB at most. */
 const fileInput = z.string().min(1).max(5_000_000);
+
+/** What `inspect` and `preview` read: a file, or (API) the source fetched now. */
+const sourceInput = z.object({
+  format: importFormatSchema.default("csv"),
+  rows: z.string().max(2_000).nullish(),
+  source: importSourceSchema.nullish(),
+  accountId: z.uuid().nullish(),
+  file: fileInput.optional(),
+});
 
 export const importPreviewRowSchema = z.object({
   /** 1-based data row. */
@@ -104,20 +135,23 @@ const importers = {
     })
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ ok: z.boolean() })),
-  /** Reads a file's columns and suggests a mapping for a type (matching headers to fields). */
+  /**
+   * Reads a file's (or an API's) columns and suggests a mapping for a type, matching
+   * headers to fields. For JSON, the columns are the rows' top-level keys.
+   */
   inspect: oc
     .route({
       method: "POST",
       path: "/importers/inspect",
       tags: ["importers"],
-      summary: "Read a CSV's columns",
+      summary: "Read a file's columns",
     })
-    .input(z.object({ typeId: z.uuid(), file: fileInput }))
+    .input(sourceInput.extend({ typeId: z.uuid() }))
     .output(
       z.object({
         headers: z.array(z.string()),
         rows: z.number().int(),
-        sample: z.array(z.record(z.string(), z.string())),
+        sample: z.array(z.record(z.string(), z.unknown())),
         suggestedMapping: z.string(),
         /** A url or externalRef field the file seems to fill, good for matching re-runs. */
         suggestedMatchField: z.string().nullable(),
@@ -132,13 +166,13 @@ const importers = {
       summary: "Preview an import",
     })
     .input(
-      importerInput.omit({ name: true }).extend({
-        file: fileInput,
+      importerInput.omit({ name: true, schedule: true }).extend({
+        file: fileInput.optional(),
         limit: z.number().int().min(1).max(100).default(20),
       }),
     )
     .output(z.object({ rows: z.array(importPreviewRowSchema), total: z.number().int() })),
-  /** Imports a file in the background. */
+  /** Imports a file in the background; API importers fetch their source instead. */
   run: oc
     .route({
       method: "POST",
@@ -146,7 +180,13 @@ const importers = {
       tags: ["importers"],
       summary: "Run an import",
     })
-    .input(z.object({ id: z.uuid(), file: fileInput, filename: z.string().max(300).nullish() }))
+    .input(
+      z.object({
+        id: z.uuid(),
+        file: fileInput.optional(),
+        filename: z.string().max(300).nullish(),
+      }),
+    )
     .output(importRunSchema),
   runs: oc
     .route({

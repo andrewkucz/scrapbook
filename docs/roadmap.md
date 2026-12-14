@@ -109,11 +109,18 @@ Each phase aims at the shortest path to daily use, not completeness.
 - As built: [0028](decisions/0028-email-intake.md)
 - **Done when** forwarding a mail to `save@` puts its links in the inbox, a `bills@` mail can be routed by a rule, and a morning digest arrives through a webhook.
 
+## Phase 13 — JSON and API importers ✅
+
+- Importers read JSON files or fetch an API (GET, account credentials), picking rows with a JSONata expression; same mapping, match field, preview and run log as CSV
+- API importers can run hourly or daily
+- As built: [0029](decisions/0029-json-and-api-importers.md)
+- **Done when** an app's JSON API can be synced into a type on a schedule without code, and re-runs update instead of duplicating.
+
 ## Later (unordered)
 
 - Destinations: VB, Google Calendar, Todoist
 - n8n sidecar
-- JSON/API importer sources; off-site (S3) export target
+- Off-site (S3) export target; paged API importer sources
 - Mirror and index integrated apps into the hub for unified search
 - Local daemon for jobs that need home LAN or local files
 - Far future: shareable **packs** (types, routes, rules, mappings, importers, ScrapeLoom definitions)

@@ -1,7 +1,7 @@
 /**
  * Pure helpers for importers, exporters and workspace exports (ADR 0023).
  */
-import type { ImportPreviewRow, ImportRun, WorkspaceExport } from "@scrapbook/contract";
+import type { ImportPreviewRow, ImportRun, Importer, WorkspaceExport } from "@scrapbook/contract";
 import { parseCsvRows } from "@scrapbook/core/csv";
 import type { FieldDef } from "@scrapbook/fields/defs";
 
@@ -32,6 +32,113 @@ export function formatBytes(bytes: number | null | undefined): string {
     unit = u;
   }
   return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${unit}`;
+}
+
+// ---------- Importer sources ----------
+
+export type ImportFormat = Importer["format"];
+export type ImportSchedule = Importer["schedule"];
+
+export const IMPORT_FORMATS: { value: ImportFormat; label: string; description: string }[] = [
+  { value: "csv", label: "CSV file", description: "An export with a header row." },
+  {
+    value: "json",
+    label: "JSON file",
+    description: "An array of objects, or a document with one.",
+  },
+  { value: "api", label: "API", description: "A URL that returns JSON, fetched on each run." },
+];
+
+/** "CSV", "JSON" or "API". */
+export function importFormatLabel(format: ImportFormat): string {
+  return format === "api" ? "API" : format.toUpperCase();
+}
+
+/** What the file picker accepts and says for a file format. */
+export function importFilePicker(format: "csv" | "json"): {
+  accept: string;
+  label: string;
+  hint: string;
+} {
+  return format === "json"
+    ? {
+        accept: ".json,application/json,text/plain",
+        label: "Drop a JSON file here, or choose one",
+        hint: "JSON, up to 5 MB",
+      }
+    : {
+        accept: ".csv,text/csv,text/plain",
+        label: "Drop a CSV here, or choose a file",
+        hint: "CSV, up to 5 MB",
+      };
+}
+
+export const IMPORT_SCHEDULES: { value: ImportSchedule; label: string }[] = [
+  { value: "off", label: "Off" },
+  { value: "hourly", label: "Hourly" },
+  { value: "daily", label: "Daily" },
+];
+
+/** Why an API importer's URL can't be fetched, or null when it's fine ("" is "required"). */
+export function sourceUrlProblem(url: string): string | null {
+  const text = url.trim();
+  if (!text) return "Enter the URL to fetch.";
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return "Not a URL.";
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return "Only http and https URLs.";
+  }
+  return null;
+}
+
+/** A provider key for an account added from an API importer: the URL's host, without `www.`. */
+export function providerFromUrl(url: string): string | null {
+  try {
+    const host = new URL(url.trim()).hostname.toLowerCase();
+    return host.replace(/^www\./, "") || null;
+  } catch {
+    return null;
+  }
+}
+
+export type HeaderRow = { key: string; value: string };
+
+/** Request headers from key/value rows; blank keys are skipped, undefined when none are left. */
+export function headersFromRows(rows: HeaderRow[]): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  for (const r of rows) {
+    const key = r.key.trim();
+    if (key) out[key] = r.value;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function headerRowsFrom(headers: Record<string, string> | undefined | null): HeaderRow[] {
+  return Object.entries(headers ?? {}).map(([key, value]) => ({ key, value }));
+}
+
+/** An importer's full config as `importers.update` takes it, with `patch` applied. */
+export function importerUpdateInput(
+  importer: Importer,
+  patch: Partial<Pick<Importer, "schedule">> = {},
+) {
+  return {
+    id: importer.id,
+    name: importer.name,
+    typeId: importer.typeId,
+    format: importer.format,
+    mapping: importer.mapping,
+    matchField: importer.matchField,
+    rows: importer.rows,
+    source: importer.source,
+    accountId: importer.accountId,
+    schedule: importer.schedule,
+    ...patch,
+  };
 }
 
 // ---------- Import runs ----------

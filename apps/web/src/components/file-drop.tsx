@@ -8,7 +8,7 @@ import { formatBytes, importFileProblem } from "@/lib/transfer";
 export type PickedFile = { name: string; size: number; text: string };
 
 /**
- * Pick or drop a CSV; it's read as text in the browser (5 MB at most) and handed to `onFile`.
+ * Pick or drop a CSV (or, with `accept`, another text file); it's read as text in the browser (5 MB at most) and handed to `onFile`.
  * Shows the picked file with a way to clear it.
  */
 export function FileDrop({
@@ -16,12 +16,14 @@ export function FileDrop({
   onFile,
   accept = ".csv,text/csv,text/plain",
   label = "Drop a CSV here, or choose a file",
+  hint = "CSV, up to 5 MB",
   disabled,
 }: {
   file: PickedFile | null;
   onFile: (file: PickedFile | null) => void;
   accept?: string;
   label?: string;
+  hint?: string;
   disabled?: boolean;
 }) {
   const [readError, setReadError] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export function FileDrop({
       file={file}
       accept={accept}
       label={label}
-      hint="CSV, up to 5 MB"
+      hint={hint}
       disabled={disabled}
       problem={importFileProblem}
       error={readError}

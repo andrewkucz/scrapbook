@@ -31,7 +31,11 @@ const COUNTS = [
   ["invalid", "Need fixing"],
 ] as const;
 
-/** An importer's runs, newest first, with counts and the first errors by row. */
+/**
+ * An importer's runs, newest first, with counts and the first errors by row. The source is the
+ * file's name, or the URL an API importer fetched; a run that failed outright (e.g. a fetch
+ * that got a 401) shows its error under the row.
+ */
 export function ImportRunsTable({ runs }: { runs: ImportRun[] }) {
   if (runs.length === 0) {
     return <p className="text-muted-foreground p-3 text-sm">No runs yet.</p>;
@@ -41,7 +45,7 @@ export function ImportRunsTable({ runs }: { runs: ImportRun[] }) {
       <TableHeader>
         <TableRow>
           <TableHead>Status</TableHead>
-          <TableHead>File</TableHead>
+          <TableHead>Source</TableHead>
           <TableHead className="text-right">Rows</TableHead>
           {COUNTS.map(([key, label]) => (
             <TableHead key={key} className="text-right">
@@ -62,8 +66,9 @@ export function ImportRunsTable({ runs }: { runs: ImportRun[] }) {
 }
 
 function RunRow({ run }: { run: ImportRun }) {
+  // Clamped: a run that fails before it starts can be stamped by two clocks (app and database).
   const duration = run.finishedAt
-    ? new Date(run.finishedAt).getTime() - new Date(run.createdAt).getTime()
+    ? Math.max(0, new Date(run.finishedAt).getTime() - new Date(run.createdAt).getTime())
     : null;
   const problems = run.error || run.errors.length > 0;
   return (
@@ -72,7 +77,7 @@ function RunRow({ run }: { run: ImportRun }) {
         <TableCell>
           <TransferStatusBadge status={run.status} />
         </TableCell>
-        <TableCell className="max-w-56 truncate" title={run.filename ?? undefined}>
+        <TableCell className="max-w-72 truncate" title={run.filename ?? undefined}>
           {run.filename ?? <span className="text-muted-foreground">—</span>}
         </TableCell>
         <TableCell className="text-right tabular-nums">{run.total}</TableCell>
@@ -101,7 +106,9 @@ function RunRow({ run }: { run: ImportRun }) {
         <TableRow>
           <TableCell colSpan={COUNTS.length + 5} className="pt-0 whitespace-normal">
             <div className="grid gap-0.5 text-xs">
-              {run.error && <p className="text-destructive">{run.error}</p>}
+              {run.error && (
+                <p className="text-destructive break-words whitespace-pre-line">{run.error}</p>
+              )}
               {run.errors.map((e, i) => (
                 <p key={i}>
                   <span className="text-muted-foreground tabular-nums">Row {e.row}: </span>

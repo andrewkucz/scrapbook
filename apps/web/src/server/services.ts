@@ -16,6 +16,7 @@ import {
   accountRefreshJob,
   autoEnrichJob,
   digestsJob,
+  scheduledImportsJob,
   destinationSendJob,
   evalJob,
   importJob,
@@ -54,6 +55,7 @@ function createServices() {
     importJob(scopeFor),
     autoEnrichJob(scopeFor, enrichJobDeps),
     digestsJob(db, enrichJobDeps),
+    scheduledImportsJob(db, enrichJobDeps),
     ...workspaceExportJobs(db, scopeFor, exportDeps),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {

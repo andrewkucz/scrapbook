@@ -6,7 +6,13 @@ import {
   csvTable,
   exportCountsLabel,
   formatBytes,
+  headerRowsFrom,
+  headersFromRows,
   importFileProblem,
+  importFormatLabel,
+  importerUpdateInput,
+  providerFromUrl,
+  sourceUrlProblem,
   importRunSummary,
   isTransferPending,
   moveColumn,
@@ -24,6 +30,71 @@ describe("import files", () => {
     expect(importFileProblem({ name: "big.csv", size: MAX_IMPORT_BYTES + 1 })).toBe(
       "big.csv is 5.0 MB; the limit is 5.0 MB.",
     );
+  });
+});
+
+describe("importer sources", () => {
+  it("checks the source URL", () => {
+    expect(sourceUrlProblem("")).toBe("Enter the URL to fetch.");
+    expect(sourceUrlProblem("not a url")).toBe("Not a URL.");
+    expect(sourceUrlProblem("ftp://example.com/a")).toBe("Only http and https URLs.");
+    expect(sourceUrlProblem(" http://127.0.0.1:8080/items ")).toBeNull();
+    expect(sourceUrlProblem("https://api.example.com/v1/items?page=1")).toBeNull();
+  });
+  it("derives a provider from the host", () => {
+    expect(providerFromUrl("https://www.Example.com/x")).toBe("example.com");
+    expect(providerFromUrl("https://api.example.com/x")).toBe("api.example.com");
+    expect(providerFromUrl("http://127.0.0.1:9000/a")).toBe("127.0.0.1");
+    expect(providerFromUrl("nope")).toBeNull();
+  });
+  it("turns header rows into a record and back", () => {
+    expect(headersFromRows([])).toBeUndefined();
+    expect(headersFromRows([{ key: " ", value: "x" }])).toBeUndefined();
+    expect(
+      headersFromRows([
+        { key: " Accept ", value: "application/json" },
+        { key: "", value: "dropped" },
+        { key: "X-Page", value: "" },
+      ]),
+    ).toEqual({ Accept: "application/json", "X-Page": "" });
+    expect(headerRowsFrom({ Accept: "application/json" })).toEqual([
+      { key: "Accept", value: "application/json" },
+    ]);
+    expect(headerRowsFrom(null)).toEqual([]);
+  });
+  it("labels formats", () => {
+    expect(importFormatLabel("csv")).toBe("CSV");
+    expect(importFormatLabel("json")).toBe("JSON");
+    expect(importFormatLabel("api")).toBe("API");
+  });
+  it("builds the full update input with a patch", () => {
+    const importer = {
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "Feed",
+      typeId: "00000000-0000-4000-8000-000000000002",
+      typeName: "Things",
+      format: "api",
+      rows: "data.items",
+      source: { url: "https://example.com/a", headers: { Accept: "application/json" } },
+      accountId: null,
+      schedule: "off",
+      mapping: '{"title": row.title}',
+      matchField: "id",
+      lastRun: null,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    } as const;
+    expect(importerUpdateInput(importer, { schedule: "daily" })).toEqual({
+      id: importer.id,
+      name: "Feed",
+      typeId: importer.typeId,
+      format: "api",
+      mapping: '{"title": row.title}',
+      matchField: "id",
+      rows: "data.items",
+      source: importer.source,
+      accountId: null,
+      schedule: "daily",
+    });
   });
 });
 

@@ -1,0 +1,192 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8608902f-054d-481e-8002-007454d244e1",
+  "prevIds": [
+    "f9cfe08a-c540-4036-b3b9-ec628bf4b0b5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "importers",
+        "rows_path"
+      ],
+      "writes": [
+        "s|col|public.importers.rows_path",
+        "n|col|public.importers.rows_path",
+        "e|col|public.importers.rows_path"
+      ],
+      "reads": [
+        "n|tbl|public.importers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "importers",
+        "source"
+      ],
+      "writes": [
+        "s|col|public.importers.source",
+        "n|col|public.importers.source",
+        "e|col|public.importers.source"
+      ],
+      "reads": [
+        "n|tbl|public.importers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "importers",
+        "account_id"
+      ],
+      "writes": [
+        "s|col|public.importers.account_id",
+        "n|col|public.importers.account_id",
+        "e|col|public.importers.account_id"
+      ],
+      "reads": [
+        "n|tbl|public.importers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "importers",
+        "schedule"
+      ],
+      "writes": [
+        "s|col|public.importers.schedule",
+        "n|col|public.importers.schedule",
+        "e|col|public.importers.schedule"
+      ],
+      "reads": [
+        "n|tbl|public.importers",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "importers"
+      ],
+      "writes": [
+        "s|fk|public.importers.importers_account_id_accounts_id_fkey",
+        "n|fk|public.importers.importers_account_id_accounts_id_fkey",
+        "e|fk|public.importers.importers_account_id_accounts_id_fkey",
+        "n|con|public.importers.importers_account_id_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.importers",
+        "n|sch|public",
+        "n|tbl|public.accounts",
+        "n|sch|public",
+        "n|col|public.importers.account_id",
+        "n|col|public.accounts.id",
+        "e|uniqueness|public.accounts.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "importers",
+        "name": "rows_path",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "importers",
+        "name": "source",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "importers",
+        "name": "account_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "importers",
+        "name": "schedule",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'off'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "importers",
+        "name": "importers_account_id_accounts_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "account_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "accounts",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

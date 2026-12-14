@@ -533,11 +533,20 @@ export const importers = pgTable(
     typeId: uuid("type_id")
       .notNull()
       .references(() => typeDefs.id, { onDelete: "cascade" }),
+    /** `csv` | `json` | `api` (ADR 0029). */
     format: text("format").notNull().default("csv"),
     /** JSONata over `{row, index, file}` → record data keyed by field key. */
     mapping: text("mapping").notNull(),
     /** Field key whose value identifies a row's record across runs. */
     matchField: text("match_field"),
+    /** JSON and API: JSONata selecting the array of rows from the document. */
+    rowsPath: text("rows_path"),
+    /** API: `{url, headers}` fetched with GET on each run. */
+    source: jsonb("source").$type<{ url: string; headers?: Record<string, string> }>(),
+    /** API: credentials, applied like connector requests. */
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
+    /** API: `off` | `hourly` | `daily`. */
+    schedule: text("schedule").notNull().default("off"),
     ...timestamps(),
   },
   (t) => [index("importers_ws_idx").on(t.workspaceId)],

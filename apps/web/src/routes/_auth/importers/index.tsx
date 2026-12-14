@@ -1,4 +1,5 @@
 import { buttonVariants } from "@scrapbook/ui/components/button";
+import { Badge } from "@scrapbook/ui/components/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@scrapbook/ui/components/empty";
 import {
   Table,
@@ -14,7 +15,7 @@ import { Plus } from "lucide-react";
 
 import { TransferStatusBadge } from "@/components/import-runs";
 import { POLL_MS } from "@/lib/integrations";
-import { importRunSummary, isTransferPending } from "@/lib/transfer";
+import { importFormatLabel, importRunSummary, isTransferPending } from "@/lib/transfer";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/importers/")({
@@ -39,17 +40,18 @@ function ImportersIndex() {
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        An importer turns another app's CSV export into records of a type, through a JSONata
-        mapping. With a match field, running it again on a newer export updates instead of
-        duplicating. Imports don't fire triggers.
+        An importer turns another app's CSV or JSON export, or an API that returns JSON, into
+        records of a type, through a JSONata mapping. With a match field, running it again on a
+        newer export updates instead of duplicating. API importers can run hourly or daily. Imports
+        don't fire triggers.
       </p>
       {importers.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>No importers yet</EmptyTitle>
             <EmptyDescription>
-              <Link to="/importers/new">Upload a CSV</Link> to get a suggested mapping from its
-              columns.
+              <Link to="/importers/new">Upload a file or fetch an API</Link> to get a suggested
+              mapping from its columns.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -59,6 +61,7 @@ function ImportersIndex() {
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
+                <TableHead>Source</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Match field</TableHead>
                 <TableHead>Last run</TableHead>
@@ -77,6 +80,20 @@ function ImportersIndex() {
                     </Link>
                   </TableCell>
                   <TableCell>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline">{importFormatLabel(i.format)}</Badge>
+                      {i.format === "api" && (
+                        <span
+                          className={
+                            i.schedule === "off" ? "text-muted-foreground text-xs" : "text-xs"
+                          }
+                        >
+                          {i.schedule === "off" ? "manual" : i.schedule}
+                        </span>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell>
                     {i.typeName ?? <span className="text-muted-foreground">Deleted type</span>}
                   </TableCell>
                   <TableCell>
@@ -90,7 +107,16 @@ function ImportersIndex() {
                     {i.lastRun ? (
                       <span className="flex flex-wrap items-center gap-2">
                         <TransferStatusBadge status={i.lastRun.status} />
-                        <span className="text-xs">{importRunSummary(i.lastRun)}</span>
+                        {i.lastRun.status === "failed" && i.lastRun.error ? (
+                          <span
+                            className="text-destructive max-w-64 truncate text-xs"
+                            title={i.lastRun.error}
+                          >
+                            {i.lastRun.error}
+                          </span>
+                        ) : (
+                          <span className="text-xs">{importRunSummary(i.lastRun)}</span>
+                        )}
                         <span className="text-muted-foreground text-xs">
                           {new Date(i.lastRun.createdAt).toLocaleString()}
                         </span>

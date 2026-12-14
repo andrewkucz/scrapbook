@@ -147,6 +147,8 @@ export function EnricherEditor({
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
+        // The "Add key" dialog's form is portalled, but its submit still bubbles here.
+        if (e.target !== e.currentTarget) return;
         if (canSave) save.mutate();
       }}
     >
