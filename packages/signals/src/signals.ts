@@ -10,7 +10,12 @@
  * Signals never block capture: each failure is recorded in `errors` and the rest still runs.
  */
 import { type FetchLike, type ScraperDefinition, isScraperError, run } from "@scrapeloom/core";
-import { oembed, pageMetadata } from "@scrapeloom/definitions";
+import {
+  definitions as scrapeloomDefinitions,
+  getDefinition,
+  oembed,
+  pageMetadata,
+} from "@scrapeloom/definitions";
 
 import oembedEndpointJson from "./definitions/oembed-endpoint.json" with { type: "json" };
 import oembedProvidersJson from "./definitions/oembed-providers.json" with { type: "json" };
@@ -204,4 +209,41 @@ export async function collectSignals(url: string, opts: CollectOptions = {}): Pr
   }
   if (!out.errors!.length) delete out.errors;
   return out;
+}
+
+// ---------- Any ScrapeLoom definition that takes just a URL (enrichers, ADR 0024) ----------
+
+/** Library definitions whose only required input is `url`. */
+export function urlDefinitions(): { name: string; description: string }[] {
+  return Object.values(scrapeloomDefinitions as Record<string, ScraperDefinition>)
+    .filter((d) => {
+      const inputs = d.inputs as { required?: string[]; properties?: Record<string, unknown> };
+      const required = inputs.required ?? [];
+      return required.length === 1 && required[0] === "url";
+    })
+    .map((d) => ({ name: d.name, description: d.description ?? "" }))
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Runs a library definition on a URL. Throws with ScrapeLoom's message on failure. */
+export async function runUrlDefinition(
+  name: string,
+  url: string,
+  opts: { fetch?: FetchFn; timeoutMs?: number; userAgent?: string } = {},
+): Promise<unknown> {
+  const def = getDefinition(name) as ScraperDefinition | undefined;
+  if (!def) throw new Error(`Unknown ScrapeLoom definition "${name}"`);
+  try {
+    return await run(def, {
+      inputs: { url },
+      fetch: (opts.fetch ?? globalThis.fetch) as FetchLike,
+      fetchOptions: {
+        headers: { "user-agent": opts.userAgent ?? DEFAULT_USER_AGENT },
+        signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
+      },
+      validateOutput: false,
+    });
+  } catch (e) {
+    throw new Error(errorMessage(e));
+  }
 }

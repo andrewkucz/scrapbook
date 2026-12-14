@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fdaf4789-5627-4e79-b9d7-4f078dadf133",
+  "prevIds": [
+    "cba84e91-a6c5-4e1d-8050-8e2c421970d1"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "enrichers",
+        "auto"
+      ],
+      "writes": [
+        "s|col|public.enrichers.auto",
+        "n|col|public.enrichers.auto",
+        "e|col|public.enrichers.auto"
+      ],
+      "reads": [
+        "n|tbl|public.enrichers",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "enrichers",
+        "name": "auto",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'off'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

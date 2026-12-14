@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
+import { AddTraitButton, TraitUpdatesNotice } from "@/components/trait-diff-dialog";
 import { TypeEditor } from "@/components/type-editor";
 import { orpc } from "@/utils/orpc";
 
@@ -20,5 +21,12 @@ function EditType() {
   const { typeId } = Route.useParams();
   const { data: type } = useSuspenseQuery(orpc.types.get.queryOptions({ input: { id: typeId } }));
   // Remount when the saved version changes so the editor starts from fresh data.
-  return <TypeEditor key={`${type.id}-${type.version}-${type.updatedAt}`} type={type} />;
+  return (
+    <TypeEditor
+      key={`${type.id}-${type.version}-${type.updatedAt}`}
+      type={type}
+      notices={<TraitUpdatesNotice typeId={type.id} />}
+      actions={<AddTraitButton typeId={type.id} />}
+    />
+  );
 }

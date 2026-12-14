@@ -39,6 +39,7 @@ import { type RouteRow, type RouteTree, automaticRecordMap, loadRouteTree } from
 import { evaluateRules, rememberHost, ruleContext } from "./rules";
 import { WorkspaceScope } from "./scope";
 import { fireTriggers } from "./triggers";
+import { queueAutoEnrich } from "./auto-enrich";
 import { getWorkspace, listWorkspaces } from "./workspaces";
 
 export const INBOX_PROCESS_JOB = "inbox.process";
@@ -201,11 +202,20 @@ async function enqueueProcess(scope: WorkspaceScope, id: string, deps: InboxDeps
  */
 export async function captureInboxItem(
   scope: WorkspaceScope,
-  input: { url?: string | null; text?: string | null; source?: Record<string, unknown> },
+  input: {
+    url?: string | null;
+    text?: string | null;
+    source?: Record<string, unknown>;
+    /** Take the url from the text when none is given (default). Email turns this off. */
+    urlFromText?: boolean;
+  },
   deps: InboxDeps,
 ): Promise<InboxItem> {
   const text = input.text?.trim() || null;
-  const rawUrl = extractUrl(input.url?.trim() || null) ?? input.url?.trim() ?? extractUrl(text);
+  const rawUrl =
+    extractUrl(input.url?.trim() || null) ??
+    (input.url?.trim() || null) ??
+    (input.urlFromText === false ? null : extractUrl(text));
   if (!rawUrl && !text) throw new ValidationError("Send a url or text");
   const normalizedUrl = rawUrl ? normalizeCapturedUrl(rawUrl) : null;
   const duplicate = await findDuplicate(scope, normalizedUrl, null);
@@ -544,6 +554,7 @@ async function createRecordFor(
     source,
   });
   await fireTriggers(scope, null, record, deps);
+  await queueAutoEnrich(scope, deps.jobs, record);
   return record.id;
 }
 
@@ -684,6 +695,7 @@ async function decideProposal(
         status: "done",
       });
       await fireTriggers(scope, null, record, deps);
+      await queueAutoEnrich(scope, deps.jobs, record);
     } else {
       await scope.update(schema.inboxItems, item.id, { ...decided, status: "done" });
       const run = await sendToDestination(

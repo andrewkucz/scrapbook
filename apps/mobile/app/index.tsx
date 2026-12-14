@@ -17,6 +17,7 @@ import { router } from "expo-router";
 import { useEffect } from "react";
 import { Alert, View } from "react-native";
 
+import { DashboardSections } from "@/components/dashboard";
 import { authClient } from "@/lib/auth-client";
 import { usePendingCaptures } from "@/lib/capture-queue";
 import { errorCode, errorMessage } from "@/lib/errors";
@@ -99,6 +100,8 @@ export default function HomeScreen() {
     <View className="flex-1">
       <Host style={{ flex: 1 }}>
         <Form modifiers={[refreshable(refresh)]}>
+          <DashboardSections />
+
           <Section>
             <Button
               onPress={() => router.push("/inbox")}

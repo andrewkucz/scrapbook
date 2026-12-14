@@ -1,0 +1,25 @@
+Message-ID: <fwd-1@example.test>
+From: Pat Example <pat@example.test>
+To: save@inbox.example.test
+Subject: Fwd: things to look at
+Date: Sat, 12 Dec 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+
+Have a look:
+https://example.com/one
+https://example.org/two?utm_source=newsletter
+
+Unsubscribe: https://lists.example.net/unsubscribe?u=1
+
+--b1
+Content-Type: text/html; charset=utf-8
+
+<p>Have a look: <a href="https://example.com/one">one</a> and
+<a href="https://example.org/two?utm_source=newsletter">two</a></p>
+<img src="https://example.com/pixel.gif">
+<p><a href="https://lists.example.net/unsubscribe?u=1">Unsubscribe</a> | <a href="mailto:pat@example.test">mail</a></p>
+--b1--

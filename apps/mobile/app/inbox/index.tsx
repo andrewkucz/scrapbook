@@ -38,7 +38,9 @@ import {
   INBOX_POLL_MS,
   INBOX_STATUS_COLOR,
   INBOX_STATUS_LABEL,
+  agentName,
   inboxTitle,
+  proposalLine,
   suggestionLine,
 } from "@/lib/inbox";
 import { orpc, queryClient } from "@/lib/orpc";
@@ -146,7 +148,9 @@ export default function InboxScreen() {
   }
 
   function itemRow(item: InboxItem) {
-    const suggestion = suggestionLine(item, routeById);
+    // Agent proposals have no routes: only accept or dismiss, on the item's screen.
+    const agent = agentName(item);
+    const suggestion = item.proposal ? proposalLine(item) : suggestionLine(item, routeById);
     const status = item.status === "failed" && item.error ? `Failed: ${item.error}` : null;
     return (
       <Button
@@ -157,7 +161,10 @@ export default function InboxScreen() {
           <VStack alignment="leading" spacing={2}>
             <Text modifiers={[lineLimit(1)]}>{inboxTitle(item)}</Text>
             <Text modifiers={[secondary, subheadline, lineLimit(1)]}>
-              {[item.title ? item.host : null, relativeTime(item.createdAt)]
+              {[
+                agent ? `Agent: ${agent}` : item.title ? item.host : null,
+                relativeTime(item.createdAt),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </Text>

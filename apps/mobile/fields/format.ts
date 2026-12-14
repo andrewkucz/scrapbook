@@ -7,6 +7,7 @@ import {
   type TypeSettings,
 } from "@scrapbook/fields/defs";
 
+import { geoPoint, geoText } from "./geo";
 import { asText } from "./label";
 
 /** A value as one short line of text, for list rows. */
@@ -39,6 +40,12 @@ export function formatValue(field: FieldDef, value: unknown, record?: RecordItem
       }
       return asText(value);
     }
+    case "geo": {
+      const point = geoPoint(value);
+      return point ? (point.label ?? geoText(point)) : asText(value);
+    }
+    case "rank":
+      return typeof value === "number" ? `#${value}` : asText(value);
     default:
       return asText(value);
   }

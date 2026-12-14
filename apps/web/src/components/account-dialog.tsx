@@ -211,6 +211,15 @@ function CredentialFields({
 const EMPTY: Secrets = { value: "", name: "", in: "header", username: "" };
 
 /**
+ * What an account is added for: a connector, or anything else with a provider key and the
+ * schemes its key uses (e.g. an enricher preset).
+ */
+export type AccountTarget = Pick<
+  Connector,
+  "id" | "provider" | "name" | "kind" | "securitySchemes" | "oauth"
+>;
+
+/**
  * Add an account for a connector's provider, or edit one (`account`). Editing changes the
  * label and can replace the credential; the stored one is never shown.
  */
@@ -220,7 +229,7 @@ export function AccountDialog({
   open,
   onOpenChange,
 }: {
-  connector: Connector;
+  connector: AccountTarget;
   account?: Account;
   open: boolean;
   onOpenChange: (open: boolean) => void;

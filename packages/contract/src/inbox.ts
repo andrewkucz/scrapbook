@@ -369,6 +369,34 @@ const inbox = {
         .refine((v) => !!(v.url?.trim() || v.text?.trim()), "Send a url or text"),
     )
     .output(inboxItemSchema),
+  /**
+   * Inbound email (ADR 0028): raw MIME from a mail relay (e.g. a Cloudflare Email Worker).
+   * The recipient's local part is the purpose (`source.purpose` for rules); `purpose+key@`
+   * picks the workspace. Never fails on content: a rejected sender returns `accepted: false`.
+   */
+  email: oc
+    .route({
+      method: "POST",
+      path: "/inbox/email",
+      tags: ["inbox"],
+      summary: "Receive an email into the inbox",
+    })
+    .input(
+      z.object({
+        raw: z.string().min(1).max(30_000_000),
+        /** Envelope recipient; defaults to the message's first To/Cc address. */
+        to: z.string().max(320).nullish(),
+      }),
+    )
+    .output(
+      z.object({
+        accepted: z.boolean(),
+        reason: z.string().nullable(),
+        purpose: z.string(),
+        workspaceId: z.uuid().nullable(),
+        items: z.array(inboxItemSchema),
+      }),
+    ),
   list: oc
     .route({ method: "GET", path: "/inbox", tags: ["inbox"], summary: "List inbox items" })
     .input(

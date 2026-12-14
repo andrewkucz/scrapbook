@@ -32,6 +32,8 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { agentName } from "@/lib/agents";
+import { emailSource } from "@/lib/email";
 import { errorMessage } from "@/lib/errors";
 import {
   canDecide,
@@ -49,8 +51,9 @@ import { wantsSightings } from "@/lib/learning";
 import { client, orpc } from "@/utils/orpc";
 
 import { ConfirmDialog } from "./confirm-dialog";
-import { DecidedByBadge, InboxStatusBadge } from "./inbox-badges";
+import { AgentBadge, DecidedByBadge, EmailBadge, InboxStatusBadge } from "./inbox-badges";
 import { RunStatusBadge } from "./integration-badges";
+import { ProposalDetails, ProposalTriage } from "./proposal";
 import { Sightings } from "./sightings";
 
 /** Puts a changed item into every cached inbox query, then refreshes lists, counts and logs. */
@@ -82,7 +85,11 @@ export function useInboxActions() {
       client.inbox.decide(input),
     onSuccess: async (item, input) => {
       if (input.remember) toast.success(`Added a rule for ${item.host ?? "this host"}`);
-      if (item.status === "failed") toast.error(item.error ?? "Applying the route failed");
+      if (item.status === "failed") {
+        toast.error(
+          item.error ?? (item.proposal ? "Accepting failed" : "Applying the route failed"),
+        );
+      }
       await updated(item);
     },
     onError,
@@ -145,6 +152,9 @@ export function InboxItemCard({
   const routeById = new Map(routes.map((r) => [r.id, r]));
   const applied = item.routeId ? routeById.get(item.routeId) : undefined;
   const title = itemTitle(item);
+  const proposal = item.proposal;
+  const agent = agentName(item.source);
+  const email = emailSource(item.source);
 
   return (
     <article
@@ -183,6 +193,8 @@ export function InboxItemCard({
               </span>
             )}
             <InboxStatusBadge status={item.status} />
+            {agent && <AgentBadge name={agent} />}
+            {email && <EmailBadge email={email} />}
           </div>
           {item.url && (
             <a
@@ -206,10 +218,26 @@ export function InboxItemCard({
         <ItemMenu item={item} actions={actions} onDeleted={onDeleted} />
       </header>
 
-      {item.text && item.text !== item.url && (
-        <p className="text-muted-foreground line-clamp-3 whitespace-pre-line">{item.text}</p>
+      {proposal ? (
+        <>
+          {item.text && (
+            <blockquote
+              className="text-muted-foreground border-l-2 pl-2 whitespace-pre-line"
+              title="The agent's note"
+            >
+              {item.text}
+            </blockquote>
+          )}
+          <ProposalDetails item={item} proposal={proposal} />
+        </>
+      ) : (
+        <>
+          {item.text && item.text !== item.url && (
+            <p className="text-muted-foreground line-clamp-3 whitespace-pre-line">{item.text}</p>
+          )}
+          <SignalSummary item={item} />
+        </>
       )}
-      <SignalSummary item={item} />
 
       {item.duplicateOf && (
         <Notice icon={<Copy />}>
@@ -224,7 +252,7 @@ export function InboxItemCard({
           ({item.duplicateOf.status}).
         </Notice>
       )}
-      {item.otherWorkspace && item.status !== "done" && (
+      {item.otherWorkspace && !proposal && item.status !== "done" && (
         <Notice icon={<ArrowRightLeft />}>
           <span className="flex flex-wrap items-center gap-2">
             <span>
@@ -258,7 +286,11 @@ export function InboxItemCard({
       {item.status === "failed" && item.error && (
         <Alert variant="destructive">
           <TriangleAlert />
-          <AlertTitle>Applying {applied ? routePathLabel(applied) : "the route"} failed</AlertTitle>
+          <AlertTitle>
+            {proposal
+              ? "Accepting the proposal failed"
+              : `Applying ${applied ? routePathLabel(applied) : "the route"} failed`}
+          </AlertTitle>
           <AlertDescription className="break-words whitespace-pre-line">
             {item.error}
             {item.runId && (
@@ -274,9 +306,12 @@ export function InboxItemCard({
       )}
       {item.status === "done" && <Outcome item={item} applied={applied} />}
 
-      {canDecide(item.status) && (
-        <Triage item={item} routes={routes} selected={selected} actions={actions} />
-      )}
+      {canDecide(item.status) &&
+        (proposal ? (
+          <ProposalTriage item={item} proposal={proposal} selected={selected} actions={actions} />
+        ) : (
+          <Triage item={item} routes={routes} selected={selected} actions={actions} />
+        ))}
     </article>
   );
 }
@@ -335,12 +370,16 @@ function SignalSummary({ item }: { item: InboxItem }) {
 function Outcome({ item, applied }: { item: InboxItem; applied: Route | undefined }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-      <span>
-        <span className="text-muted-foreground">Routed to </span>
-        <strong>
-          {applied ? routePathLabel(applied) : item.routeId ? "(deleted route)" : "Just save"}
-        </strong>
-      </span>
+      {item.proposal ? (
+        <strong>Accepted</strong>
+      ) : (
+        <span>
+          <span className="text-muted-foreground">Routed to </span>
+          <strong>
+            {applied ? routePathLabel(applied) : item.routeId ? "(deleted route)" : "Just save"}
+          </strong>
+        </span>
+      )}
       {item.recordId && (
         <Link
           to="/records/$recordId"
@@ -399,12 +438,14 @@ function ItemMenu({
             >
               Details and signals
             </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={actions.reprocess.isPending}
-              onClick={() => actions.reprocess.mutate(item.id)}
-            >
-              <RefreshCw /> Reprocess
-            </DropdownMenuItem>
+            {!item.proposal && (
+              <DropdownMenuItem
+                disabled={actions.reprocess.isPending}
+                onClick={() => actions.reprocess.mutate(item.id)}
+              >
+                <RefreshCw /> Reprocess
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => setConfirm(true)}>
               <Trash2 /> Delete

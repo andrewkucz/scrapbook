@@ -59,23 +59,32 @@ const updatedColumn: Column = {
 
 const EMPTY: RecordItem[] = [];
 
-/** Records of one type; sorting and paging happen on the server. */
+/**
+ * Records of one type; sorting and paging happen on the server. `fields` picks the columns
+ * (a saved view's shown fields); by default every visible field.
+ */
 export function RecordsTable({
   type,
+  fields,
   records,
   sort,
   onSort,
   onOpen,
 }: {
   type: TypeDef;
+  fields?: FieldDef[];
   records: RecordItem[] | undefined;
   sort: SortState;
   onSort: (sort: SortState) => void;
   onOpen: (record: RecordItem) => void;
 }) {
   const columns = useMemo(
-    () => [validColumn, ...type.fields.filter((f) => !f.hidden).map(fieldColumn), updatedColumn],
-    [type.fields],
+    () => [
+      validColumn,
+      ...(fields ?? type.fields.filter((f) => !f.hidden)).map(fieldColumn),
+      updatedColumn,
+    ],
+    [fields, type.fields],
   );
   const table = useTable({ features, columns, data: records ?? EMPTY, getRowId: (r) => r.id });
 

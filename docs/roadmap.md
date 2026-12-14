@@ -55,18 +55,65 @@ Each phase aims at the shortest path to daily use, not completeness.
 - As built: [0020](decisions/0020-outbound-automation.md)
 - **Done when** a record changing state reaches another system without a click, and the exact request can be replayed by hand.
 
+## Phase 6 — View kinds ✅
+
+- Saved views per type, bound to fields by kind: table, list, gallery, board (status/select), calendar (date), map (geo), ranked (rank)
+- New field kinds: `geo` (lat/lng/label, map links) and `rank` (manual order)
+- Drag to move board cards, reschedule, and rerank; each is an ordinary record update that fires triggers
+- Web: dnd-kit, FullCalendar, MapLibre with OpenFreeMap; iOS shows the same views natively
+- As built: [0021](decisions/0021-view-kinds.md)
+- **Done when** a type with a status, a date or a location gets a board, calendar or map without code.
+
+## Phase 7 — Agents (MCP) ✅
+
+- Workspace-bound agent tokens; hidden workspaces need explicit opt-in
+- Read-only MCP server at `/api/mcp`: `list_types`, `search_records`, `get_record`
+- Proposal-only writes: `propose_record`, `propose_action` land in triage; nothing runs until accepted
+- As built: [0022](decisions/0022-agent-access-mcp.md)
+- **Done when** an assistant can answer from the hub and suggest additions that wait for one tap.
+
+## Phase 8 — Import and export ✅
+
+- Re-runnable CSV importers (mapping suggested from headers, match field for updates, preview)
+- Exporters as JSONata mappings, with Goodreads and Letterboxd import-CSV templates (back-sync)
+- Whole-workspace export (JSON + CSV + Markdown zip), manual or scheduled daily/weekly
+- As built: [0023](decisions/0023-importers-exporters-workspace-export.md)
+- **Done when** another app's export comes in twice without duplicates, and the hub can produce another app's import file.
+
+## Phase 9 — Enrichers ✅
+
+- Enrichers as data: HTTP search/lookup or a ScrapeLoom definition, mapped to fields with JSONata
+- Presets: Open Library (no key), TMDB, Google Places, page metadata
+- Search → preview → apply per record, filling empty fields by default; refresh from the stored ref
+- As built: [0024](decisions/0024-enrichers.md)
+- **Done when** a record with only a title can be filled in from a source in a few taps, without code.
+
+## Phase 10 — Dashboard and trait updates ✅
+
+- Dashboard tiles as data: a type, a JSONata filter and sort, and a template (`records`, `count`), plus inbox health; `today` in the viewer's time zone
+- Trait update diffs: see which types use an older trait version, review add / update / adopt / remove per type, apply through a normal type update
+- As built: [0025](decisions/0025-dashboard-tiles-and-trait-diffs.md)
+- **Done when** the home page answers "what's due, what's in progress, how is the inbox doing" without code, and a trait change reaches its types only after review.
+
+## Phase 11 — Restore and auto-enrichment ✅
+
+- Restore a workspace export (zip or `workspace.json`) as a new workspace: fresh ids, references rewritten, accounts listed to reconnect; exports now also carry traits, connectors, enrichers, tiles and external refs
+- Enrichers can run on capture (`single` / `first`), filling empty fields in the background and noting the outcome on the record
+- As built: [0026](decisions/0026-workspace-restore.md), [0027](decisions/0027-auto-enrichment-on-capture.md)
+- **Done when** an export restores to a working copy in one step, and a captured link arrives already filled in when its source is unambiguous.
+
+## Phase 12 — Email intake and digests ✅
+
+- `POST /inbox/email` takes raw mail from a relay (Cloudflare Email Worker snippet in the ADR); `purpose[+workspace]@` sets `source.purpose` for rules and picks the workspace; `save@` splits links into items; sender allow-list; idempotent by Message-ID
+- Digests: chosen tiles, rendered daily or weekly in a time zone, sent through any destination (`digest.text` is Markdown)
+- As built: [0028](decisions/0028-email-intake.md)
+- **Done when** forwarding a mail to `save@` puts its links in the inbox, a `bills@` mail can be routed by a rule, and a morning digest arrives through a webhook.
+
 ## Later (unordered)
 
 - Destinations: VB, Google Calendar, Todoist
-- Enrichers bound to types (TMDB, OpenLibrary, Places)
-- View kinds: board, calendar, map, gallery, ranked
 - n8n sidecar
-- Trait update diffs: review and apply trait changes per type
-- Read-only MCP server, then proposal-only writes ([0008](decisions/0008-agent-positioning-system-of-record.md))
-- Configurable importers (any CSV/export/API → field mapping, re-runnable)
-- Email intake (purpose addresses like `bills@` and `save@`, where the address acts as a routing hint), digests, back-sync exporters (Goodreads CSV)
-- Scheduled workspace export (JSON/CSV/Markdown)
-- Dashboard tiles defined as a query + template
+- JSON/API importer sources; off-site (S3) export target
 - Mirror and index integrated apps into the hub for unified search
 - Local daemon for jobs that need home LAN or local files
 - Far future: shareable **packs** (types, routes, rules, mappings, importers, ScrapeLoom definitions)

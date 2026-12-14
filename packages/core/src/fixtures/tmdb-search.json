@@ -1,0 +1,14 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "id": 42,
+      "media_type": "movie",
+      "title": "Example Feature",
+      "release_date": "2001-05-04",
+      "poster_path": "/p42.jpg"
+    },
+    { "id": 7, "media_type": "person", "name": "Someone" },
+    { "id": 99, "media_type": "tv", "name": "Example Series", "first_air_date": "2015-01-10" }
+  ]
+}

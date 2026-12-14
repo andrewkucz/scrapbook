@@ -1,0 +1,21 @@
+{
+  "numFound": 2,
+  "start": 0,
+  "docs": [
+    {
+      "key": "/works/OL100W",
+      "title": "The Example Work",
+      "author_name": ["Ada Example", "Bo Sample"],
+      "first_publish_year": 1999,
+      "cover_i": 12345,
+      "isbn": ["9780000000001", "0000000001"],
+      "number_of_pages_median": 320
+    },
+    {
+      "key": "/works/OL200W",
+      "title": "The Example Work (Annotated)",
+      "author_name": ["Ada Example"],
+      "first_publish_year": 2010
+    }
+  ]
+}

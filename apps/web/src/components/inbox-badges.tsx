@@ -1,8 +1,9 @@
 import type { InboxStatus } from "@scrapbook/contract";
 import { Badge } from "@scrapbook/ui/components/badge";
 import { cn } from "@scrapbook/ui/lib/utils";
-import { LoaderCircle } from "lucide-react";
+import { Bot, LoaderCircle, Mail } from "lucide-react";
 
+import { type EmailSource, emailLabel } from "@/lib/email";
 import type { DecidedBy } from "@/lib/inbox";
 
 const STATUS: Record<
@@ -37,6 +38,34 @@ export function DecidedByBadge({ by }: { by: DecidedBy }) {
   return (
     <Badge variant="outline" className={cn(DECIDED_BY[by].className)}>
       {DECIDED_BY[by].label}
+    </Badge>
+  );
+}
+
+/** Marks an item an agent proposed (ADR 0022), with the agent's name. */
+export function AgentBadge({ name }: { name: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className="border-emerald-500/50 text-emerald-700 dark:text-emerald-400"
+      title="Proposed by an agent; nothing happens until you accept it"
+    >
+      <Bot />
+      Agent: {name}
+    </Badge>
+  );
+}
+
+/** Marks an item that arrived by mail (ADR 0028): its purpose and sender. */
+export function EmailBadge({ email }: { email: EmailSource }) {
+  return (
+    <Badge
+      variant="outline"
+      className="max-w-72 border-amber-500/50 text-amber-700 dark:text-amber-400"
+      title={`${emailLabel(email)}. The purpose is source.purpose in rules.`}
+    >
+      <Mail />
+      <span className="truncate">{emailLabel(email)}</span>
     </Badge>
   );
 }

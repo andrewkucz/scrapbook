@@ -152,6 +152,9 @@ function toItem(
     issues: (row.issues ?? []) as RecordIssue[],
     relations,
     externalRefs,
+    ...(Array.isArray(row.source?.enrichment)
+      ? { enrichment: row.source.enrichment as RecordItem["enrichment"] }
+      : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

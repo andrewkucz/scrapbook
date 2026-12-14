@@ -53,6 +53,8 @@ export type MappingContext = {
     updatedAt: string;
   } | null;
   workspace: { key: string; name: string };
+  /** Set when a digest is being sent (ADR 0028): rendered tiles plus a Markdown `text`. */
+  digest?: Record<string, unknown>;
 };
 
 export async function mappingContext(
@@ -310,6 +312,17 @@ export async function previewMapping(
   return { context, ...mapped, ok: mapped.issues.length === 0 };
 }
 
+/** What a destination's mapping makes of a given context (digest previews). */
+export async function mapForDestination(
+  scope: WorkspaceScope,
+  destinationId: string,
+  context: MappingContext,
+  deps: IntegrationDeps = {},
+): Promise<{ input: unknown; issues: Issue[] }> {
+  const dest = await requireDestination(scope, destinationId);
+  return mapInput(scope, dest.actionId, dest.mapping, context, deps);
+}
+
 /** "Copy as curl": the request a send would make, with the secret replaced by placeholders. */
 export async function renderCurl(
   scope: WorkspaceScope,
@@ -359,7 +372,7 @@ function toRun(
     recordId: row.recordId,
     recordTitle: names.record ?? null,
     trigger: {
-      kind: trigger.kind === "url" ? "url" : "record",
+      kind: trigger.kind === "url" || trigger.kind === "digest" ? trigger.kind : "record",
       url: trigger.url ?? null,
       via: trigger.via ?? null,
     },
@@ -466,12 +479,16 @@ export async function sendToDestination(
     /** The inbox item whose decision started this send; a final failure flags it. */
     inboxItemId?: string | null;
     /** The automation trigger that started it. */
-    via?: { kind: "inbox" | "trigger"; id: string; name: string | null } | null;
+    via?: { kind: "inbox" | "trigger" | "digest"; id: string; name: string | null } | null;
+    /** A rendered digest; mappings see it as `digest`. */
+    digest?: Record<string, unknown> | null;
   },
   deps: DestinationDeps,
 ): Promise<Run> {
   const dest = await requireDestination(scope, input.id);
-  if (!input.recordId && !input.url) throw new ValidationError("Send a record or a URL");
+  if (!input.recordId && !input.url && !input.digest) {
+    throw new ValidationError("Send a record or a URL");
+  }
   if (input.recordId) await getRecord(scope, input.recordId);
   const row = await scope.insert(schema.actionRuns, {
     destinationId: dest.id,
@@ -485,7 +502,9 @@ export async function sendToDestination(
     trigger: {
       ...(input.recordId
         ? { kind: "record", url: input.url ?? null }
-        : { kind: "url", url: input.url }),
+        : input.digest
+          ? { kind: "digest", url: null, digest: input.digest }
+          : { kind: "url", url: input.url }),
       ...(input.via ? { via: input.via } : {}),
     },
     maxAttempts: SEND_RETRY_LIMIT + 1,
@@ -608,8 +627,9 @@ export async function executeRun(
 
   let context: MappingContext;
   try {
-    const trigger = run.trigger as { url?: string | null };
+    const trigger = run.trigger as { url?: string | null; digest?: Record<string, unknown> };
     context = await mappingContext(scope, { recordId: run.recordId, url: trigger.url });
+    if (trigger.digest) context = { ...context, digest: trigger.digest };
   } catch (e) {
     return fail(e instanceof NotFoundError ? "The record was deleted" : (e as Error).message);
   }

@@ -1,7 +1,8 @@
-import { Button, Form, Host, Label, Section, Text } from "@expo/ui/swift-ui";
+import { Button, Form, HStack, Host, Label, ProgressView, Section, Text } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, scrollDismissesKeyboard } from "@expo/ui/swift-ui/modifiers";
-import type { RecordItem, RecordRef, TypeDef } from "@scrapbook/contract";
+import type { Enricher, RecordItem, RecordRef, TypeDef } from "@scrapbook/contract";
 import { isEmptyValue, type FieldDef, type RecordData } from "@scrapbook/fields/defs";
+import { useQuery } from "@tanstack/react-query";
 import { Stack, router } from "expo-router";
 import { Fragment, useState } from "react";
 import { Alert, View } from "react-native";
@@ -12,6 +13,7 @@ import {
   SendProgressSection,
   useSendToDestination,
 } from "@/components/record-integrations";
+import { EnrichmentNotes } from "@/components/enrichment-notes";
 import { FieldFormContext, FieldWidget } from "@/fields";
 import { errorIssues, errorMessage, type FieldIssue } from "@/lib/errors";
 import { client, orpc, queryClient } from "@/lib/orpc";
@@ -35,15 +37,41 @@ function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** "Edit & accept" for an agent's proposal (ADR 0022): start from its data, accept on submit. */
+export interface ProposalAccept {
+  data: RecordData;
+  issues: FieldIssue[];
+  /** Accepts with the edited data; throws to keep the form open with the error. */
+  accept: (data: RecordData) => Promise<void>;
+}
+
+/** Whether an enricher can refresh this record: it has a stored external ref to look up. */
+function canRefresh(enricher: Enricher, record: RecordItem): boolean {
+  return Boolean(enricher.refField && !isEmptyValue(record.data[enricher.refField]));
+}
+
 /**
  * The generated form for a type (create when `record` is null, otherwise edit).
  * Saving is lenient: invalid data saves with `valid=false`, and its issues show next to the
  * fields and in a banner. Strict types reject instead; the error shows in the banner.
+ * With `proposal`, it's the form for accepting an agent's proposal instead of a create.
  */
-export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem | null }) {
+export function RecordForm({
+  type,
+  record,
+  proposal,
+}: {
+  type: TypeDef;
+  record: RecordItem | null;
+  proposal?: ProposalAccept;
+}) {
   const [saved, setSaved] = useState<RecordItem | null>(record);
-  const [values, setValues] = useState<RecordData>(() => initialValues(type, record));
-  const [baseline, setBaseline] = useState<RecordData>(() => initialValues(type, record));
+  const [values, setValues] = useState<RecordData>(() =>
+    proposal ? { ...proposal.data } : initialValues(type, record),
+  );
+  const [baseline, setBaseline] = useState<RecordData>(() =>
+    proposal ? { ...proposal.data } : initialValues(type, record),
+  );
   const [relationRefs, setRelationRefs] = useState<Record<string, RecordRef[]>>(
     () => record?.relations ?? {},
   );
@@ -51,6 +79,12 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; issues: FieldIssue[] } | null>(null);
   const sender = useSendToDestination(saved, (id) => void refreshExternalRefs(id));
+  const enrichers = useQuery({
+    ...orpc.enrichers.list.queryOptions({ input: { typeId: type.id } }),
+    enabled: Boolean(saved),
+  });
+  const [refreshing, setRefreshing] = useState<{ name: string; error?: string } | null>(null);
+  const busyRefreshing = Boolean(refreshing && refreshing.error === undefined);
 
   // Sends use the saved record, so they wait until edits are saved.
   const dirty = [...new Set([...Object.keys(values), ...Object.keys(baseline)])].some(
@@ -60,7 +94,7 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
   const visible = type.fields.filter((f) => !f.hidden);
   const hidden = type.fields.filter((f) => f.hidden);
   // A rejected save (strict type) shows its issues; otherwise the saved record's.
-  const issues = error ? error.issues : (saved?.issues ?? []);
+  const issues = error ? error.issues : (saved?.issues ?? proposal?.issues ?? []);
   const fieldName = (key: string | null) => type.fields.find((f) => f.key === key)?.name ?? key;
 
   function setValue(key: string, value: unknown) {
@@ -72,6 +106,12 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
     setPending(true);
     setError(null);
     try {
+      if (proposal) {
+        const data = Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmptyValue(v)));
+        await proposal.accept(data);
+        router.back();
+        return;
+      }
       let result: RecordItem;
       if (!saved) {
         const data = Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmptyValue(v)));
@@ -109,6 +149,25 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
       setSaved((prev) => (prev ? { ...prev, externalRefs: fresh.externalRefs } : prev));
     } catch {
       // The run succeeded; the linked item shows next time the record loads.
+    }
+  }
+
+  /** Looks the stored external ref up again and fills fields (no preview step). */
+  async function refreshFrom(enricher: Enricher) {
+    if (!saved || busyRefreshing) return;
+    setRefreshing({ name: enricher.name });
+    try {
+      const result = await client.enrichers.refresh({ id: enricher.id, recordId: saved.id });
+      setRefreshing(null);
+      const names = result.changed.map((key) => fieldName(key));
+      // The record screen remounts this form with the fresh record once it refetches.
+      await queryClient.invalidateQueries({ queryKey: orpc.records.key() });
+      Alert.alert(
+        names.length ? `Updated from ${enricher.name}` : "Nothing changed",
+        names.length ? names.join(", ") : `${enricher.name} had nothing new for this record.`,
+      );
+    } catch (e) {
+      setRefreshing({ name: enricher.name, error: errorMessage(e) });
     }
   }
 
@@ -150,7 +209,18 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
     );
   }
 
-  const title = saved ? (saved.title ?? "Untitled") : "New record";
+  const title = proposal ? "Edit & accept" : saved ? (saved.title ?? "Untitled") : "New record";
+  const enricherList = saved ? (enrichers.data ?? []) : [];
+
+  /** A capture-time enrichment found several matches: pick one in the reviewed flow. */
+  function pickMatch(enricherId: string) {
+    if (!saved) return;
+    if (!enricherList.some((e) => e.id === enricherId)) {
+      Alert.alert("Enricher not found", "It may have been deleted.");
+      return;
+    }
+    router.push({ pathname: "/enrich", params: { id: enricherId, recordId: saved.id } });
+  }
 
   return (
     <View className="flex-1">
@@ -174,8 +244,44 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
             </Stack.Toolbar.MenuAction>
           ))}
         </Stack.Toolbar.Menu>
+        <Stack.Toolbar.Menu
+          icon="wand.and.stars"
+          accessibilityLabel="Enrich"
+          title={dirty ? "Save your changes to enrich" : "Enrich from"}
+          hidden={enricherList.length === 0}
+          disabled={busyRefreshing}
+        >
+          {enricherList.flatMap((e) => {
+            const items = [
+              <Stack.Toolbar.MenuAction
+                key={e.id}
+                icon="magnifyingglass"
+                disabled={dirty}
+                onPress={() =>
+                  saved &&
+                  router.push({ pathname: "/enrich", params: { id: e.id, recordId: saved.id } })
+                }
+              >
+                {e.name}
+              </Stack.Toolbar.MenuAction>,
+            ];
+            if (saved && canRefresh(e, saved)) {
+              items.push(
+                <Stack.Toolbar.MenuAction
+                  key={`${e.id}:refresh`}
+                  icon="arrow.clockwise"
+                  disabled={dirty}
+                  onPress={() => void refreshFrom(e)}
+                >
+                  {`Refresh from ${e.name}`}
+                </Stack.Toolbar.MenuAction>,
+              );
+            }
+            return items;
+          })}
+        </Stack.Toolbar.Menu>
         <Stack.Toolbar.Button variant="done" disabled={pending} onPress={() => void save()}>
-          {pending ? "Saving…" : "Save"}
+          {proposal ? (pending ? "Accepting…" : "Accept") : pending ? "Saving…" : "Save"}
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
       <FieldFormContext
@@ -187,9 +293,33 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
         <Host style={{ flex: 1 }}>
           <Form modifiers={[scrollDismissesKeyboard("interactively")]}>
             <SendProgressSection progress={sender.progress} />
+            {refreshing ? (
+              <Section>
+                {refreshing.error === undefined ? (
+                  <HStack spacing={10}>
+                    <ProgressView />
+                    <Text>{`Refreshing from ${refreshing.name}…`}</Text>
+                  </HStack>
+                ) : (
+                  <>
+                    <Label
+                      title={`Couldn't refresh from ${refreshing.name}`}
+                      systemImage="xmark.octagon.fill"
+                      modifiers={[red]}
+                    />
+                    <Text modifiers={[footnote]}>{refreshing.error}</Text>
+                    <Button label="OK" onPress={() => setRefreshing(null)} />
+                  </>
+                )}
+              </Section>
+            ) : null}
             {error ? (
               <Section>
-                <Label title="Not saved" systemImage="xmark.octagon.fill" modifiers={[red]} />
+                <Label
+                  title={proposal ? "Not accepted" : "Not saved"}
+                  systemImage="xmark.octagon.fill"
+                  modifiers={[red]}
+                />
                 <Text modifiers={[footnote]}>{error.message}</Text>
                 {error.issues.map((i, n) => (
                   <Text key={n} modifiers={[footnote]}>
@@ -197,7 +327,25 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
                   </Text>
                 ))}
               </Section>
-            ) : saved && !saved.valid ? (
+            ) : proposal && proposal.issues.length > 0 ? (
+              <Section>
+                <Label
+                  title={
+                    type.settings.strict
+                      ? "Fix these to accept (strict type)"
+                      : "The proposed values need fixing"
+                  }
+                  systemImage="exclamationmark.triangle.fill"
+                  modifiers={[orange]}
+                />
+                {issues.map((i, n) => (
+                  <Text key={n} modifiers={[footnote]}>
+                    {i.field ? `${fieldName(i.field)}: ${i.message}` : i.message}
+                  </Text>
+                ))}
+              </Section>
+            ) : null}
+            {!error && saved && !saved.valid ? (
               <Section>
                 <Label
                   title="Saved, but needs fixing"
@@ -210,6 +358,14 @@ export function RecordForm({ type, record }: { type: TypeDef; record: RecordItem
                   </Text>
                 ))}
               </Section>
+            ) : null}
+
+            {saved ? (
+              <EnrichmentNotes
+                outcomes={saved.enrichment}
+                fields={type.fields}
+                onPick={dirty ? undefined : pickMatch}
+              />
             ) : null}
 
             <Section

@@ -48,3 +48,18 @@ export function suggestionLine(item: InboxItem, routes: Map<string, Route>): str
   const verb = s.needsApproval ? "Approve" : "Suggested";
   return `${verb}: ${routePath(route)} (${percent(s.confidence)})`;
 }
+
+/** The agent's name for items an agent proposed (ADR 0022), else null. */
+export function agentName(item: Pick<InboxItem, "source">): string | null {
+  if (item.source.kind !== "agent") return null;
+  return typeof item.source.agent === "string" && item.source.agent ? item.source.agent : "agent";
+}
+
+/** "Proposes a new Thing" / "Proposes a send to Somewhere", for a list row. */
+export function proposalLine(item: InboxItem): string | null {
+  const p = item.proposal;
+  if (!p) return null;
+  return p.kind === "record"
+    ? `Proposes a new ${p.typeName ?? "record"}`
+    : `Proposes a send to ${p.destinationName ?? "a destination"}`;
+}

@@ -20,7 +20,12 @@ import {
   typeMigrationJob,
   updateType,
 } from "./types";
-import { type Workspace, createWorkspace, ensureDefaultWorkspace } from "./workspaces";
+import {
+  type Workspace,
+  createWorkspace,
+  dropOrphanWorkspaceSchemas,
+  ensureDefaultWorkspace,
+} from "./workspaces";
 
 const db = createTestDb();
 afterAll(() => db.$client.end());
@@ -140,6 +145,21 @@ describe("workspace isolation", () => {
     expect(rows[0]).toEqual({ n: 0 });
   });
 
+  it("drops workspace schemas nobody owns, but never ones with tables", async () => {
+    await db.execute(sql.raw("create schema if not exists ws_orphan_views"));
+    await db.execute(sql.raw("create or replace view ws_orphan_views.v as select 1 as x"));
+    await db.execute(sql.raw("create schema if not exists ws_orphan_tables"));
+    await db.execute(sql.raw("create table if not exists ws_orphan_tables.t (x int)"));
+    const dropped = await dropOrphanWorkspaceSchemas(db);
+    expect(dropped).toContain("ws_orphan_views");
+    expect(dropped).not.toContain("ws_orphan_tables");
+    const left = await db.execute<{ n: string }>(
+      sql`select nspname as n from pg_namespace where nspname like 'ws\_orphan%'`,
+    );
+    expect(left.rows.map((r) => r.n)).toEqual(["ws_orphan_tables"]);
+    await db.execute(sql.raw("drop schema ws_orphan_tables cascade"));
+  });
+
   it("generates separate SQL views per workspace", async () => {
     const { rows: inA } = await db.execute<Record<string, unknown>>(
       sql.raw(`select _title from ws_iso_a.things`),
@@ -189,7 +209,7 @@ describe("types and records", () => {
     const [trackable] = await listTraits(c.scope);
     const fromTrait = type.fields.filter((f) => f.trait);
     expect(fromTrait.map((f) => f.key)).toEqual(["status", "started", "finished"]);
-    expect(fromTrait[0]!.trait).toEqual({ id: trackable!.id, version: 1 });
+    expect(fromTrait[0]!.trait).toEqual({ id: trackable!.id, version: 1, fieldId: "status" });
 
     const edited = await updateTrait(c.scope, trackable!.id, { name: "Trackable", fields: [] });
     expect(edited.version).toBe(2);

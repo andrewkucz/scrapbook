@@ -10,6 +10,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/errors";
+import { parseList } from "@/lib/workspace-settings";
 import { client } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/settings/workspace")({
@@ -41,6 +42,12 @@ function WorkspaceSettings({
   const [threshold, setThreshold] = useState(
     workspace.settings.autoApplyThreshold ?? DEFAULT_THRESHOLD,
   );
+  const [splitPurposes, setSplitPurposes] = useState(
+    (workspace.settings.emailSplitPurposes ?? ["save"]).join(", "),
+  );
+  const [allowedSenders, setAllowedSenders] = useState(
+    (workspace.settings.emailAllowedSenders ?? []).join("\n"),
+  );
 
   const save = useMutation({
     mutationFn: () =>
@@ -48,7 +55,13 @@ function WorkspaceSettings({
         id: workspace.id,
         name: name.trim(),
         icon: icon.trim() || null,
-        settings: { aiEnabled, hiddenFromSearch: hidden, autoApplyThreshold: threshold },
+        settings: {
+          aiEnabled,
+          hiddenFromSearch: hidden,
+          autoApplyThreshold: threshold,
+          emailSplitPurposes: parseList(splitPurposes).map((p) => p.toLowerCase()),
+          emailAllowedSenders: parseList(allowedSenders),
+        },
       }),
     onSuccess: async () => {
       toast.success("Workspace saved");
@@ -60,7 +73,12 @@ function WorkspaceSettings({
 
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
-      <h1 className="text-2xl font-semibold">Workspace settings</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Workspace settings</h1>
+        <Link to="/settings/export" className="text-muted-foreground text-sm underline">
+          Export and backup schedule
+        </Link>
+      </div>
       <Card>
         <CardHeader>
           <CardTitle>{workspace.name}</CardTitle>
@@ -153,6 +171,43 @@ function WorkspaceSettings({
                     decision log
                   </Link>
                   .
+                </p>
+              </div>
+            </fieldset>
+            <fieldset className="grid gap-3 border p-3">
+              <legend className="px-1 text-sm font-medium">Email</legend>
+              <p className="text-muted-foreground text-xs">
+                Mail relayed to <code className="text-foreground">POST /api/v1/inbox/email</code>{" "}
+                lands here when it's sent to{" "}
+                <code className="text-foreground">purpose+{workspace.key}@your-domain</code>. The
+                purpose (the part before <code>+</code>) is <code>source.purpose</code> in rules.
+              </p>
+              <div className="grid gap-1">
+                <Label htmlFor="ws-split">Purposes that split links</Label>
+                <Input
+                  id="ws-split"
+                  value={splitPurposes}
+                  placeholder="save"
+                  onChange={(e) => setSplitPurposes(e.target.value)}
+                />
+                <p className="text-muted-foreground text-xs">
+                  Mail to these purposes becomes one inbox item per link. Others stay one item with
+                  the mail's text. Comma-separated.
+                </p>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="ws-senders">Allowed senders</Label>
+                <textarea
+                  id="ws-senders"
+                  rows={3}
+                  value={allowedSenders}
+                  placeholder={"me@example.com\n*@example.org"}
+                  onChange={(e) => setAllowedSenders(e.target.value)}
+                  className="border-input bg-background rounded-md border px-3 py-2 font-mono text-sm"
+                />
+                <p className="text-muted-foreground text-xs">
+                  One per line: an address or <code>*@domain</code>. Empty accepts anyone; mail from
+                  others is dropped.
                 </p>
               </div>
             </fieldset>

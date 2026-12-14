@@ -16,12 +16,18 @@ import {
 import { z } from "zod";
 
 import { agentsContract } from "./agents";
+import { dashboardContract, digestsContract } from "./dashboard";
+import { enrichersContract } from "./enrichers";
+import { transferContract } from "./transfer";
 import { automationContract } from "./automation";
 import { inboxContract } from "./inbox";
 import { integrations } from "./integrations";
 import { viewsContract } from "./views";
 
 export * from "./agents";
+export * from "./dashboard";
+export * from "./enrichers";
+export * from "./transfer";
 export * from "./automation";
 export * from "./inbox";
 export * from "./integrations";
@@ -41,6 +47,14 @@ export const workspaceSchema = z.object({
     hiddenFromSearch: z.boolean().optional(),
     /** LLM picks at or above this confidence apply without triage (default 0.6). */
     autoApplyThreshold: z.number().optional(),
+    /** Scheduled whole-workspace export. */
+    exportSchedule: z.enum(["off", "daily", "weekly"]).optional(),
+    /** Scheduled exports kept (default 7). */
+    exportKeep: z.number().int().optional(),
+    /** Email purposes whose emails become one inbox item per link (default `["save"]`). */
+    emailSplitPurposes: z.array(z.string()).optional(),
+    /** Only accept email from these senders (`a@b.c` or `*@b.c`); empty = anyone. */
+    emailAllowedSenders: z.array(z.string()).optional(),
   }),
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
@@ -131,6 +145,26 @@ const workspaceSettingsInput = z.object({
   aiEnabled: z.boolean().optional(),
   hiddenFromSearch: z.boolean().optional(),
   autoApplyThreshold: z.number().min(0).max(1).optional(),
+  exportSchedule: z.enum(["off", "daily", "weekly"]).optional(),
+  exportKeep: z.number().int().min(1).max(100).optional(),
+  emailSplitPurposes: z
+    .array(
+      z
+        .string()
+        .regex(/^[a-z0-9._-]+$/i)
+        .max(64),
+    )
+    .max(50)
+    .optional(),
+  emailAllowedSenders: z
+    .array(
+      z
+        .string()
+        .regex(/^(\*|[^@\s]+)@[^@\s]+$/, "Use a@b.c or *@b.c")
+        .max(200),
+    )
+    .max(200)
+    .optional(),
 });
 
 const workspaces = {
@@ -170,6 +204,31 @@ const workspaces = {
       }),
     )
     .output(workspaceSchema),
+  /**
+   * Restores a workspace export (the zip, or its `workspace.json`) as a new workspace with
+   * fresh ids (ADR 0026). Accounts aren't in exports; what needs one is listed in `warnings`.
+   */
+  restore: oc
+    .route({
+      method: "POST",
+      path: "/workspaces/restore",
+      tags: ["workspaces"],
+      summary: "Restore a workspace export",
+    })
+    .input(
+      z.object({
+        file: z.file().max(200 * 1024 * 1024),
+        /** Defaults to "<exported name> (restored)". */
+        name: z.string().min(1).max(100).optional(),
+      }),
+    )
+    .output(
+      z.object({
+        workspace: workspaceSchema,
+        counts: z.record(z.string(), z.number().int()),
+        warnings: z.array(z.string()),
+      }),
+    ),
 };
 
 // ---------- Traits ----------
@@ -185,35 +244,61 @@ export const traitSchema = z.object({
 });
 export type Trait = z.infer<typeof traitSchema>;
 
+export const outdatedTraitSchema = z.object({
+  typeId: z.uuid(),
+  typeName: z.string(),
+  traitId: z.uuid(),
+  traitName: z.string(),
+  /** The oldest trait version among the type's copied fields. */
+  copiedVersion: z.number().int(),
+  version: z.number().int(),
+});
+export type OutdatedTrait = z.infer<typeof outdatedTraitSchema>;
+
+export const TRAIT_CHANGE_PROPS = [
+  "name",
+  "key",
+  "kind",
+  "options",
+  "required",
+  "description",
+] as const;
+
+export const traitChangeSchema = z.object({
+  /** Stable within a diff; pass back to `applyDiff`. */
+  id: z.string(),
+  /**
+   * `add`: the trait has a field the type lacks. `update`: the type's copy differs.
+   * `adopt`: the type has an untagged field with the same key; applying tags it and takes
+   * the trait's definition. `remove`: the type has a field from the trait the trait dropped.
+   */
+  change: z.enum(["add", "update", "adopt", "remove"]),
+  fieldKey: z.string(),
+  /** For `update` and `adopt`: which properties differ. */
+  props: z.array(z.enum(TRAIT_CHANGE_PROPS)),
+  /** The type's field (missing for `add`). */
+  before: fieldDefSchema.nullable(),
+  /** The field after applying (missing for `remove`). */
+  after: fieldDefSchema.nullable(),
+  /** Set when applying would fail or lose data, e.g. a kind change that can't convert. */
+  warning: z.string().nullable(),
+});
+export type TraitChange = z.infer<typeof traitChangeSchema>;
+
+export const traitDiffSchema = z.object({
+  trait: z.object({ id: z.uuid(), name: z.string(), version: z.number().int() }),
+  type: z.object({ id: z.uuid(), name: z.string() }),
+  /** Null when the type has no fields from the trait yet. */
+  copiedVersion: z.number().int().nullable(),
+  changes: z.array(traitChangeSchema),
+});
+export type TraitDiff = z.infer<typeof traitDiffSchema>;
+
 const traitInput = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(500).nullish(),
   fields: fieldListInputSchema,
 });
-
-const traits = {
-  list: oc
-    .route({ method: "GET", path: "/traits", tags: ["traits"], summary: "List traits" })
-    .output(z.array(traitSchema)),
-  create: oc
-    .route({ method: "POST", path: "/traits", tags: ["traits"], summary: "Create a trait" })
-    .input(traitInput.extend({ key: keySchema.optional() }))
-    .output(traitSchema),
-  /** Bumps the version. Types that copied the trait keep their copy. */
-  update: oc
-    .route({
-      method: "PUT",
-      path: "/traits/{id}",
-      tags: ["traits"],
-      summary: "Edit a trait (new version)",
-    })
-    .input(traitInput.extend({ id: z.uuid() }))
-    .output(traitSchema),
-  delete: oc
-    .route({ method: "DELETE", path: "/traits/{id}", tags: ["traits"], summary: "Delete a trait" })
-    .input(z.object({ id: z.uuid() }))
-    .output(z.object({ ok: z.boolean() })),
-};
 
 // ---------- Types ----------
 
@@ -242,6 +327,79 @@ export const fieldChangeSchema = z.object({
   from: z.string().optional(),
   to: z.string().optional(),
 });
+
+const traits = {
+  list: oc
+    .route({ method: "GET", path: "/traits", tags: ["traits"], summary: "List traits" })
+    .output(z.array(traitSchema)),
+  create: oc
+    .route({ method: "POST", path: "/traits", tags: ["traits"], summary: "Create a trait" })
+    .input(traitInput.extend({ key: keySchema.optional() }))
+    .output(traitSchema),
+  /** Bumps the version. Types that copied the trait keep their copy. */
+  update: oc
+    .route({
+      method: "PUT",
+      path: "/traits/{id}",
+      tags: ["traits"],
+      summary: "Edit a trait (new version)",
+    })
+    .input(traitInput.extend({ id: z.uuid() }))
+    .output(traitSchema),
+  delete: oc
+    .route({ method: "DELETE", path: "/traits/{id}", tags: ["traits"], summary: "Delete a trait" })
+    .input(z.object({ id: z.uuid() }))
+    .output(z.object({ ok: z.boolean() })),
+  /** Types whose copy of a trait is older than the trait (ADR 0025). */
+  outdated: oc
+    .route({
+      method: "GET",
+      path: "/traits/outdated",
+      tags: ["traits"],
+      summary: "Types with trait updates",
+    })
+    .output(z.array(outdatedTraitSchema)),
+  /**
+   * What applying the trait's current fields to a type would change. Also works for a type
+   * that doesn't have the trait yet (every field is an `add`).
+   */
+  diff: oc
+    .route({
+      method: "GET",
+      path: "/traits/{traitId}/diff/{typeId}",
+      tags: ["traits"],
+      summary: "Diff a trait against a type",
+    })
+    .input(z.object({ traitId: z.uuid(), typeId: z.uuid() }))
+    .output(traitDiffSchema),
+  /**
+   * Applies the chosen changes through a normal type update (renames and kind changes
+   * migrate records). Every field from the trait is marked as reviewed at `version`, so
+   * changes left out stop showing as updates. 409 if the trait changed since `version`.
+   */
+  applyDiff: oc
+    .route({
+      method: "POST",
+      path: "/traits/{traitId}/diff/{typeId}",
+      tags: ["traits"],
+      summary: "Apply trait changes to a type",
+    })
+    .input(
+      z.object({
+        traitId: z.uuid(),
+        typeId: z.uuid(),
+        version: z.number().int(),
+        changeIds: z.array(z.string().max(80)).max(200),
+      }),
+    )
+    .output(
+      z.object({
+        type: typeDefSchema,
+        changes: z.array(fieldChangeSchema),
+        jobId: z.string().nullable(),
+      }),
+    ),
+};
 
 const types = {
   list: oc
@@ -334,6 +492,17 @@ export const recordRefSchema = z.object({
 });
 export type RecordRef = z.infer<typeof recordRefSchema>;
 
+/** One enricher's run when the record was captured (ADR 0027). */
+export const enrichmentOutcomeSchema = z.object({
+  enricherId: z.string(),
+  name: z.string(),
+  status: z.enum(["applied", "skipped", "failed"]),
+  changed: z.array(z.string()).optional(),
+  reason: z.string().optional(),
+  at: z.string(),
+});
+export type EnrichmentOutcome = z.infer<typeof enrichmentOutcomeSchema>;
+
 export const recordSchema = z.object({
   id: z.uuid(),
   typeId: z.uuid().nullable(),
@@ -353,6 +522,8 @@ export const recordSchema = z.object({
       origin: z.enum(["field", "action"]),
     }),
   ),
+  /** Automatic enrichment on capture, when it ran. */
+  enrichment: z.array(enrichmentOutcomeSchema).optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -438,6 +609,10 @@ export const contract = {
   ...automationContract,
   ...viewsContract,
   ...agentsContract,
+  ...dashboardContract,
+  ...digestsContract,
+  ...transferContract,
+  ...enrichersContract,
 };
 
 export type Contract = typeof contract;

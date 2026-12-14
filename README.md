@@ -7,14 +7,16 @@ A self-hosted data and integration hub: capture links from anywhere, classify an
 ```
 apps/
   web/          TanStack Start: UI, oRPC API (/api/rpc, /api/v1), Better Auth, pg-boss workers
-  mobile/       Expo (iOS only): capture, triage, lists
+  mobile/       Expo (iOS only): capture, triage, lists and views
 packages/
   contract/     oRPC contract shared by web, mobile and the OpenAPI spec
-  core/         kernel logic: workspace-scoped data access, jobs, types/records, destinations, inbox + classifier
+  core/         kernel logic: workspace-scoped data access, jobs, types/records, views, destinations,
+                inbox + classifier, triggers, agents, importers/exporters, enrichers
   db/           Drizzle kernel schema + migrations
   fields/       field-kind registry
   connectors/   ActionProvider contract + connectors
   signals/      URL normalization, short links, page signals (ScrapeLoom definitions)
+  mcp/          MCP server for agents (/api/mcp)
   auth/         Better Auth config (sessions, API keys, Expo)
   ui/           shared shadcn/ui components
   config/       shared tsconfig
@@ -59,6 +61,10 @@ curl -H "x-api-key: sb_…" -H 'content-type: application/json' \
 
 **Learning.** `/rules` suggests a rule once a host's items keep going to the same route (3+ items, 80% agreement over 90 days). An item's page shows where its URL has been **seen before**. With an OpenRouter key, **Decisions → Evals** replays past human decisions against a model (`CLASSIFIER_MODEL` or one you name) and reports accuracy and how often auto-apply would have been right; each case is one paid LLM call.
 
+### Email
+
+Forward or send mail to an address on a domain that relays to `POST /api/v1/inbox/email` (for example, a Cloudflare Email Worker; there's a snippet in [ADR 0028](docs/decisions/0028-email-intake.md)). The address's local part is a purpose that rules can route on (`source.purpose = "bills"`). Add `+<workspace key>` to pick a workspace, as in `bills+home@…`. `save@` turns each link in the mail into its own inbox item. Other purposes keep the mail as one item with its text. You can limit senders per workspace.
+
 ## Sending to another app (destinations)
 
 1. **Connectors → Add connector**: paste an OpenAPI spec URL (e.g. Recitree's `https://recitree.akucz.com/api/openapi.json`). Its actions are listed on the connector page.
@@ -73,6 +79,47 @@ To try this without external services, point a connector at scrapbook's own spec
 - A **webhook connector** has one action that POSTs the destination's mapping output as JSON to its URL, with an `x-scrapbook-delivery` header (the run id, for idempotency). Give it an **HMAC signing secret** account to sign requests: `x-scrapbook-timestamp: <unix seconds>` and `x-scrapbook-signature: sha256=<hex HMAC-SHA256(secret, "<timestamp>.<body>")>`. Verify by recomputing over the raw body and rejecting old timestamps.
 - A **trigger** (`/triggers`) sends a record to a destination when a JSONata condition over `{record, previous, workspace}` becomes true: on create, or when an edit turns it from false to true (e.g. `record.data.status = "done"`). Edits that keep it true don't send again. Runs started by a trigger or an inbox route say so.
 - **Copy as curl** on a destination or the **Send to…** menu renders the exact request a send would make, with secrets as shell variables (`$API_KEY`, `$TOKEN`, `$SIGNATURE`).
+
+## Views
+
+A type's page shows its records as a table by default. **Add view** saves other ways to see them, each bound to fields by kind: a **board** (columns per status or select choice; drag cards between them), a **calendar** (a date field; drag to reschedule), a **gallery** (an image or URL field), a **map** (a location field), a **ranked** list (a rank field; drag to reorder) or a compact **list**. The iOS app shows the same saved views. Moving a card or rescheduling is an ordinary edit, so triggers fire on it.
+
+## Agents (MCP)
+
+**Workspace switcher → Agents** creates a token for the current workspace. Point any MCP client at `<app URL>/api/mcp` (streamable HTTP) with `Authorization: Bearer sbm_…`. Agents can `list_types`, `search_records` and `get_record`. With **Can propose**, they can also `propose_record` and `propose_action`, which land in the inbox as proposals. Nothing happens until you **Accept** (or **Edit & accept**) them. A token sees one workspace only, and workspaces hidden from search need an explicit opt-in.
+
+```json
+{
+  "mcpServers": {
+    "scrapbook": {
+      "url": "https://scrapbook.akucz.com/api/mcp",
+      "headers": { "Authorization": "Bearer sbm_…" }
+    }
+  }
+}
+```
+
+## Import and export
+
+- **Importers**: upload a CSV for a type. Scrapbook suggests a mapping from the headers (JSONata, e.g. ``{"rating": row.`My Rating`}``), converts text to each field's kind, and previews the first rows. With a **match field** (an id or URL column), importing the same export again updates changed rows instead of duplicating them. Imports don't fire triggers.
+- **Exporters**: render a type as a file another app imports, such as the Goodreads or Letterboxd import CSV templates (adjust the field keys) or "All fields". Each row is a JSONata mapping over the record, with an optional filter.
+- **Workspace export**: a zip of `workspace.json` (everything except credentials), one CSV per type, and one Markdown note per record (Obsidian-readable). Run one by hand or schedule it daily or weekly in workspace settings. Files go to `EXPORT_DIR`, a Docker volume in compose.
+
+## Enrichers
+
+An enricher fills a record's fields from an outside source. It is configured, not coded: an HTTP search and lookup (presets for Open Library, TMDB and Google Places), or a ScrapeLoom definition run on the record's URL. On a record, **Enrich** searches, shows each proposed change next to the current value (only empty fields are ticked by default), and applies what you pick. The pick is stored in an external ref field, so **Refresh** can look it up again later. Keys for TMDB and Places live in accounts, like connector keys.
+
+## Dashboard
+
+The home page is made of tiles. A tile lists or counts records of one type that match a JSONata filter, for example `record.data.due <= today`, and can show one line per record from a template. An inbox tile shows what's waiting and how recent items were routed: by rule, by the model or by hand. `today` uses your device's time zone.
+
+### Digests
+
+A digest sends some dashboard tiles on a schedule (daily or weekly, at a local hour) through any destination, such as a webhook to a notification service or an action that creates a to-do. The destination's mapping gets `digest.text` (Markdown) and `digest.tiles` (JSON). Empty digests are skipped unless you send one by hand.
+
+## Traits
+
+Types copy a trait's fields when they're created, and editing a trait never changes a type on its own. When a trait has a newer version, its types show an update. You review the changes per type and apply the ones you want. Renames and kind changes migrate existing records. The same review lets you add a trait to an existing type.
 
 ## Commands
 

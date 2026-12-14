@@ -1,18 +1,24 @@
 import type { InboxItem } from "@scrapbook/contract";
 import { Button } from "@scrapbook/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@scrapbook/ui/components/collapsible";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@scrapbook/ui/components/empty";
 import { Input } from "@scrapbook/ui/components/input";
 import { Textarea } from "@scrapbook/ui/components/textarea";
 import { cn } from "@scrapbook/ui/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Inbox, Search } from "lucide-react";
+import { Bot, ChevronDown, Inbox, Mail, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { InboxItemCard } from "@/components/inbox-item-card";
 import { Pager } from "@/components/pager";
 import { RuleSuggestionsBanner } from "@/components/rule-suggestions";
+import { filterProposals, proposalTypeIds } from "@/lib/agents";
 import { errorMessage } from "@/lib/errors";
 import {
   INBOX_PAGE_SIZE,
@@ -34,9 +40,18 @@ export const Route = createFileRoute("/_auth/inbox/")({
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) =>
     Promise.all([
-      context.queryClient.ensureQueryData(
-        orpc.inbox.list.queryOptions({ input: inboxListInput(deps) }),
-      ),
+      context.queryClient
+        .ensureQueryData(orpc.inbox.list.queryOptions({ input: inboxListInput(deps) }))
+        .then((list) =>
+          // Record proposals render with their type's fields.
+          Promise.all(
+            proposalTypeIds(list.items).map((id) =>
+              context.queryClient
+                .ensureQueryData(orpc.types.get.queryOptions({ input: { id } }))
+                .catch(() => null),
+            ),
+          ),
+        ),
       context.queryClient.ensureQueryData(orpc.routes.list.queryOptions()),
     ]),
   component: InboxPage,
@@ -84,7 +99,11 @@ function InboxPage() {
     refetchInterval: (q) => pollWhileNew(q.state.data?.items),
   });
   const routes = useQuery(orpc.routes.list.queryOptions());
-  const items = list.data?.items ?? [];
+  const loaded = list.data?.items ?? [];
+  // Client-side over the loaded page: proposals have no server-side filter.
+  const [proposalsOnly, setProposalsOnly] = useState(false);
+  const proposalCount = loaded.filter((i) => i.proposal).length;
+  const items = filterProposals(loaded, proposalsOnly);
   const capture = useCapture(search);
 
   // Paste anywhere on the page (outside a field) captures.
@@ -107,12 +126,23 @@ function InboxPage() {
 
   return (
     <div className="mx-auto grid w-full max-w-4xl content-start gap-4 p-4">
-      <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">Inbox</h1>
-        <span className="text-muted-foreground text-sm">
-          {tabCount(list.data?.counts, "open")} open
-        </span>
-      </div>
+      <Collapsible className="grid gap-4">
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-semibold">Inbox</h1>
+          <span className="text-muted-foreground text-sm">
+            {tabCount(list.data?.counts, "open")} open
+          </span>
+          <CollapsibleTrigger
+            render={<Button variant="ghost" size="sm" className="group ml-auto" />}
+          >
+            <Mail /> Email
+            <ChevronDown className="transition-transform group-data-[panel-open]:rotate-180" />
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent>
+          <EmailHelp workspaceKey={workspace?.key ?? "key"} />
+        </CollapsibleContent>
+      </Collapsible>
 
       <CaptureBox onCapture={(input) => capture.mutate(input)} pending={capture.isPending} />
       <RuleSuggestionsBanner />
@@ -152,6 +182,23 @@ function InboxPage() {
         />
       </div>
 
+      {(proposalCount > 0 || proposalsOnly) && (
+        <div className="flex items-center gap-2 text-xs">
+          <Button
+            size="xs"
+            variant={proposalsOnly ? "default" : "outline"}
+            aria-pressed={proposalsOnly}
+            onClick={() => setProposalsOnly((v) => !v)}
+          >
+            <Bot /> Agent proposals
+            <span className="tabular-nums opacity-70">{proposalCount}</span>
+          </Button>
+          <span className="text-muted-foreground">
+            {proposalsOnly ? "Showing only proposals on this page." : "on this page"}
+          </span>
+        </div>
+      )}
+
       {aiOff && tab === "open" && (
         <p className="text-muted-foreground text-xs">
           {me.ai.configured ? (
@@ -174,12 +221,18 @@ function InboxPage() {
           <EmptyHeader>
             <Inbox className="text-muted-foreground size-6" />
             <EmptyTitle>
-              {search.q ? "Nothing matches" : tab === "open" ? "Inbox zero" : "Nothing here"}
+              {search.q || proposalsOnly
+                ? "Nothing matches"
+                : tab === "open"
+                  ? "Inbox zero"
+                  : "Nothing here"}
             </EmptyTitle>
             <EmptyDescription>
-              {tab === "open" && !search.q
-                ? "Paste a URL anywhere on this page, share one from your phone, or POST it to the API."
-                : "Try another tab."}
+              {proposalsOnly
+                ? "No agent proposals on this page."
+                : tab === "open" && !search.q
+                  ? "Paste a URL anywhere on this page, share one from your phone, or POST it to the API."
+                  : "Try another tab."}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -208,9 +261,46 @@ function InboxPage() {
       {items.length > 0 && (
         <p className="text-muted-foreground text-xs">
           Keys: <kbd>j</kbd>/<kbd>k</kbd> select, <kbd>1</kbd>–<kbd>9</kbd> route, <kbd>s</kbd> just
-          save, <kbd>x</kbd> dismiss.
+          save, <kbd>x</kbd> dismiss. Agent proposals only take <kbd>x</kbd>; accept them with a
+          click.
         </p>
       )}
+    </div>
+  );
+}
+
+/** How mail reaches the inbox (ADR 0028), tucked behind the "Email" button. */
+function EmailHelp({ workspaceKey }: { workspaceKey: string }) {
+  return (
+    <div className="bg-muted/40 grid gap-1.5 border p-3 text-sm">
+      <p>
+        Mail sent to <code>purpose+{workspaceKey}@your-domain</code> and relayed to{" "}
+        <code>POST /api/v1/inbox/email</code> with an{" "}
+        <Link to="/settings/api-keys" className="underline underline-offset-2">
+          API key
+        </Link>{" "}
+        lands here.
+      </p>
+      <ul className="text-muted-foreground list-disc pl-5 text-xs">
+        <li>
+          The purpose is <code>source.purpose</code> in{" "}
+          <Link to="/rules" className="underline underline-offset-2">
+            rules
+          </Link>
+          , next to <code>source.from</code> and <code>source.subject</code>.
+        </li>
+        <li>
+          Mail to <code>save</code> (or another split purpose) turns each link into its own item;
+          other purposes give one item with the mail's text.
+        </li>
+      </ul>
+      <p className="text-muted-foreground text-xs">
+        Split purposes and allowed senders are in{" "}
+        <Link to="/settings/workspace" className="underline underline-offset-2">
+          Settings → Workspace
+        </Link>
+        .
+      </p>
     </div>
   );
 }

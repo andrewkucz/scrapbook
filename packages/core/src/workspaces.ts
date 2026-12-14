@@ -54,7 +54,41 @@ async function setUpWorkspace(db: Database, workspace: Workspace) {
 
 /** Boot step: brings every workspace up to date (view schemas, first-time seeds). */
 export async function setUpAllWorkspaces(db: Database) {
-  for (const w of await db.select().from(schema.workspaces)) await setUpWorkspace(db, w);
+  const all = await db.select().from(schema.workspaces);
+  for (const w of all) await setUpWorkspace(db, w);
+  await dropOrphanWorkspaceSchemas(db, new Set(all.map((w) => workspaceSchemaName(w.key))));
+}
+
+/**
+ * Drops `ws_*` schemas no workspace owns (left behind when a user and their workspaces are
+ * deleted by cascade). Only schemas holding nothing but views are touched, so hand-made
+ * tables are never lost.
+ */
+export async function dropOrphanWorkspaceSchemas(
+  db: Database,
+  owned?: Set<string>,
+): Promise<string[]> {
+  const keep =
+    owned ??
+    new Set(
+      (await db.select({ key: schema.workspaces.key }).from(schema.workspaces)).map((w) =>
+        workspaceSchemaName(w.key),
+      ),
+    );
+  const result = await db.execute<{ name: string; others: number }>(sql`
+    select n.nspname as name,
+           count(c.oid) filter (where c.relkind <> 'v')::int as others
+    from pg_namespace n
+    left join pg_class c on c.relnamespace = n.oid
+    where n.nspname like 'ws\_%'
+    group by n.nspname`);
+  const dropped: string[] = [];
+  for (const row of result.rows) {
+    if (keep.has(row.name) || row.others > 0) continue;
+    await db.execute(sql.raw(`drop schema ${quoteIdent(row.name)} cascade`));
+    dropped.push(row.name);
+  }
+  return dropped;
 }
 
 /**

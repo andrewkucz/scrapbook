@@ -39,7 +39,14 @@ export default function RecordScreen() {
   const untyped = !isNew && record.data && !record.data.typeId;
 
   if (ready) {
-    return <RecordForm key={id} type={type.data} record={isNew ? null : (record.data ?? null)} />;
+    // Keyed by `updatedAt` so a change made elsewhere (an enrichment) reloads the form.
+    return (
+      <RecordForm
+        key={`${id}:${record.data?.updatedAt ?? ""}`}
+        type={type.data}
+        record={isNew ? null : (record.data ?? null)}
+      />
+    );
   }
   if (untyped && record.data) return <UntypedRecord record={record.data} />;
 

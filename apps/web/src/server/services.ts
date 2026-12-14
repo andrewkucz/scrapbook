@@ -14,8 +14,12 @@ import {
   SecretBox,
   WorkspaceScope,
   accountRefreshJob,
+  autoEnrichJob,
+  digestsJob,
   destinationSendJob,
   evalJob,
+  importJob,
+  workspaceExportJobs,
   inboxProcessJob,
   setUpAllWorkspaces,
   systemJobs,
@@ -34,21 +38,41 @@ function createServices() {
   const llm = ENV.OPENROUTER_API_KEY
     ? { apiKey: ENV.OPENROUTER_API_KEY, model: classifierModel }
     : null;
+  const exportDeps: { exportDir: string; jobs?: JobRuntime } = {
+    exportDir: ENV.EXPORT_DIR || "./data/exports",
+  };
   // The inbox job queues destination sends, so it needs the runtime it runs in.
   const inboxDeps: InboxDeps = { box, llm };
+  // Auto enrichment and digests queue sends, so they also get the runtime.
+  const enrichJobDeps: { box: SecretBox; jobs?: JobRuntime } = { box };
   const kernelJobs = [
     typeMigrationJob(scopeFor),
     destinationSendJob(scopeFor, { box }),
     accountRefreshJob(db, box),
     inboxProcessJob(scopeFor, inboxDeps),
     evalJob(scopeFor, { llm }),
+    importJob(scopeFor),
+    autoEnrichJob(scopeFor, enrichJobDeps),
+    digestsJob(db, enrichJobDeps),
+    ...workspaceExportJobs(db, scopeFor, exportDeps),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
     connectionString: ENV.DATABASE_URL,
     work: ENV.JOBS_ENABLED !== false,
   });
   inboxDeps.jobs = jobs;
-  return { db, auth, jobs, box, appUrl: ENV.BETTER_AUTH_URL, llm, classifierModel };
+  enrichJobDeps.jobs = jobs;
+  exportDeps.jobs = jobs;
+  return {
+    db,
+    auth,
+    jobs,
+    box,
+    appUrl: ENV.BETTER_AUTH_URL,
+    llm,
+    classifierModel,
+    exportDir: exportDeps.exportDir,
+  };
 }
 
 type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };
@@ -56,7 +80,7 @@ type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };
 const g = globalThis as typeof globalThis & { __scrapbook?: Services };
 const services: Services = (g.__scrapbook ??= createServices());
 
-export const { db, auth, jobs, box, appUrl } = services;
+export const { db, auth, jobs, box, appUrl, exportDir } = services;
 
 /** Kernel migrations live in packages/db; resolved from the web app's working directory. */
 export const migrationsFolder =

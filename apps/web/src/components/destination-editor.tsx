@@ -605,7 +605,7 @@ function PreviewOutput({
 }
 
 /** Search records by title (within `typeId` when set) and pick one. */
-function RecordPicker({
+export function RecordPicker({
   typeId,
   value,
   onChange,

@@ -2,7 +2,13 @@ import type { TypeDef } from "@scrapbook/contract";
 import { Alert, AlertDescription, AlertTitle } from "@scrapbook/ui/components/alert";
 import { Badge } from "@scrapbook/ui/components/badge";
 import { Button } from "@scrapbook/ui/components/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@scrapbook/ui/components/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@scrapbook/ui/components/card";
 import { Checkbox } from "@scrapbook/ui/components/checkbox";
 import { Input } from "@scrapbook/ui/components/input";
 import { Label } from "@scrapbook/ui/components/label";
@@ -12,7 +18,7 @@ import { FIELD_KIND_INFO, type FieldDef, KEY_PATTERN, toKey } from "@scrapbook/f
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/errors";
@@ -42,8 +48,19 @@ function describeChange(c: FieldChange): string {
   }
 }
 
-/** Create (no `type`) or edit a type: name, icon, key, traits, fields and settings. */
-export function TypeEditor({ type }: { type?: TypeDef }) {
+/**
+ * Create (no `type`) or edit a type: name, icon, key, traits, fields and settings.
+ * `notices` show under the heading; `actions` sit next to the Fields title.
+ */
+export function TypeEditor({
+  type,
+  notices,
+  actions,
+}: {
+  type?: TypeDef;
+  notices?: ReactNode;
+  actions?: ReactNode;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const traits = useQuery(orpc.traits.list.queryOptions());
@@ -197,6 +214,7 @@ export function TypeEditor({ type }: { type?: TypeDef }) {
           </Link>
         )}
       </div>
+      {notices}
 
       <Card>
         <CardHeader>
@@ -315,6 +333,7 @@ export function TypeEditor({ type }: { type?: TypeDef }) {
       <Card>
         <CardHeader>
           <CardTitle>Fields</CardTitle>
+          {actions && <CardAction>{actions}</CardAction>}
         </CardHeader>
         <CardContent className="grid gap-3">
           {traitFields.length > 0 && (

@@ -112,7 +112,11 @@ function RunPage() {
               <code className="text-xs">{run.actionId}</code>
             </Fact>
             <Fact label="Sent">
-              {run.trigger.kind === "record" ? "Record " : "URL "}
+              {run.trigger.kind === "record"
+                ? "Record "
+                : run.trigger.kind === "digest"
+                  ? "Digest "
+                  : "URL "}
               <RunTarget run={run} />
               {run.recordId && run.trigger.url && (
                 <span className="text-muted-foreground"> ({run.trigger.url})</span>

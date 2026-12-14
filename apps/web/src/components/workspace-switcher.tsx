@@ -146,6 +146,12 @@ export default function WorkspaceSwitcher() {
           <DropdownMenuItem onClick={() => void navigate({ to: "/settings/workspace" })}>
             Workspace settings
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void navigate({ to: "/settings/agents" })}>
+            Agents
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void navigate({ to: "/settings/export" })}>
+            Export workspace
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />

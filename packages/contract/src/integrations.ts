@@ -458,11 +458,15 @@ export const runSchema = z.object({
   recordId: z.uuid().nullable(),
   recordTitle: z.string().nullable(),
   trigger: z.object({
-    kind: z.enum(["record", "url"]),
+    kind: z.enum(["record", "url", "digest"]),
     url: z.string().nullish(),
-    /** What started it besides a person: an inbox decision or an automation trigger. */
+    /** What started it besides a person: an inbox decision, an automation trigger or a digest. */
     via: z
-      .object({ kind: z.enum(["inbox", "trigger"]), id: z.uuid(), name: z.string().nullable() })
+      .object({
+        kind: z.enum(["inbox", "trigger", "digest"]),
+        id: z.uuid(),
+        name: z.string().nullable(),
+      })
       .nullish(),
   }),
   status: runStatusSchema,

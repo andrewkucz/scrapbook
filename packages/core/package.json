@@ -17,8 +17,10 @@
     "@scrapbook/signals": "workspace:*",
     "arctic": "catalog:",
     "drizzle-orm": "catalog:",
+    "fflate": "catalog:",
     "pg": "catalog:",
     "pg-boss": "catalog:",
+    "postal-mime": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

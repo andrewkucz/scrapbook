@@ -1,4 +1,4 @@
-import type { RecordItem } from "@scrapbook/contract";
+import type { RecordItem, TypeDef } from "@scrapbook/contract";
 import { Badge } from "@scrapbook/ui/components/badge";
 import {
   keepPreviousData,
@@ -7,13 +7,16 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ExternalLink } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { cn } from "@scrapbook/ui/lib/utils";
+import { CircleAlert, ExternalLink, Wand2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
+import { EnrichMenu } from "@/components/enrich-flow";
 import Loader from "@/components/loader";
 import { RecordForm } from "@/components/record-form";
 import { RunsTable } from "@/components/runs-table";
 import { SendRecordMenu } from "@/components/send-to-destination";
+import { enrichmentNote } from "@/lib/auto-enrichment";
 import { isPending, pollWhilePending } from "@/lib/integrations";
 import { orpc } from "@/utils/orpc";
 
@@ -42,6 +45,7 @@ function RecordPage() {
     ...orpc.types.get.queryOptions({ input: { id: record.typeId ?? "" } }),
     enabled: !!record.typeId,
   });
+  const [enrichWith, setEnrichWith] = useState<string | null>(null);
 
   return (
     <div className="mx-auto grid w-full max-w-2xl content-start gap-4 p-4">
@@ -57,6 +61,14 @@ function RecordPage() {
               {type.data.icon} {type.data.name}
             </Link>
           )}
+          {type.data && (
+            <EnrichMenu
+              record={record}
+              type={type.data}
+              openId={enrichWith}
+              onOpenIdChange={setEnrichWith}
+            />
+          )}
           <SendRecordMenu recordId={record.id} typeId={record.typeId} />
         </span>
       </div>
@@ -64,19 +76,76 @@ function RecordPage() {
         Created {new Date(record.createdAt).toLocaleString()} · updated{" "}
         {new Date(record.updatedAt).toLocaleString()}
       </p>
+      {type.data && record.enrichment && record.enrichment.length > 0 && (
+        <EnrichmentNotes outcomes={record.enrichment} type={type.data} onPick={setEnrichWith} />
+      )}
       {!record.typeId ? (
         <pre className="bg-muted overflow-auto p-2 text-xs">
           {JSON.stringify(record.data, null, 2)}
         </pre>
       ) : type.data ? (
-        // Remount after a type edit so the form reflects the current fields.
-        <RecordForm key={`${record.id}-${type.data.version}`} type={type.data} record={record} />
+        // Remount after a type edit, or when the record changed on the server (an enrich, a
+        // refresh), so the form reflects the current fields and values.
+        <RecordForm
+          key={`${record.id}-${type.data.version}-${record.updatedAt}`}
+          type={type.data}
+          record={record}
+        />
       ) : (
         <Loader />
       )}
       <LinkedItems refs={record.externalRefs} />
       <RecordRuns recordId={record.id} />
     </div>
+  );
+}
+
+/** What automatic enrichment did when the record was captured (ADR 0027). */
+function EnrichmentNotes({
+  outcomes,
+  type,
+  onPick,
+}: {
+  outcomes: NonNullable<RecordItem["enrichment"]>;
+  type: TypeDef;
+  onPick: (enricherId: string) => void;
+}) {
+  return (
+    <ul className="text-muted-foreground grid gap-1 text-xs">
+      {outcomes.map((o) => {
+        const note = enrichmentNote(o, type.fields);
+        const Icon = note.tone === "failed" ? CircleAlert : Wand2;
+        return (
+          <li
+            key={o.enricherId}
+            className="flex items-start gap-1.5"
+            title={`On capture, ${new Date(o.at).toLocaleString()}`}
+          >
+            <Icon
+              className={cn(
+                "mt-px size-3.5 shrink-0",
+                note.tone === "failed" && "text-destructive",
+              )}
+            />
+            <span className="min-w-0 break-words">
+              {note.text}
+              {note.pick && (
+                <>
+                  {" — "}
+                  <button
+                    type="button"
+                    className="text-foreground underline underline-offset-2"
+                    onClick={() => onPick(o.enricherId)}
+                  >
+                    {note.pick}
+                  </button>
+                </>
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

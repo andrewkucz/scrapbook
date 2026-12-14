@@ -29,6 +29,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Alert } from "react-native";
 
+import { ProposalDecideSection, ProposalSections } from "@/components/proposal";
 import { errorMessage } from "@/lib/errors";
 import {
   INBOX_POLL_MS,
@@ -122,10 +123,12 @@ export default function InboxItemScreen() {
 
   const allRoutes = routes.data ?? [];
   const routeById = new Map<string, Route>(allRoutes.map((r) => [r.id, r]));
+  const proposal = item.proposal;
+  const open = item.status !== "done" && item.status !== "dismissed";
 
   return (
     <>
-      <Stack.Screen options={{ title: item.host ?? "Inbox item" }} />
+      <Stack.Screen options={{ title: proposal ? "Proposal" : (item.host ?? "Inbox item") }} />
       <Host style={{ flex: 1 }}>
         <Form modifiers={[refreshable(refresh)]}>
           {saved ? (
@@ -138,9 +141,21 @@ export default function InboxItemScreen() {
             </Section>
           ) : null}
 
-          <CapturedSection item={item} />
+          {proposal ? (
+            <ProposalSections item={item} proposal={proposal} />
+          ) : (
+            <CapturedSection item={item} />
+          )}
           <StatusSection item={item} routeById={routeById} />
-          {item.status === "done" || item.status === "dismissed" ? null : (
+          {!open ? null : proposal ? (
+            // Proposals only take accept or dismiss: no routes, "Just save" or "Remember".
+            <ProposalDecideSection
+              item={item}
+              proposal={proposal}
+              deciding={deciding}
+              onDecide={(d, label) => void decide(d, label)}
+            />
+          ) : (
             <DecideSection
               item={item}
               routes={allRoutes}
@@ -284,7 +299,9 @@ function StatusSection({ item, routeById }: { item: InboxItem; routeById: Map<st
           </HStack>
         </Button>
       ) : null}
-      {item.otherWorkspace ? <MoveSuggestion item={item} other={item.otherWorkspace} /> : null}
+      {item.otherWorkspace && !item.proposal ? (
+        <MoveSuggestion item={item} other={item.otherWorkspace} />
+      ) : null}
     </Section>
   );
 }

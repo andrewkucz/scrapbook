@@ -1,0 +1,87 @@
+[
+  {
+    "key": "openlibrary",
+    "name": "Open Library",
+    "description": "Open Library's catalog search (no key needed). Searches by the record's title and fills authors, year, cover and page count.",
+    "provider": "openlibrary",
+    "kind": "http",
+    "config": {
+      "search": {
+        "method": "GET",
+        "url": "https://openlibrary.org/search.json?q={query}&limit=10&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,subject",
+        "results": "docs",
+        "candidate": "{\n  \"id\": key,\n  \"title\": title,\n  \"subtitle\": $join(author_name, \", \") & ($exists(first_publish_year) ? \" · \" & first_publish_year : \"\"),\n  \"image\": $exists(cover_i) ? \"https://covers.openlibrary.org/b/id/\" & cover_i & \"-M.jpg\" : null,\n  \"url\": \"https://openlibrary.org\" & key\n}"
+      },
+      "linkTemplate": "https://openlibrary.org{id}"
+    },
+    "query": "record.title",
+    "mapping": "{\n  \"title\": payload.title,\n  \"author\": $join(payload.author_name, \", \"),\n  \"year\": payload.first_publish_year,\n  \"pages\": payload.number_of_pages_median,\n  \"isbn\": payload.isbn[0],\n  \"cover\": $exists(payload.cover_i) ? \"https://covers.openlibrary.org/b/id/\" & payload.cover_i & \"-L.jpg\" : null\n}",
+    "credential": null
+  },
+  {
+    "key": "tmdb",
+    "name": "TMDB",
+    "description": "The Movie Database: films and TV. Searches both, then looks the pick up for genres, runtime and poster.",
+    "provider": "tmdb",
+    "kind": "http",
+    "config": {
+      "search": {
+        "method": "GET",
+        "url": "https://api.themoviedb.org/3/search/multi?query={query}&include_adult=false",
+        "results": "results[media_type in [\"movie\", \"tv\"]]",
+        "candidate": "{\n  \"id\": media_type & \"/\" & id,\n  \"title\": $exists(title) ? title : name,\n  \"subtitle\": (media_type = \"tv\" ? \"TV\" : \"Film\") & \" · \" & $substring($exists(release_date) ? release_date : first_air_date, 0, 4),\n  \"image\": $exists(poster_path) ? \"https://image.tmdb.org/t/p/w185\" & poster_path : null\n}"
+      },
+      "lookup": {
+        "method": "GET",
+        "url": "https://api.themoviedb.org/3/{id}"
+      },
+      "linkTemplate": "https://www.themoviedb.org/{id}"
+    },
+    "query": "record.title",
+    "mapping": "{\n  \"title\": $exists(payload.title) ? payload.title : payload.name,\n  \"year\": $number($substring($exists(payload.release_date) ? payload.release_date : payload.first_air_date, 0, 4)),\n  \"overview\": payload.overview,\n  \"genres\": payload.genres.name,\n  \"runtime\": payload.runtime,\n  \"poster\": $exists(payload.poster_path) ? \"https://image.tmdb.org/t/p/w500\" & payload.poster_path : null\n}",
+    "credential": {
+      "type": "bearer",
+      "help": "Create an API Read Access Token at themoviedb.org → Settings → API, and add it as a bearer token."
+    }
+  },
+  {
+    "key": "google_places",
+    "name": "Google Places",
+    "description": "Google Places text search (Places API, new). Fills name, address, location, website and category.",
+    "provider": "google_places",
+    "kind": "http",
+    "config": {
+      "search": {
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "headers": {
+          "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.websiteUri,places.googleMapsUri,places.rating,places.priceLevel,places.primaryTypeDisplayName"
+        },
+        "body": "{\"textQuery\": query}",
+        "results": "places",
+        "candidate": "{\n  \"id\": id,\n  \"title\": displayName.text,\n  \"subtitle\": formattedAddress,\n  \"url\": googleMapsUri\n}"
+      },
+      "linkTemplate": "https://www.google.com/maps/place/?q=place_id:{id}"
+    },
+    "query": "record.title",
+    "mapping": "{\n  \"name\": payload.displayName.text,\n  \"address\": payload.formattedAddress,\n  \"location\": {\"lat\": payload.location.latitude, \"lng\": payload.location.longitude, \"label\": payload.displayName.text},\n  \"website\": payload.websiteUri,\n  \"category\": payload.primaryTypeDisplayName.text\n}",
+    "credential": {
+      "type": "apiKey",
+      "name": "X-Goog-Api-Key",
+      "help": "Create an API key with the Places API (New) enabled in Google Cloud, and add it as an API key header named X-Goog-Api-Key."
+    }
+  },
+  {
+    "key": "page_metadata",
+    "name": "Page metadata (ScrapeLoom)",
+    "description": "Reads the record's URL: title, description, image and site name from Open Graph, JSON-LD and meta tags. No key needed.",
+    "provider": "page",
+    "kind": "scrapeloom",
+    "config": {
+      "definition": "page-metadata"
+    },
+    "query": null,
+    "mapping": "{\n  \"title\": payload.title,\n  \"description\": payload.description,\n  \"image\": payload.image\n}",
+    "credential": null
+  }
+]

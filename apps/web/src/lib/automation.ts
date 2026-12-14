@@ -134,9 +134,13 @@ export function curlVariables(curl: string): string[] {
 
 export type RunOrigin =
   | { kind: "inbox"; label: string; to: "/inbox/$itemId"; params: { itemId: string } }
-  | { kind: "trigger"; label: string; to: "/triggers/$triggerId"; params: { triggerId: string } };
+  | { kind: "trigger"; label: string; to: "/triggers/$triggerId"; params: { triggerId: string } }
+  | { kind: "digest"; label: string; to: "/digests/$digestId"; params: { digestId: string } };
 
-/** "via inbox: <name>" or "via trigger: <name>", linked; null for a send a person started. */
+/**
+ * "via inbox: <name>", "via trigger: <name>" or "Digest: <name>", linked; null for a send a
+ * person started.
+ */
 export function runOrigin(trigger: Run["trigger"]): RunOrigin | null {
   const via = trigger.via;
   if (!via) return null;
@@ -146,6 +150,14 @@ export function runOrigin(trigger: Run["trigger"]): RunOrigin | null {
       label: `via inbox: ${via.name ?? "an item"}`,
       to: "/inbox/$itemId",
       params: { itemId: via.id },
+    };
+  }
+  if (via.kind === "digest") {
+    return {
+      kind: "digest",
+      label: `Digest: ${via.name ?? "deleted digest"}`,
+      to: "/digests/$digestId",
+      params: { digestId: via.id },
     };
   }
   return {

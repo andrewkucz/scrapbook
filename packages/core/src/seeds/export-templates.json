@@ -1,0 +1,38 @@
+[
+  {
+    "key": "all_fields_csv",
+    "name": "All fields (CSV)",
+    "description": "Title, then every field by key. Lists are joined with commas; other structured values are JSON.",
+    "format": "csv",
+    "mapping": "$merge([{\"title\": record.title}, record.data, {\"id\": record.id, \"created\": record.createdAt}])",
+    "filter": null,
+    "columns": null
+  },
+  {
+    "key": "goodreads_import_csv",
+    "name": "Goodreads import CSV",
+    "description": "Goodreads' library import format. Assumes fields with keys title, author, isbn (text or external ref), rating (1–5), status (want / reading / read), finished (date) and review. Adjust the keys to your type.",
+    "format": "csv",
+    "mapping": "{\n  \"Title\": $exists(record.data.title) ? record.data.title : record.title,\n  \"Author\": record.data.author,\n  \"ISBN\": $exists(record.data.isbn.id) ? record.data.isbn.id : record.data.isbn,\n  \"My Rating\": $exists(record.data.rating) ? $round(record.data.rating) : 0,\n  \"Exclusive Shelf\": record.data.status = \"read\" ? \"read\" : record.data.status = \"reading\" ? \"currently-reading\" : \"to-read\",\n  \"Date Read\": $exists(record.data.finished) ? $replace(record.data.finished, \"-\", \"/\") : \"\",\n  \"Date Added\": $replace($substring(record.createdAt, 0, 10), \"-\", \"/\"),\n  \"My Review\": record.data.review\n}",
+    "filter": null,
+    "columns": [
+      "Title",
+      "Author",
+      "ISBN",
+      "My Rating",
+      "Exclusive Shelf",
+      "Date Read",
+      "Date Added",
+      "My Review"
+    ]
+  },
+  {
+    "key": "letterboxd_import_csv",
+    "name": "Letterboxd import CSV",
+    "description": "Letterboxd's diary/watchlist import format. Assumes fields with keys title, year, rating (0.5–5), watched (date) and tmdb (external ref). Adjust the keys to your type.",
+    "format": "csv",
+    "mapping": "{\n  \"Title\": $exists(record.data.title) ? record.data.title : record.title,\n  \"Year\": record.data.year,\n  \"tmdbID\": record.data.tmdb.id,\n  \"Rating\": record.data.rating,\n  \"WatchedDate\": record.data.watched\n}",
+    "filter": null,
+    "columns": ["Title", "Year", "tmdbID", "Rating", "WatchedDate"]
+  }
+]

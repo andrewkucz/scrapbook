@@ -1,0 +1,1 @@
+ALTER TABLE "enrichers" ADD COLUMN "auto" text DEFAULT 'off' NOT NULL;

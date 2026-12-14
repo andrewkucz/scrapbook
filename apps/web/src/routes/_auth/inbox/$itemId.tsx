@@ -1,3 +1,4 @@
+import type { InboxItem } from "@scrapbook/contract";
 import { buttonVariants } from "@scrapbook/ui/components/button";
 import {
   Card,
@@ -24,12 +25,22 @@ export const Route = createFileRoute("/_auth/inbox/$itemId")({
       context.queryClient
         .ensureQueryData(orpc.inbox.get.queryOptions({ input: { id: params.itemId } }))
         .then((item) =>
-          // "Seen before", rendered with the page once processing is over.
-          wantsSightings(item.status, true)
-            ? context.queryClient.ensureQueryData(
-                orpc.inbox.sightings.queryOptions({ input: { id: item.id } }),
-              )
-            : null,
+          Promise.all([
+            // "Seen before", rendered with the page once processing is over.
+            wantsSightings(item.status, true)
+              ? context.queryClient.ensureQueryData(
+                  orpc.inbox.sightings.queryOptions({ input: { id: item.id } }),
+                )
+              : null,
+            // A record proposal renders with its type's fields.
+            item.proposal?.kind === "record"
+              ? context.queryClient
+                  .ensureQueryData(
+                    orpc.types.get.queryOptions({ input: { id: item.proposal.typeId } }),
+                  )
+                  .catch(() => null)
+              : null,
+          ]),
         ),
       context.queryClient.ensureQueryData(orpc.routes.list.queryOptions()),
       context.queryClient.ensureQueryData(
@@ -49,13 +60,6 @@ function InboxItemPage() {
     refetchInterval: (q) => pollWhileNew(q.state.data ? [q.state.data] : undefined),
   });
   const routes = useQuery(orpc.routes.list.queryOptions());
-  const decisions = useQuery({
-    ...orpc.decisions.list.queryOptions({
-      input: { inboxItemId: itemId, limit: 50, offset: 0 },
-    }),
-    // Classification logs a decision when processing ends.
-    refetchInterval: item.status === "new" ? 1500 : false,
-  });
 
   return (
     <div className="mx-auto grid w-full max-w-4xl content-start gap-4 p-4">
@@ -78,6 +82,40 @@ function InboxItemPage() {
         onDeleted={() => void navigate({ to: "/inbox" })}
       />
 
+      {item.proposal ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Proposal</CardTitle>
+            <CardDescription>
+              What the agent sent, as stored. Proposals skip rules and the classifier, and aren't
+              part of the decision log.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <JsonBlock value={{ proposal: item.proposal, note: item.text, source: item.source }} />
+          </CardContent>
+        </Card>
+      ) : (
+        <ClassificationDetails item={item} />
+      )}
+    </div>
+  );
+}
+
+/** How a captured item was classified: its decisions, signals and capture details. */
+function ClassificationDetails({ item }: { item: InboxItem }) {
+  const itemId = item.id;
+  const routes = useQuery(orpc.routes.list.queryOptions());
+  const decisions = useQuery({
+    ...orpc.decisions.list.queryOptions({
+      input: { inboxItemId: itemId, limit: 50, offset: 0 },
+    }),
+    // Classification logs a decision when processing ends.
+    refetchInterval: item.status === "new" ? 1500 : false,
+  });
+
+  return (
+    <>
       <Card>
         <CardHeader>
           <CardTitle>Decisions</CardTitle>
@@ -137,6 +175,6 @@ function InboxItemPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </>
   );
 }

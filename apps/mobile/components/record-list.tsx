@@ -3,36 +3,24 @@ import {
   ContentUnavailableView,
   HStack,
   Host,
-  Image,
   List,
   ProgressView,
   Section,
   Spacer,
-  Text,
   VStack,
 } from "@expo/ui/swift-ui";
-import {
-  font,
-  foregroundStyle,
-  frame,
-  lineLimit,
-  onAppear,
-  refreshable,
-} from "@expo/ui/swift-ui/modifiers";
+import { frame, onAppear, refreshable } from "@expo/ui/swift-ui/modifiers";
 import type { RecordItem, TypeDef } from "@scrapbook/contract";
 import type { FieldDef } from "@scrapbook/fields/defs";
 import { keepPreviousData, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
-import { router } from "expo-router";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
+import { RecordRow } from "@/components/record-row";
 import { summaryFields, summaryLine } from "@/fields/format";
-import { ImageThumbnail, imageUrl } from "@/fields/image";
+import { imageUrl } from "@/fields/image";
 import { errorMessage } from "@/lib/errors";
 import { client, orpc, queryClient } from "@/lib/orpc";
-
-const secondary = foregroundStyle({ type: "hierarchical", style: "secondary" });
-const primary = foregroundStyle({ type: "hierarchical", style: "primary" });
-const subheadline = font({ textStyle: "subheadline" });
 
 const PAGE_SIZE = 50;
 
@@ -49,14 +37,23 @@ export function RecordList({
   needsFixing,
   search,
   types,
+  sort,
+  summary,
+  header,
 }: {
   typeId?: string;
   needsFixing?: boolean;
   search: string;
   /** For summary fields (and the type name when listing across types). */
   types: TypeDef[];
+  /** A saved view's sort (`viewSort`); the server default otherwise. */
+  sort?: { sort: string; dir: "asc" | "desc" };
+  /** A saved view's shown fields, instead of the type's summary fields. */
+  summary?: FieldDef[];
+  /** Rows above the records (e.g. a saved view's issues), shown even when there are none. */
+  header?: ReactNode;
 }) {
-  const query = { typeId, needsFixing, search: search.trim() || undefined };
+  const query = { typeId, needsFixing, search: search.trim() || undefined, ...sort };
   const infinite = {
     input: (offset: number) => ({ ...query, limit: PAGE_SIZE, offset }),
     initialPageParam: 0,
@@ -126,27 +123,12 @@ export function RecordList({
 
   function row(record: RecordItem) {
     const type = record.typeId ? typeById.get(record.typeId) : undefined;
-    const summary = type ? summaryLine(record, summaryFields(type.fields, type.settings)) : "";
-    const subtitle = [typeId ? null : type?.name, summary].filter(Boolean).join(" · ");
+    const shown = summary ?? (type ? summaryFields(type.fields, type.settings) : []);
+    const line = summaryLine(record, shown);
+    const subtitle = [typeId ? null : type?.name, line].filter(Boolean).join(" · ");
     const imageField = record.typeId ? imageFieldByType.get(record.typeId) : undefined;
     const thumbnail = imageField ? imageUrl(record.data[imageField.key]) : undefined;
-    return (
-      <Button onPress={() => router.push(`/record/${record.id}`)} modifiers={[primary]}>
-        <HStack spacing={10}>
-          {thumbnail ? <ImageThumbnail key={thumbnail} url={thumbnail} size={40} /> : null}
-          <VStack alignment="leading" spacing={2}>
-            <Text modifiers={[lineLimit(1)]}>{record.title ?? "Untitled"}</Text>
-            {subtitle ? (
-              <Text modifiers={[secondary, subheadline, lineLimit(1)]}>{subtitle}</Text>
-            ) : null}
-          </VStack>
-          <Spacer />
-          {record.valid ? null : (
-            <Image systemName="exclamationmark.triangle.fill" color="orange" size={15} />
-          )}
-        </HStack>
-      </Button>
-    );
+    return <RecordRow record={record} subtitle={subtitle} thumbnail={thumbnail} />;
   }
 
   /** The last row while more pages remain: a spinner that loads the next page on appearing. */
@@ -190,7 +172,7 @@ export function RecordList({
               onPress={() => void records.refetch()}
             />
           </VStack>
-        ) : empty ? (
+        ) : empty && !header ? (
           <ContentUnavailableView
             title={search ? "No results" : needsFixing ? "Nothing to fix" : "No records yet"}
             systemImage={search ? "magnifyingglass" : needsFixing ? "checkmark.seal" : "tray"}
@@ -198,6 +180,7 @@ export function RecordList({
           />
         ) : (
           <List modifiers={[refreshable(refresh)]}>
+            {header}
             <Section>
               <List.ForEach
                 data={items}

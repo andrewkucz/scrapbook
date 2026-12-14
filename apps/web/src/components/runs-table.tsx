@@ -104,8 +104,9 @@ export function RunsTable({
 }
 
 /**
- * "via inbox: <route>" linking to the inbox item, or "via trigger: <name>" linking to the
- * trigger; `empty` for runs a person (or an API call) started.
+ * "via inbox: <route>" linking to the inbox item, "via trigger: <name>" linking to the
+ * trigger, or "Digest: <name>" linking to the digest; `empty` for runs a person (or an API
+ * call) started.
  */
 export function RunOriginLink({
   run,
@@ -118,19 +119,33 @@ export function RunOriginLink({
 }) {
   const origin = runOrigin(run.trigger);
   if (!origin) return <span className="text-muted-foreground">{empty}</span>;
-  return origin.kind === "inbox" ? (
-    <Link to={origin.to} params={origin.params} onClick={onClick} className="hover:underline">
-      {origin.label}
-    </Link>
-  ) : (
-    <Link to={origin.to} params={origin.params} onClick={onClick} className="hover:underline">
-      {origin.label}
-    </Link>
-  );
+  switch (origin.kind) {
+    case "inbox":
+      return (
+        <Link to={origin.to} params={origin.params} onClick={onClick} className="hover:underline">
+          {origin.label}
+        </Link>
+      );
+    case "digest":
+      return (
+        <Link to={origin.to} params={origin.params} onClick={onClick} className="hover:underline">
+          {origin.label}
+        </Link>
+      );
+    default:
+      return (
+        <Link to={origin.to} params={origin.params} onClick={onClick} className="hover:underline">
+          {origin.label}
+        </Link>
+      );
+  }
 }
 
-/** The record a run was about (linked), or the URL it was sent with. */
+/** The record a run was about (linked), the URL it was sent with, or the digest it sent. */
 export function RunTarget({ run, onClick }: { run: Run; onClick?: (e: React.MouseEvent) => void }) {
+  if (run.trigger.kind === "digest") {
+    return <span className="text-muted-foreground">{run.trigger.via?.name ?? "a digest"}</span>;
+  }
   if (run.recordId) {
     return (
       <Link

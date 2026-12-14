@@ -31,6 +31,11 @@ export default function RootLayout() {
           <Stack.Screen name="inbox/index" options={{ title: "Inbox" }} />
           <Stack.Screen name="inbox/[id]" options={{ title: "", headerLargeTitle: false }} />
           <Stack.Screen name="record/[id]" options={{ title: "", headerLargeTitle: false }} />
+          <Stack.Screen name="inbox/accept/[id]" options={{ title: "", headerLargeTitle: false }} />
+          <Stack.Screen
+            name="enrich"
+            options={{ presentation: "modal", headerLargeTitle: false, title: "" }}
+          />
           <Stack.Screen
             name="pick-relation"
             options={{ presentation: "modal", headerLargeTitle: false, title: "" }}

@@ -57,6 +57,14 @@ export type WorkspaceSettings = {
   autoApplyThreshold?: number;
   /** Rule suggestions the user dismissed (`host:<host>→<routeId>`). */
   dismissedRuleSuggestions?: string[];
+  /** Scheduled whole-workspace export (ADR 0023). */
+  exportSchedule?: "off" | "daily" | "weekly";
+  /** How many scheduled exports to keep (default 7). */
+  exportKeep?: number;
+  /** Email intake (ADR 0028): purposes whose emails become one item per link (default `save`). */
+  emailSplitPurposes?: string[];
+  /** Email intake: only these senders (`a@b.c` or `*@b.c`); empty = anyone. */
+  emailAllowedSenders?: string[];
 };
 
 export const workspaces = pgTable(
@@ -510,4 +518,178 @@ export const agentTokens = pgTable(
     ...timestamps(),
   },
   (t) => [uniqueIndex("agent_tokens_hash_uq").on(t.tokenHash)],
+);
+
+/**
+ * Importers (ADR 0023): a CSV → type mapping, re-runnable. `matchField` makes re-runs update
+ * the record a row already produced instead of adding a duplicate.
+ */
+export const importers = pgTable(
+  "importers",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text("name").notNull(),
+    typeId: uuid("type_id")
+      .notNull()
+      .references(() => typeDefs.id, { onDelete: "cascade" }),
+    format: text("format").notNull().default("csv"),
+    /** JSONata over `{row, index, file}` → record data keyed by field key. */
+    mapping: text("mapping").notNull(),
+    /** Field key whose value identifies a row's record across runs. */
+    matchField: text("match_field"),
+    ...timestamps(),
+  },
+  (t) => [index("importers_ws_idx").on(t.workspaceId)],
+);
+
+export const importRuns = pgTable(
+  "import_runs",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    importerId: uuid("importer_id")
+      .notNull()
+      .references(() => importers.id, { onDelete: "cascade" }),
+    filename: text("filename"),
+    /** queued → running → done | failed. */
+    status: text("status").notNull().default("queued"),
+    total: integer("total").notNull().default(0),
+    created: integer("created").notNull().default(0),
+    updated: integer("updated").notNull().default(0),
+    unchanged: integer("unchanged").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+    /** Rows that saved with validation issues (lenient). */
+    invalid: integer("invalid").notNull().default(0),
+    /** First problems: `{row, message}`. */
+    errors: jsonb("errors").$type<{ row: number; message: string }[]>().notNull().default([]),
+    /** The uploaded file, kept until the run finishes. */
+    input: text("input"),
+    error: text("error"),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [index("import_runs_ws_importer_idx").on(t.workspaceId, t.importerId)],
+);
+
+/** Exporters: a type → file mapping (e.g. another app's import CSV). Run on demand. */
+export const exporters = pgTable(
+  "exporters",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text("name").notNull(),
+    typeId: uuid("type_id")
+      .notNull()
+      .references(() => typeDefs.id, { onDelete: "cascade" }),
+    format: text("format").notNull().default("csv"),
+    /** JSONata over the destination record shape `{record, workspace}` → one row object. */
+    mapping: text("mapping").notNull(),
+    /** Optional JSONata condition; records where it isn't true are left out. */
+    filter: text("filter"),
+    /** CSV column order; default: keys in order of first appearance. */
+    columns: jsonb("columns").$type<string[]>(),
+    ...timestamps(),
+  },
+  (t) => [index("exporters_ws_idx").on(t.workspaceId)],
+);
+
+/** Whole-workspace exports (backup, Obsidian-readable). Files live in `EXPORT_DIR`. */
+export const workspaceExports = pgTable(
+  "workspace_exports",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** queued → running → done | failed. */
+    status: text("status").notNull().default("queued"),
+    /** `manual` or `scheduled`. */
+    trigger: text("trigger").notNull().default("manual"),
+    filename: text("filename"),
+    bytes: integer("bytes"),
+    counts: jsonb("counts").$type<Record<string, number>>().notNull().default({}),
+    error: text("error"),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [index("workspace_exports_ws_idx").on(t.workspaceId)],
+);
+
+/**
+ * Enrichers (ADR 0024): fill a type's fields from an external lookup. Defined as data: an
+ * HTTP search/lookup config or a ScrapeLoom definition, plus a JSONata mapping to fields.
+ */
+export const enrichers = pgTable(
+  "enrichers",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text("name").notNull(),
+    /** Key for external refs and accounts, e.g. the service's name. */
+    provider: text("provider").notNull(),
+    /** `http` or `scrapeloom`. */
+    kind: text("kind").notNull(),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    typeId: uuid("type_id")
+      .notNull()
+      .references(() => typeDefs.id, { onDelete: "cascade" }),
+    /** externalRef field that stores the picked id; enables refresh without a search. */
+    refField: text("ref_field"),
+    /** JSONata over `{record}` → search text. */
+    query: text("query"),
+    /** JSONata over `{payload, candidate, record}` → field values by key. */
+    mapping: text("mapping").notNull(),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
+    /** Replace fields that already have values (default: only fill empty ones). */
+    overwrite: boolean("overwrite").notNull().default(false),
+    /** Run on capture (ADR 0027): `off`, `single` (only an unambiguous match), `first`. */
+    auto: text("auto").notNull().default("off"),
+    ...timestamps(),
+  },
+  (t) => [index("enrichers_ws_type_idx").on(t.workspaceId, t.typeId)],
+);
+
+/** Dashboard tiles (ADR 0025): a query plus a template, rendered on read. */
+export const dashboardTiles = pgTable(
+  "dashboard_tiles",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text("name").notNull(),
+    /** `records` | `count` | `inbox`. */
+    kind: text("kind").notNull(),
+    /** `{typeId, filter, sort, limit, template, days}`; see the contract. */
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    position: integer("position").notNull().default(0),
+    ...timestamps(),
+  },
+  (t) => [index("dashboard_tiles_ws_idx").on(t.workspaceId, t.position)],
+);
+
+/** Digests (ADR 0028): dashboard tiles rendered on a schedule and sent to a destination. */
+export const digests = pgTable(
+  "digests",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text("name").notNull(),
+    destinationId: uuid("destination_id")
+      .notNull()
+      .references(() => destinations.id, { onDelete: "cascade" }),
+    /** Tile ids in order; empty = every tile on the dashboard. */
+    tileIds: jsonb("tile_ids").$type<string[]>().notNull().default([]),
+    /** `daily` | `weekly`. */
+    schedule: text("schedule").notNull().default("daily"),
+    /** Local hour (0–23) in `time_zone`. */
+    hour: integer("hour").notNull().default(8),
+    /** Weekly: 0 = Sunday … 6 = Saturday. */
+    weekday: integer("weekday").notNull().default(1),
+    timeZone: text("time_zone").notNull().default("UTC"),
+    /** Don't send when every tile is empty. */
+    skipEmpty: boolean("skip_empty").notNull().default(true),
+    enabled: boolean("enabled").notNull().default(true),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+    lastRunId: uuid("last_run_id"),
+    ...timestamps(),
+  },
+  (t) => [index("digests_ws_idx").on(t.workspaceId)],
 );

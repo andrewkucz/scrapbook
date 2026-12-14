@@ -20,6 +20,9 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/scrapbook
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       CLASSIFIER_MODEL: ${CLASSIFIER_MODEL:-anthropic/claude-sonnet-5.5}
+      EXPORT_DIR: /app/apps/web/data/exports
+    volumes:
+      - scrapbook_exports:/app/apps/web/data/exports
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,3 +59,4 @@ services:
 
 volumes:
   scrapbook_postgres_data:
+  scrapbook_exports:

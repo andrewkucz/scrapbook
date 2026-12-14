@@ -133,6 +133,12 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0020](decisions/0020-outbound-automation.md)                  | Outbound automation: webhook connectors, triggers, copy as curl                       |
 | [0021](decisions/0021-view-kinds.md)                           | View kinds: saved views bound to fields by kind; geo and rank fields                  |
 | [0022](decisions/0022-agent-access-mcp.md)                     | Agent access: workspace tokens, read-only MCP server, proposals in triage             |
+| [0023](decisions/0023-importers-exporters-workspace-export.md) | Importers (re-runnable CSV), exporters (back-sync CSVs), workspace exports            |
+| [0024](decisions/0024-enrichers.md)                            | Enrichers: HTTP search/lookup or ScrapeLoom presets, reviewed changes                 |
+| [0025](decisions/0025-dashboard-tiles-and-trait-diffs.md)      | Dashboard tiles (query + template) and reviewed trait update diffs                    |
+| [0026](decisions/0026-workspace-restore.md)                    | Restore a workspace export as a new workspace (fresh ids, accounts left behind)       |
+| [0027](decisions/0027-auto-enrichment-on-capture.md)           | Auto enrichment on capture: `single` / `first` picks, empty fields only, never blocks |
+| [0028](decisions/0028-email-intake.md)                         | Email intake via a relay webhook; `purpose[+workspace]@` is the routing hint          |
 
 ## Docs conventions
 

@@ -9,7 +9,7 @@ import WorkspaceSwitcher from "./workspace-switcher";
 
 /**
  * The inbox, records and their shapes, where items go (routes and rules, then integrations),
- * and the logs. API keys live in the user menu.
+ * moving data in and out (importers, exporters, enrichers), and the logs. API keys live in the user menu.
  */
 const groups = [
   [
@@ -24,6 +24,12 @@ const groups = [
     { to: "/connectors", label: "Connectors" },
     { to: "/destinations", label: "Destinations" },
     { to: "/triggers", label: "Triggers" },
+    { to: "/digests", label: "Digests" },
+  ],
+  [
+    { to: "/importers", label: "Importers" },
+    { to: "/exporters", label: "Exporters" },
+    { to: "/enrichers", label: "Enrichers" },
   ],
   [
     { to: "/runs", label: "Runs" },

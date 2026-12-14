@@ -16,6 +16,8 @@ export function createQueryClient() {
   return new QueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
+        // Queries that show their own error (e.g. editor previews) opt out of the toast.
+        if (query.meta?.inlineError) return;
         toast.error(`Error: ${error.message}`, {
           action: { label: "retry", onClick: () => query.invalidate() },
         });

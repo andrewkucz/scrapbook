@@ -94,9 +94,14 @@ export const FIELD_KIND_INFO: Record<FieldKindName, { label: string; description
   rank: { label: "Rank", description: "A manual order you set by dragging (1 is first)" },
 };
 
-export const traitRefSchema = z.object({ id: z.uuid(), version: z.number().int() });
-
 const fieldIdSchema = z.string().min(1).max(40);
+
+/** `fieldId` is the trait's own field id, so trait-side key renames still match (ADR 0025). */
+export const traitRefSchema = z.object({
+  id: z.uuid(),
+  version: z.number().int(),
+  fieldId: fieldIdSchema.optional(),
+});
 
 const baseFieldRest = {
   key: keySchema,

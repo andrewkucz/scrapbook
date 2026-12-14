@@ -20,6 +20,8 @@ export type RequestContext = {
   classifierModel: string | null;
   /** Fetch for short links and page signals (tests pass a fake). */
   webFetch?: FetchFn;
+  /** Where workspace exports are written. */
+  exportDir: string;
 };
 
 export type Services = {
@@ -31,6 +33,7 @@ export type Services = {
   llm?: LlmConfig | null;
   classifierModel?: string;
   webFetch?: FetchFn;
+  exportDir?: string;
 };
 
 /** Who is calling, from request headers (session cookie or `x-api-key`). */
@@ -47,5 +50,6 @@ export async function createContext(services: Services, headers: Headers): Promi
     llm: services.llm ?? null,
     classifierModel: services.classifierModel ?? services.llm?.model ?? null,
     webFetch: services.webFetch,
+    exportDir: services.exportDir ?? "./data/exports",
   };
 }

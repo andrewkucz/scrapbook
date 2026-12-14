@@ -160,7 +160,7 @@ export async function createType(
     return (t.fields as FieldDef[]).map((f) => ({
       ...f,
       id: newFieldId(),
-      trait: { id: t.id, version: t.version },
+      trait: { id: t.id, version: t.version, fieldId: f.id },
     }));
   });
   const seen = new Map<string, string>();

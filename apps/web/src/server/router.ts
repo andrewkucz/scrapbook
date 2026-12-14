@@ -6,6 +6,37 @@ import {
   deleteTrigger,
   fireTriggers,
   listTriggers,
+  listEnrichers,
+  getEnricher,
+  createEnricher,
+  updateEnricher,
+  deleteEnricher,
+  enricherPresets,
+  searchEnrichment,
+  previewEnrichment,
+  applyEnrichment,
+  refreshEnrichment,
+  listImporters,
+  getImporter,
+  createImporter,
+  updateImporter,
+  deleteImporter,
+  inspectImportFile,
+  previewImport,
+  startImport,
+  listImportRuns,
+  getImportRun,
+  listExporters,
+  getExporter,
+  createExporter,
+  updateExporter,
+  deleteExporter,
+  previewExport,
+  runExporter,
+  EXPORT_TEMPLATES,
+  listWorkspaceExports,
+  startWorkspaceExport,
+  deleteWorkspaceExport,
   listAgentTokens,
   createAgentToken,
   deleteAgentToken,
@@ -80,6 +111,24 @@ import {
   databaseReachable,
   deleteRecord,
   deleteTrait,
+  createDigest,
+  deleteDigest,
+  listDigests,
+  previewDigest,
+  sendDigest,
+  updateDigest,
+  receiveEmail,
+  restoreWorkspace,
+  applyTraitDiff,
+  createTile,
+  deleteTile,
+  listTiles,
+  outdatedTraits,
+  previewTile,
+  renderDashboard,
+  reorderTiles,
+  traitDiff,
+  updateTile,
   deleteType,
   getRecord,
   getType,
@@ -153,6 +202,8 @@ const toWorkspace = (w: Workspace) => ({
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
+const enrichDeps = (context: RequestContext) => ({ box: context.box, fetch: context.webFetch });
+
 /** What the inbox needs from the request: job runtime, credentials box, LLM, web fetch. */
 const inboxDeps = (context: RequestContext) => ({
   box: context.box,
@@ -217,6 +268,15 @@ export const router = os.router({
     update: authed.workspaces.update.handler(async ({ input: { id, ...patch }, context }) =>
       toWorkspace(await updateWorkspace(context.db, context.user.id, id, patch)),
     ),
+    restore: authed.workspaces.restore.handler(async ({ input, context }) => {
+      const result = await restoreWorkspace(
+        context.db,
+        context.user.id,
+        new Uint8Array(await input.file.arrayBuffer()),
+        { name: input.name },
+      );
+      return { ...result, workspace: toWorkspace(result.workspace) };
+    }),
   },
   traits: {
     list: scoped.traits.list.handler(({ context }) => listTraits(context.scope)),
@@ -227,6 +287,50 @@ export const router = os.router({
     delete: scoped.traits.delete.handler(async ({ input, context }) => ({
       ok: await deleteTrait(context.scope, input.id),
     })),
+    outdated: scoped.traits.outdated.handler(({ context }) => outdatedTraits(context.scope)),
+    diff: scoped.traits.diff.handler(({ input, context }) => traitDiff(context.scope, input)),
+    applyDiff: scoped.traits.applyDiff.handler(({ input, context }) =>
+      applyTraitDiff(context.scope, context.workspace, input, context.jobs),
+    ),
+  },
+  digests: {
+    list: scoped.digests.list.handler(({ context }) => listDigests(context.scope)),
+    create: scoped.digests.create.handler(({ input, context }) =>
+      createDigest(context.scope, input),
+    ),
+    update: scoped.digests.update.handler(({ input: { id, ...rest }, context }) =>
+      updateDigest(context.scope, id, rest),
+    ),
+    delete: scoped.digests.delete.handler(async ({ input, context }) => ({
+      ok: await deleteDigest(context.scope, input.id),
+    })),
+    preview: scoped.digests.preview.handler(({ input, context }) =>
+      previewDigest(context.scope, input.id, inboxDeps(context)),
+    ),
+    send: scoped.digests.send.handler(({ input, context }) =>
+      sendDigest(context.scope, input.id, inboxDeps(context)),
+    ),
+  },
+  dashboard: {
+    tiles: scoped.dashboard.tiles.handler(({ context }) => listTiles(context.scope)),
+    create: scoped.dashboard.create.handler(({ input, context }) =>
+      createTile(context.scope, input),
+    ),
+    update: scoped.dashboard.update.handler(({ input: { id, ...rest }, context }) =>
+      updateTile(context.scope, id, rest),
+    ),
+    delete: scoped.dashboard.delete.handler(async ({ input, context }) => ({
+      ok: await deleteTile(context.scope, input.id),
+    })),
+    reorder: scoped.dashboard.reorder.handler(({ input, context }) =>
+      reorderTiles(context.scope, input.ids),
+    ),
+    render: scoped.dashboard.render.handler(({ input, context }) =>
+      renderDashboard(context.scope, input),
+    ),
+    preview: scoped.dashboard.preview.handler(({ input: { timeZone, ...tile }, context }) =>
+      previewTile(context.scope, tile, { timeZone }),
+    ),
   },
   types: {
     list: scoped.types.list.handler(({ context }) => listTypes(context.scope, context.workspace)),
@@ -389,6 +493,15 @@ export const router = os.router({
     capture: scoped.inbox.capture.handler(({ input, context }) =>
       captureInboxItem(context.scope, input, inboxDeps(context)),
     ),
+    email: authed.inbox.email.handler(({ input, context }) =>
+      receiveEmail(
+        context.db,
+        context.user.id,
+        input,
+        inboxDeps(context),
+        context.headers.get(WORKSPACE_HEADER),
+      ),
+    ),
     list: scoped.inbox.list.handler(({ input, context }) => listInbox(context.scope, input)),
     get: scoped.inbox.get.handler(({ input, context }) => getInboxItem(context.scope, input.id)),
     decide: scoped.inbox.decide.handler(({ input, context }) =>
@@ -436,6 +549,95 @@ export const router = os.router({
       ok: await deleteTrigger(context.scope, input.id),
     })),
     test: scoped.triggers.test.handler(({ input, context }) => testTrigger(context.scope, input)),
+  },
+  enrichers: {
+    list: scoped.enrichers.list.handler(({ input, context }) =>
+      listEnrichers(context.scope, input),
+    ),
+    get: scoped.enrichers.get.handler(({ input, context }) => getEnricher(context.scope, input.id)),
+    create: scoped.enrichers.create.handler(({ input, context }) =>
+      createEnricher(context.scope, input),
+    ),
+    update: scoped.enrichers.update.handler(({ input: { id, ...input }, context }) =>
+      updateEnricher(context.scope, id, input),
+    ),
+    delete: scoped.enrichers.delete.handler(async ({ input, context }) => ({
+      ok: await deleteEnricher(context.scope, input.id),
+    })),
+    presets: scoped.enrichers.presets.handler(() => enricherPresets()),
+    search: scoped.enrichers.search.handler(({ input, context }) =>
+      searchEnrichment(context.scope, input, enrichDeps(context)),
+    ),
+    preview: scoped.enrichers.preview.handler(({ input, context }) =>
+      previewEnrichment(context.scope, input, enrichDeps(context)),
+    ),
+    apply: scoped.enrichers.apply.handler(async ({ input, context }) => {
+      const r = await applyEnrichment(context.scope, input, enrichDeps(context));
+      if (r.changed.length)
+        await fireTriggers(context.scope, r.before, r.after, inboxDeps(context));
+      return { recordId: r.after.id, changed: r.changed };
+    }),
+    refresh: scoped.enrichers.refresh.handler(async ({ input, context }) => {
+      const r = await refreshEnrichment(context.scope, input, enrichDeps(context));
+      if (r.changed.length)
+        await fireTriggers(context.scope, r.before, r.after, inboxDeps(context));
+      return { recordId: r.after.id, changed: r.changed };
+    }),
+  },
+  importers: {
+    list: scoped.importers.list.handler(({ context }) => listImporters(context.scope)),
+    get: scoped.importers.get.handler(({ input, context }) => getImporter(context.scope, input.id)),
+    create: scoped.importers.create.handler(({ input, context }) =>
+      createImporter(context.scope, input),
+    ),
+    update: scoped.importers.update.handler(({ input: { id, ...input }, context }) =>
+      updateImporter(context.scope, id, input),
+    ),
+    delete: scoped.importers.delete.handler(async ({ input, context }) => ({
+      ok: await deleteImporter(context.scope, input.id),
+    })),
+    inspect: scoped.importers.inspect.handler(({ input, context }) =>
+      inspectImportFile(context.scope, input),
+    ),
+    preview: scoped.importers.preview.handler(({ input, context }) =>
+      previewImport(context.scope, input),
+    ),
+    run: scoped.importers.run.handler(({ input, context }) =>
+      startImport(context.scope, input, { jobs: context.jobs }),
+    ),
+    runs: scoped.importers.runs.handler(({ input, context }) =>
+      listImportRuns(context.scope, input.id),
+    ),
+    getRun: scoped.importers.getRun.handler(({ input, context }) =>
+      getImportRun(context.scope, input.id),
+    ),
+  },
+  exporters: {
+    list: scoped.exporters.list.handler(({ context }) => listExporters(context.scope)),
+    get: scoped.exporters.get.handler(({ input, context }) => getExporter(context.scope, input.id)),
+    create: scoped.exporters.create.handler(({ input, context }) =>
+      createExporter(context.scope, input),
+    ),
+    update: scoped.exporters.update.handler(({ input: { id, ...input }, context }) =>
+      updateExporter(context.scope, id, input),
+    ),
+    delete: scoped.exporters.delete.handler(async ({ input, context }) => ({
+      ok: await deleteExporter(context.scope, input.id),
+    })),
+    templates: scoped.exporters.templates.handler(() => EXPORT_TEMPLATES),
+    preview: scoped.exporters.preview.handler(({ input, context }) =>
+      previewExport(context.scope, input),
+    ),
+    run: scoped.exporters.run.handler(({ input, context }) => runExporter(context.scope, input.id)),
+  },
+  exports: {
+    list: scoped.exports.list.handler(({ context }) => listWorkspaceExports(context.scope)),
+    create: scoped.exports.create.handler(({ context }) =>
+      startWorkspaceExport(context.scope, { exportDir: context.exportDir, jobs: context.jobs }),
+    ),
+    delete: scoped.exports.delete.handler(async ({ input, context }) => ({
+      ok: await deleteWorkspaceExport(context.scope, input.id, context.exportDir),
+    })),
   },
   agents: {
     tokens: scoped.agents.tokens.handler(({ context }) => listAgentTokens(context.scope)),

@@ -1,0 +1,10 @@
+Message-ID: <notice-7@example.test>
+From: Billing <billing@service.example.test>
+To: "Bills" <bills+home_ws@inbox.example.test>
+Subject: Your statement is ready
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><h1>Statement</h1><p>Amount due: 42.00</p><p>Due date: 2026-12-20</p>
+<p><a href="https://service.example.test/statements/7">View statement</a></p>
+<p><a href="https://service.example.test/email-preferences">Email preferences</a></p></body></html>

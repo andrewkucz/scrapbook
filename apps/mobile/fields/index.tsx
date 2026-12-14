@@ -3,10 +3,12 @@ import type { ComponentType } from "react";
 
 import { DateWidget } from "./date";
 import { ExternalRefWidget } from "./external-ref";
+import { GeoWidget } from "./geo";
 import { ImageWidget } from "./image";
 import { LongTextWidget } from "./long-text";
 import { MultiSelectWidget } from "./multi-select";
 import { NumberWidget } from "./number";
+import { RankWidget } from "./rank";
 import { RatingWidget } from "./rating";
 import { RelationWidget } from "./relation";
 import { SelectWidget } from "./select";
@@ -29,6 +31,8 @@ export const widgets: WidgetRegistry = {
   relation: RelationWidget,
   externalRef: ExternalRefWidget,
   image: ImageWidget,
+  geo: GeoWidget,
+  rank: RankWidget,
 };
 
 /** Renders the widget registered for `field.kind`. */

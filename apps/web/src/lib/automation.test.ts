@@ -129,4 +129,15 @@ describe("run origin", () => {
       params: { triggerId: ID },
     });
   });
+
+  it("links a digest", () => {
+    expect(runOrigin({ kind: "digest", via: { kind: "digest", id: ID, name: "Morning" } })).toEqual(
+      {
+        kind: "digest",
+        label: "Digest: Morning",
+        to: "/digests/$digestId",
+        params: { digestId: ID },
+      },
+    );
+  });
 });

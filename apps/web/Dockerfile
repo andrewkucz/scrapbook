@@ -30,5 +30,7 @@ EXPOSE 3001
 
 # Runs from apps/web so varlock finds .env.schema and migrations resolve to packages/db.
 WORKDIR /app/apps/web
+# Workspace exports (EXPORT_DIR); compose mounts a volume here.
+RUN mkdir -p data/exports && chown -R node:node data
 USER node
 CMD ["node", ".output/server/index.mjs"]
