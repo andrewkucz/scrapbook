@@ -19,18 +19,24 @@ import {
 } from "@scrapbook/ui/components/dropdown-menu";
 import { Input } from "@scrapbook/ui/components/input";
 import { Label } from "@scrapbook/ui/components/label";
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from "@scrapbook/ui/components/sidebar";
 import { Switch } from "@scrapbook/ui/components/switch";
 import { KEY_PATTERN, toKey } from "@scrapbook/fields/defs";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { ChevronsUpDown } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { ChevronsUpDown, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { authClient } from "@/lib/auth-client";
 import { errorMessage } from "@/lib/errors";
 import { useSwitchWorkspace } from "@/lib/workspace";
-import { client, orpc } from "@/utils/orpc";
+import { client } from "@/utils/orpc";
+
+export type Me = Awaited<ReturnType<typeof client.me.get>>;
 
 function NewWorkspaceDialog({
   open,
@@ -109,52 +115,84 @@ function NewWorkspaceDialog({
   );
 }
 
-export default function WorkspaceSwitcher() {
-  const navigate = useNavigate();
-  const { data: session } = authClient.useSession();
-  const me = useQuery({ ...orpc.me.get.queryOptions(), enabled: !!session });
+/** The sidebar's workspace (org) switcher: the current workspace, the others, and "New workspace". */
+export default function WorkspaceSwitcher({ me }: { me: Me }) {
+  const { isMobile } = useSidebar();
   const switchTo = useSwitchWorkspace();
   const [creating, setCreating] = useState(false);
-
-  if (!session || !me.data) return null;
-  const current = me.data.workspaces.find((w) => w.id === me.data.currentWorkspaceId);
+  const current = me.workspaces.find((w) => w.id === me.currentWorkspaceId);
 
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" />}>
-          {current?.icon} {current?.name ?? "Workspace"} <ChevronsUpDown className="opacity-50" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="bg-card w-56" align="start">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={me.data.currentWorkspaceId}
-              onValueChange={(id: string) => {
-                if (id !== me.data.currentWorkspaceId) void switchTo(id);
-              }}
-            >
-              {me.data.workspaces.map((w) => (
-                <DropdownMenuRadioItem key={w.id} value={w.id}>
-                  {w.icon} {w.name}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setCreating(true)}>New workspace…</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void navigate({ to: "/settings/workspace" })}>
-            Workspace settings
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void navigate({ to: "/settings/agents" })}>
-            Agents
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void navigate({ to: "/settings/export" })}>
-            Export workspace
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />
-    </>
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <SidebarMenuButton
+                size="lg"
+                className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
+              />
+            }
+          >
+            <WorkspaceMark icon={current?.icon} name={current?.name} />
+            <div className="grid flex-1 text-left text-sm leading-tight">
+              <span className="truncate font-medium">{current?.name ?? "Workspace"}</span>
+              <span className="text-muted-foreground truncate text-xs">
+                {me.workspaces.length === 1 ? "1 workspace" : `${me.workspaces.length} workspaces`}
+              </span>
+            </div>
+            <ChevronsUpDown className="ml-auto opacity-50" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            className="bg-card min-w-56"
+            align="start"
+            side={isMobile ? "bottom" : "right"}
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={me.currentWorkspaceId}
+                onValueChange={(id: string) => {
+                  if (id !== me.currentWorkspaceId) void switchTo(id);
+                }}
+              >
+                {me.workspaces.map((w) => (
+                  <DropdownMenuRadioItem key={w.id} value={w.id}>
+                    <WorkspaceMark icon={w.icon} name={w.name} small />
+                    {w.name}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setCreating(true)}>
+              <Plus /> New workspace…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+/** The workspace's emoji icon, or its initial, in a square. */
+function WorkspaceMark({
+  icon,
+  name,
+  small,
+}: {
+  icon?: string | null;
+  name?: string;
+  small?: boolean;
+}) {
+  return (
+    <span
+      className={`bg-sidebar-primary text-sidebar-primary-foreground flex shrink-0 items-center justify-center ${
+        small ? "size-5 text-xs" : "size-8 text-base"
+      }`}
+    >
+      {icon || (name?.[0]?.toUpperCase() ?? "W")}
+    </span>
   );
 }
