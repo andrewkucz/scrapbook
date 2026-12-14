@@ -35,7 +35,7 @@ pnpm dev                                       # web + API on http://localhost:3
 pnpm ios                                       # build and run the iOS app in the Simulator
 ```
 
-The web process applies kernel migrations and starts pg-boss (workers + cron) on boot. Add your email to `SIGNUP_ALLOWED_EMAILS` in `apps/web/.env`, sign up at `/login`, then create an API key under **API keys**:
+The web process applies kernel migrations and starts pg-boss (workers + cron) on boot. Add your email to `SIGNUP_ALLOWED_EMAILS` in `apps/web/.env`, sign up at `/signup`, then create an API key under **API keys**:
 
 ```bash
 curl -H "x-api-key: sb_…" http://localhost:3001/api/v1/me
