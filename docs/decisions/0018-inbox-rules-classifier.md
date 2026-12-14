@@ -95,4 +95,4 @@ Implements [0005](0005-mvp-url-inbox.md) and [0010](0010-classification-first-cl
 
 - Classification quality depends on route descriptions and examples, which are plain config. The decision log is the input for the later eval harness and rule suggestions.
 - New signal sources are new definitions or new rows in `oembed-providers.json`, not code.
-- ScrapeLoom is pinned at 1.1.0 from npm. `page-signals` uses only the core `page-metadata` fields, which kept a 1.1.0 `keywords` bug out of signals. The bug is fixed upstream, awaiting release.
+- ScrapeLoom is pinned at 1.2.0 from npm. `page-signals` uses only the core `page-metadata` fields, so a page that breaks an unused field can't break signals (1.1.0 had such a `keywords` bug; 1.2.0 fixes it).

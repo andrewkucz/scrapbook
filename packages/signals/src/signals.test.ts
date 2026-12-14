@@ -146,7 +146,7 @@ describe("collectSignals", () => {
   });
 
   it("survives pages that trip unused metadata fields", async () => {
-    // Two keywords tags broke page-metadata 1.1.0's keywords field (fixed upstream).
+    // Two keywords tags broke page-metadata's keywords field before ScrapeLoom 1.2.0.
     const url = "https://clips.example/watch?v=1";
     const { fetch } = fakeFetch({
       [url]: html(readFileSync(new URL("./fixtures/keywords-page.html", import.meta.url), "utf8")),

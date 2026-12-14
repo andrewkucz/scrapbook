@@ -223,11 +223,11 @@ catalogs:
       specifier: ^1.17.3
       version: 1.17.3
     '@scrapeloom/core':
-      specifier: 1.1.0
-      version: 1.1.0
+      specifier: 1.2.0
+      version: 1.2.0
     '@scrapeloom/definitions':
-      specifier: 1.1.0
-      version: 1.1.0
+      specifier: 1.2.0
+      version: 1.2.0
     '@tanstack/react-form':
       specifier: ^1.33.5
       version: 1.33.6
@@ -826,10 +826,10 @@ importers:
     dependencies:
       '@scrapeloom/core':
         specifier: 'catalog:'
-        version: 1.1.0
+        version: 1.2.0
       '@scrapeloom/definitions':
         specifier: 'catalog:'
-        version: 1.1.0(@scrapeloom/core@1.1.0)
+        version: 1.2.0(@scrapeloom/core@1.2.0)
       normalize-url:
         specifier: 'catalog:'
         version: 10.0.0
@@ -2662,8 +2662,8 @@ packages:
   '@rsc-parser/react-client@1.1.2':
     resolution: {integrity: sha512-IXW7ViicNACwI1vxAQgndtRKZlM9HgGpxSZdqnXn8fCY2VvUkqas03WuHv4LnVlCdC3HGwhbh3r3TBLxRrYSgw==}
 
-  '@scrapeloom/core@1.1.0':
-    resolution: {integrity: sha512-MQVhOn/0cQT9liEkGOCXlya1ggOA2kQlyd7ox6iHEUgiuulAfc8q/Xj6tY/qbA47vundZ0r0nkrd+y7R6WzQnA==}
+  '@scrapeloom/core@1.2.0':
+    resolution: {integrity: sha512-Td9MlmaCaqhUre+KjXH275iQrnRbZGDcaiqIPjmpRxT1BeUcuLhaXcr0xb5U2qObjVpJ15h3bl5TrnszB57h4w==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       '@mozilla/readability': '>=0.5.0'
@@ -2677,11 +2677,11 @@ packages:
       yaml:
         optional: true
 
-  '@scrapeloom/definitions@1.1.0':
-    resolution: {integrity: sha512-zYeaLezb36yvSX0UawGe7NFaui9nCz93cI05ynVFS7hNR5ZXTBszrFDeO9D/Lns0iVONFJJMR198/z0f1VyH1g==}
+  '@scrapeloom/definitions@1.2.0':
+    resolution: {integrity: sha512-tS5Aw3G+Sor8lrzvfCBQby1wk8ecNox6kiV8dKPiK+upGMIlIL92mCkQuZSYHQKNL5p/2ZLr7qZ/8OGoagiQ2Q==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
-      '@scrapeloom/core': ^1.1.0
+      '@scrapeloom/core': ^1.2.0
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -9093,7 +9093,7 @@ snapshots:
 
   '@rsc-parser/react-client@1.1.2': {}
 
-  '@scrapeloom/core@1.1.0':
+  '@scrapeloom/core@1.2.0':
     dependencies:
       '@cfworker/json-schema': 4.1.8
       '@rsc-parser/react-client': 1.1.2
@@ -9108,9 +9108,9 @@ snapshots:
       urlpattern-polyfill: 10.1.0
       xpath: 0.0.36
 
-  '@scrapeloom/definitions@1.1.0(@scrapeloom/core@1.1.0)':
+  '@scrapeloom/definitions@1.2.0(@scrapeloom/core@1.2.0)':
     dependencies:
-      '@scrapeloom/core': 1.1.0
+      '@scrapeloom/core': 1.2.0
 
   '@sec-ant/readable-stream@0.4.1': {}
 
