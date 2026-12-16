@@ -31,7 +31,7 @@
     "name": "Letterboxd import CSV",
     "description": "Letterboxd's diary/watchlist import format. Assumes fields with keys title, year, rating (0.5–5), watched (date) and tmdb (external ref). Adjust the keys to your type.",
     "format": "csv",
-    "mapping": "{\n  \"Title\": $exists(record.data.title) ? record.data.title : record.title,\n  \"Year\": record.data.year,\n  \"tmdbID\": record.data.tmdb.id,\n  \"Rating\": record.data.rating,\n  \"WatchedDate\": record.data.watched\n}",
+    "mapping": "{\n  \"Title\": $exists(record.data.title) ? record.data.title : record.title,\n  \"Year\": record.data.year,\n  \"tmdbID\": $substring(record.data.tmdb.id, 0, 3) = \"tv/\" ? null : $split(record.data.tmdb.id, \"/\")[-1],\n  \"Rating\": record.data.rating,\n  \"WatchedDate\": record.data.watched\n}",
     "filter": null,
     "columns": ["Title", "Year", "tmdbID", "Rating", "WatchedDate"]
   }

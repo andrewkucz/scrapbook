@@ -13,6 +13,7 @@ import {
   keySchema,
   typeSettingsSchema,
 } from "@scrapbook/fields/defs";
+import { viewConfigSchema, viewKindSchema } from "@scrapbook/fields/views";
 import { z } from "zod";
 
 import { agentsContract } from "./agents";
@@ -320,6 +321,18 @@ export const typeDefSchema = z.object({
 });
 export type TypeDef = z.infer<typeof typeDefSchema>;
 
+/** A ready-made type from the library (ADR 0030). */
+export const typeTemplateSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  icon: z.string(),
+  description: z.string(),
+  titleField: z.string(),
+  fields: z.array(fieldDefSchema),
+  views: z.array(z.object({ name: z.string(), kind: viewKindSchema, config: viewConfigSchema })),
+});
+export type TypeTemplate = z.infer<typeof typeTemplateSchema>;
+
 export const fieldChangeSchema = z.object({
   fieldId: z.string(),
   fieldKey: z.string(),
@@ -405,6 +418,25 @@ const types = {
   list: oc
     .route({ method: "GET", path: "/types", tags: ["types"], summary: "List types" })
     .output(z.array(typeDefSchema)),
+  /** The type library: ready-made types to copy into the workspace. */
+  templates: oc
+    .route({
+      method: "GET",
+      path: "/types/templates",
+      tags: ["types"],
+      summary: "List ready-made types",
+    })
+    .output(z.array(typeTemplateSchema)),
+  /** Copies a template's fields and views. Adding it again makes a second, separate type. */
+  addTemplate: oc
+    .route({
+      method: "POST",
+      path: "/types/templates/{key}",
+      tags: ["types"],
+      summary: "Add a ready-made type",
+    })
+    .input(z.object({ key: keySchema }))
+    .output(typeDefSchema),
   get: oc
     .route({ method: "GET", path: "/types/{id}", tags: ["types"], summary: "Get a type" })
     .input(z.object({ id: z.uuid() }))

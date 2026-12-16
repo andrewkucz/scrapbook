@@ -1,0 +1,572 @@
+[
+  {
+    "key": "restaurant",
+    "name": "Restaurant",
+    "icon": "🍽️",
+    "description": "Places to eat and drink: where you want to go, where you've been and what to order.",
+    "titleField": "name",
+    "fields": [
+      {
+        "key": "name",
+        "name": "Name",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "status",
+        "name": "Status",
+        "kind": "status",
+        "options": {
+          "choices": [
+            {
+              "key": "want",
+              "label": "Want to go"
+            },
+            {
+              "key": "been",
+              "label": "Been"
+            },
+            {
+              "key": "regular",
+              "label": "Regular"
+            }
+          ]
+        }
+      },
+      {
+        "key": "rating",
+        "name": "Rating",
+        "kind": "rating",
+        "options": {
+          "max": 5
+        }
+      },
+      {
+        "key": "category",
+        "name": "Cuisine",
+        "kind": "text"
+      },
+      {
+        "key": "price",
+        "name": "Price",
+        "kind": "select",
+        "options": {
+          "choices": [
+            {
+              "key": "budget",
+              "label": "$"
+            },
+            {
+              "key": "moderate",
+              "label": "$$"
+            },
+            {
+              "key": "expensive",
+              "label": "$$$"
+            },
+            {
+              "key": "splurge",
+              "label": "$$$$"
+            }
+          ]
+        }
+      },
+      {
+        "key": "address",
+        "name": "Address",
+        "kind": "text"
+      },
+      {
+        "key": "location",
+        "name": "Location",
+        "kind": "geo"
+      },
+      {
+        "key": "last_visited",
+        "name": "Last visited",
+        "kind": "date"
+      },
+      {
+        "key": "website",
+        "name": "Website",
+        "kind": "url"
+      },
+      {
+        "key": "photo",
+        "name": "Photo",
+        "kind": "image"
+      },
+      {
+        "key": "notes",
+        "name": "Notes",
+        "kind": "longText",
+        "description": "What to order, who recommended it"
+      },
+      {
+        "key": "google_places",
+        "name": "Google Places",
+        "kind": "externalRef",
+        "options": {
+          "provider": "google_places"
+        }
+      }
+    ],
+    "views": [
+      {
+        "name": "Status",
+        "kind": "board",
+        "config": {
+          "groupBy": "status"
+        }
+      },
+      {
+        "name": "Map",
+        "kind": "map",
+        "config": {
+          "geo": "location"
+        }
+      }
+    ]
+  },
+  {
+    "key": "book",
+    "name": "Book",
+    "icon": "📚",
+    "description": "Books to read, in progress and finished, with ratings and reviews.",
+    "titleField": "title",
+    "fields": [
+      {
+        "key": "title",
+        "name": "Title",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "author",
+        "name": "Author",
+        "kind": "text"
+      },
+      {
+        "key": "status",
+        "name": "Status",
+        "kind": "status",
+        "options": {
+          "choices": [
+            {
+              "key": "want",
+              "label": "Want to read"
+            },
+            {
+              "key": "reading",
+              "label": "Reading"
+            },
+            {
+              "key": "read",
+              "label": "Read"
+            }
+          ]
+        }
+      },
+      {
+        "key": "rating",
+        "name": "Rating",
+        "kind": "rating",
+        "options": {
+          "max": 5
+        }
+      },
+      {
+        "key": "started",
+        "name": "Started",
+        "kind": "date"
+      },
+      {
+        "key": "finished",
+        "name": "Finished",
+        "kind": "date"
+      },
+      {
+        "key": "review",
+        "name": "Review",
+        "kind": "longText"
+      },
+      {
+        "key": "year",
+        "name": "First published",
+        "kind": "number",
+        "options": {
+          "integer": true
+        }
+      },
+      {
+        "key": "pages",
+        "name": "Pages",
+        "kind": "number",
+        "options": {
+          "integer": true,
+          "min": 0
+        }
+      },
+      {
+        "key": "isbn",
+        "name": "ISBN",
+        "kind": "text"
+      },
+      {
+        "key": "cover",
+        "name": "Cover",
+        "kind": "image"
+      },
+      {
+        "key": "openlibrary",
+        "name": "Open Library",
+        "kind": "externalRef",
+        "options": {
+          "provider": "openlibrary"
+        }
+      }
+    ],
+    "views": [
+      {
+        "name": "Shelf",
+        "kind": "gallery",
+        "config": {
+          "image": "cover",
+          "fields": ["author", "status", "rating"]
+        }
+      },
+      {
+        "name": "Status",
+        "kind": "board",
+        "config": {
+          "groupBy": "status"
+        }
+      }
+    ]
+  },
+  {
+    "key": "movie_or_show",
+    "name": "Movie or show",
+    "icon": "🎬",
+    "description": "Films and series to watch, in progress and watched.",
+    "titleField": "title",
+    "fields": [
+      {
+        "key": "title",
+        "name": "Title",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "status",
+        "name": "Status",
+        "kind": "status",
+        "options": {
+          "choices": [
+            {
+              "key": "want",
+              "label": "Want to watch"
+            },
+            {
+              "key": "watching",
+              "label": "Watching"
+            },
+            {
+              "key": "watched",
+              "label": "Watched"
+            }
+          ]
+        }
+      },
+      {
+        "key": "rating",
+        "name": "Rating",
+        "kind": "rating",
+        "options": {
+          "max": 5
+        }
+      },
+      {
+        "key": "watched",
+        "name": "Watched on",
+        "kind": "date"
+      },
+      {
+        "key": "genres",
+        "name": "Genres",
+        "kind": "multiSelect",
+        "options": {
+          "choices": [
+            {
+              "key": "action",
+              "label": "Action"
+            },
+            {
+              "key": "action_adventure",
+              "label": "Action & Adventure"
+            },
+            {
+              "key": "adventure",
+              "label": "Adventure"
+            },
+            {
+              "key": "animation",
+              "label": "Animation"
+            },
+            {
+              "key": "comedy",
+              "label": "Comedy"
+            },
+            {
+              "key": "crime",
+              "label": "Crime"
+            },
+            {
+              "key": "documentary",
+              "label": "Documentary"
+            },
+            {
+              "key": "drama",
+              "label": "Drama"
+            },
+            {
+              "key": "family",
+              "label": "Family"
+            },
+            {
+              "key": "fantasy",
+              "label": "Fantasy"
+            },
+            {
+              "key": "history",
+              "label": "History"
+            },
+            {
+              "key": "horror",
+              "label": "Horror"
+            },
+            {
+              "key": "kids",
+              "label": "Kids"
+            },
+            {
+              "key": "music",
+              "label": "Music"
+            },
+            {
+              "key": "mystery",
+              "label": "Mystery"
+            },
+            {
+              "key": "news",
+              "label": "News"
+            },
+            {
+              "key": "reality",
+              "label": "Reality"
+            },
+            {
+              "key": "romance",
+              "label": "Romance"
+            },
+            {
+              "key": "sci_fi_fantasy",
+              "label": "Sci-Fi & Fantasy"
+            },
+            {
+              "key": "science_fiction",
+              "label": "Science Fiction"
+            },
+            {
+              "key": "soap",
+              "label": "Soap"
+            },
+            {
+              "key": "talk",
+              "label": "Talk"
+            },
+            {
+              "key": "thriller",
+              "label": "Thriller"
+            },
+            {
+              "key": "tv_movie",
+              "label": "TV Movie"
+            },
+            {
+              "key": "war",
+              "label": "War"
+            },
+            {
+              "key": "war_politics",
+              "label": "War & Politics"
+            },
+            {
+              "key": "western",
+              "label": "Western"
+            }
+          ]
+        }
+      },
+      {
+        "key": "year",
+        "name": "Year",
+        "kind": "number",
+        "options": {
+          "integer": true
+        }
+      },
+      {
+        "key": "runtime",
+        "name": "Runtime",
+        "kind": "number",
+        "options": {
+          "min": 0,
+          "unit": "min"
+        }
+      },
+      {
+        "key": "overview",
+        "name": "Overview",
+        "kind": "longText"
+      },
+      {
+        "key": "notes",
+        "name": "Notes",
+        "kind": "longText"
+      },
+      {
+        "key": "poster",
+        "name": "Poster",
+        "kind": "image"
+      },
+      {
+        "key": "tmdb",
+        "name": "TMDB",
+        "kind": "externalRef",
+        "options": {
+          "provider": "tmdb"
+        }
+      }
+    ],
+    "views": [
+      {
+        "name": "Posters",
+        "kind": "gallery",
+        "config": {
+          "image": "poster",
+          "fields": ["year", "status", "rating"]
+        }
+      },
+      {
+        "name": "Status",
+        "kind": "board",
+        "config": {
+          "groupBy": "status"
+        }
+      }
+    ]
+  },
+  {
+    "key": "bookmark",
+    "name": "Bookmark",
+    "icon": "🔖",
+    "description": "Links to read, watch or come back to.",
+    "titleField": "title",
+    "fields": [
+      {
+        "key": "title",
+        "name": "Title",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "url",
+        "name": "Link",
+        "kind": "url"
+      },
+      {
+        "key": "status",
+        "name": "Status",
+        "kind": "status",
+        "options": {
+          "choices": [
+            {
+              "key": "unread",
+              "label": "Unread"
+            },
+            {
+              "key": "read",
+              "label": "Read"
+            },
+            {
+              "key": "archived",
+              "label": "Archived"
+            }
+          ]
+        }
+      },
+      {
+        "key": "format",
+        "name": "Format",
+        "kind": "select",
+        "options": {
+          "choices": [
+            {
+              "key": "article",
+              "label": "Article"
+            },
+            {
+              "key": "video",
+              "label": "Video"
+            },
+            {
+              "key": "thread",
+              "label": "Thread"
+            },
+            {
+              "key": "tool",
+              "label": "Tool"
+            },
+            {
+              "key": "reference",
+              "label": "Reference"
+            }
+          ]
+        }
+      },
+      {
+        "key": "description",
+        "name": "Description",
+        "kind": "longText"
+      },
+      {
+        "key": "image",
+        "name": "Image",
+        "kind": "image"
+      },
+      {
+        "key": "notes",
+        "name": "Notes",
+        "kind": "longText"
+      }
+    ],
+    "views": [
+      {
+        "name": "Cards",
+        "kind": "gallery",
+        "config": {
+          "image": "image",
+          "fields": ["format", "status", "url"]
+        }
+      },
+      {
+        "name": "Status",
+        "kind": "board",
+        "config": {
+          "groupBy": "status"
+        }
+      }
+    ]
+  }
+]

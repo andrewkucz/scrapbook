@@ -245,7 +245,8 @@ function TypesCard({
       <CardContent className="grid gap-1 text-sm">
         {types?.length === 0 && (
           <span className="text-muted-foreground">
-            None yet. <Link to="/types/new">Create a type</Link>.
+            None yet. <Link to="/types/library">Add one from the library</Link> or{" "}
+            <Link to="/types/new">create your own</Link>.
           </span>
         )}
         {types?.map((t) => (

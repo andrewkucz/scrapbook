@@ -117,6 +117,10 @@ The home page is made of tiles. A tile lists or counts records of one type that 
 
 A digest sends some dashboard tiles on a schedule (daily or weekly, at a local hour) through any destination, such as a webhook to a notification service or an action that creates a to-do. The destination's mapping gets `digest.text` (Markdown) and `digest.tiles` (JSON). Empty digests are skipped unless you send one by hand.
 
+## Type library
+
+**Types → Library** lists ready-made types: Restaurant, Book, Movie or show, and Bookmark. **Add** copies one into the workspace with its fields and views, and the copy is an ordinary type you can change. Their field keys match the enricher presets and the Goodreads and Letterboxd exports, so those need no mapping changes. To add a template, add an entry to `packages/core/src/seeds/type-templates.json`.
+
 ## Traits
 
 Types copy a trait's fields when they're created, and editing a trait never changes a type on its own. When a trait has a newer version, its types show an update. You review the changes per type and apply the ones you want. Renames and kind changes migrate existing records. The same review lets you add a trait to an existing type.

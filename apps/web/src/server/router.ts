@@ -11,6 +11,8 @@ import {
   createEnricher,
   updateEnricher,
   deleteEnricher,
+  TYPE_TEMPLATES,
+  addTypeFromTemplate,
   enricherPresets,
   searchEnrichment,
   previewEnrichment,
@@ -339,6 +341,10 @@ export const router = os.router({
   },
   types: {
     list: scoped.types.list.handler(({ context }) => listTypes(context.scope, context.workspace)),
+    templates: scoped.types.templates.handler(() => TYPE_TEMPLATES),
+    addTemplate: scoped.types.addTemplate.handler(({ input, context }) =>
+      addTypeFromTemplate(context.scope, context.workspace, input.key),
+    ),
     get: scoped.types.get.handler(({ input, context }) =>
       getType(context.scope, context.workspace, input.id),
     ),

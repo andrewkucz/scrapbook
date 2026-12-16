@@ -5,6 +5,7 @@ export * from "./scope";
 export * from "./system-jobs";
 export * from "./traits";
 export * from "./types";
+export * from "./type-templates";
 export * from "./workspaces";
 export * from "./field-list";
 export * from "./accounts";

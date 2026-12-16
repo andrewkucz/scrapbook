@@ -116,6 +116,12 @@ Each phase aims at the shortest path to daily use, not completeness.
 - As built: [0029](decisions/0029-json-and-api-importers.md)
 - **Done when** an app's JSON API can be synced into a type on a schedule without code, and re-runs update instead of duplicating.
 
+## Phase 14 — Type library ✅
+
+- Ready-made types (Restaurant, Book, Movie or show, Bookmark) as seed data; **Add** copies fields and views into the workspace
+- As built: [0030](decisions/0030-type-library.md)
+- **Done when** a new workspace gets a useful type, with views, in one click.
+
 ## Later (unordered)
 
 - Destinations: VB, Google Calendar, Todoist

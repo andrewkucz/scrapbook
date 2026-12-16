@@ -3,7 +3,7 @@ import { buttonVariants } from "@scrapbook/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@scrapbook/ui/components/empty";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Library, Plus } from "lucide-react";
 
 import { orpc } from "@/utils/orpc";
 
@@ -18,16 +18,22 @@ function TypesIndex() {
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Types</h1>
-        <Link to="/types/new" className={buttonVariants()}>
-          <Plus /> New type
-        </Link>
+        <div className="flex gap-2">
+          <Link to="/types/library" className={buttonVariants({ variant: "outline" })}>
+            <Library /> Library
+          </Link>
+          <Link to="/types/new" className={buttonVariants()}>
+            <Plus /> New type
+          </Link>
+        </div>
       </div>
       {types.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>No types yet</EmptyTitle>
             <EmptyDescription>
-              A type is a list you keep: give it fields, then add records.
+              A type is a list you keep: give it fields, then add records. Add a ready-made one from
+              the <Link to="/types/library">library</Link>, or make your own.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
