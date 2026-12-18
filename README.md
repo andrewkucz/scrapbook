@@ -167,3 +167,7 @@ Each app declares its environment in `.env.schema` ([varlock](https://varlock.de
 ## Deploy
 
 `docker-compose.yml` is ready for Dokploy (web + Postgres). Production runs at `https://scrapbook.akucz.com`. Set `BETTER_AUTH_URL=https://scrapbook.akucz.com`, `BETTER_AUTH_SECRET`, `SECRETS_MASTER_KEY`, `SIGNUP_ALLOWED_EMAILS` and `POSTGRES_PASSWORD` in the environment; the defaults in the file are for local use only.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

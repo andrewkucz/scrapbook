@@ -47,3 +47,7 @@ It runs only a fixed set of browser commands (open, click, fill, read a page out
 never arbitrary code. It opens pages only on the domains of the site being signed in to, never
 local addresses. It types a password only into a field on that site's sign-in domains, and
 removes secrets from everything it sends back.
+
+## License
+
+MIT

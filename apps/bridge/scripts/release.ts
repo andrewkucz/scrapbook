@@ -15,8 +15,8 @@
  *     `npx --package ./scrapbridge-<version>.tgz scrapbridge --help`.
  *
  * What's published is staged, not packed from apps/bridge: the bundle (which inlines the
- * workspace packages and zod), the README, and package.json without scripts and dev
- * dependencies, so Playwright is the only dependency.
+ * workspace packages and zod), the README, the repo's LICENSE, and package.json without
+ * scripts and dev dependencies, so Playwright is the only dependency.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -91,6 +91,7 @@ function stage(): string {
   const dir = path.join(mkdtempSync(path.join(tmpdir(), `${NAME}-`)), "package");
   cpSync(path.join(pkgDir, "dist"), path.join(dir, "dist"), { recursive: true });
   cpSync(path.join(pkgDir, "README.md"), path.join(dir, "README.md"));
+  cpSync(path.join(root, "LICENSE"), path.join(dir, "LICENSE"));
   writeFileSync(path.join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return dir;
 }

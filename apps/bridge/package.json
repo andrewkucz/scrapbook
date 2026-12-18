@@ -11,7 +11,7 @@
   ],
   "homepage": "https://github.com/andrewkucz/scrapbook/tree/main/apps/bridge#readme",
   "bugs": "https://github.com/andrewkucz/scrapbook/issues",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/andrewkucz/scrapbook.git",
