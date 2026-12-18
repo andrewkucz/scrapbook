@@ -1,6 +1,6 @@
 {
   "name": "scrapbridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A browser on your computer for Scrapbook: it signs in to your sites so Scrapbook can reach what's behind the sign-in.",
   "keywords": [
     "browser",
