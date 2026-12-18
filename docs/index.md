@@ -141,6 +141,7 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0028](decisions/0028-email-intake.md)                         | Email intake via a relay webhook; `purpose[+workspace]@` is the routing hint               |
 | [0029](decisions/0029-json-and-api-importers.md)               | JSON and API importer sources: rows by JSONata, account credentials, hourly/daily schedule |
 | [0030](decisions/0030-type-library.md)                         | Type library: ready-made types as seed data, copied into a workspace with their views      |
+| [0031](decisions/0031-in-app-feedback.md)                      | In-app feedback: a floating button files GitHub issues with page and element context       |
 
 ## Docs conventions
 

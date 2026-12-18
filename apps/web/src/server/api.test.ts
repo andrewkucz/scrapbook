@@ -245,3 +245,54 @@ describe("Phase 3–5 procedures through the contract", () => {
     expect(runs.items[0]?.trigger.via).toMatchObject({ kind: "trigger", id: trigger.id });
   });
 });
+
+describe("feedback", () => {
+  const body = JSON.stringify({
+    message: "The button is too small",
+    context: { routeIds: ["/_auth/dashboard"], pathname: "/dashboard" },
+  });
+
+  it("explains when no GitHub token is configured", async () => {
+    const res = await rest("/feedback", {
+      method: "POST",
+      headers: { "x-api-key": apiKey, "content-type": "application/json" },
+      body,
+    });
+    expect(res.status).toBe(412);
+    expect((await res.json()).message).toMatch(/GITHUB_FEEDBACK_TOKEN/);
+  });
+
+  it("files an issue when configured, and needs a signed-in user", async () => {
+    let sent: { title: string; body: string } | undefined;
+    const withFeedback = createApi({
+      db,
+      auth,
+      jobs,
+      box,
+      appUrl: "http://localhost:3000",
+      feedback: {
+        token: "tok",
+        repo: "o/r",
+        fetch: (async (_url: string, init: RequestInit) => {
+          sent = JSON.parse(init.body as string);
+          return Response.json({ number: 7, html_url: "https://github.com/o/r/issues/7" });
+        }) as typeof fetch,
+      },
+    });
+    const post = (headers: Record<string, string>) =>
+      withFeedback.handleRest(
+        new Request(`${BASE}/api/v1/feedback`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body,
+        }),
+      );
+    expect((await post({})).status).toBe(401);
+    const res = await post({ "x-api-key": apiKey });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ number: 7, url: "https://github.com/o/r/issues/7" });
+    expect(sent?.title).toBe("The button is too small");
+    // The repo is public: the issue never names the user.
+    expect(sent?.body).not.toContain("@test.local");
+  });
+});

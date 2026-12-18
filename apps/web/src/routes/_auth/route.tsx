@@ -11,6 +11,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@scrapbook/ui/com
 import { Link, Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 
 import { AppSidebar } from "@/components/app-sidebar";
+import { FeedbackWidget } from "@/components/feedback-widget";
 import { sectionFor } from "@/lib/nav";
 import { readSidebarOpen } from "@/lib/sidebar-state";
 import { orpc } from "@/utils/orpc";
@@ -74,6 +75,7 @@ function AuthLayout() {
           <Outlet />
         </div>
       </SidebarInset>
+      <FeedbackWidget />
     </SidebarProvider>
   );
 }

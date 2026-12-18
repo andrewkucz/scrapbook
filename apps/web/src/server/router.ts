@@ -150,6 +150,7 @@ import {
 import type { Workspace } from "@scrapbook/core";
 
 import type { RequestContext } from "./context";
+import { FeedbackError, fileFeedbackIssue } from "./feedback";
 
 const os = implement(contract).$context<RequestContext>();
 
@@ -679,6 +680,21 @@ export const router = os.router({
     start: scoped.evals.start.handler(({ input, context }) =>
       startEval(context.scope, input, { llm: context.llm, jobs: context.jobs }),
     ),
+  },
+  feedback: {
+    create: authed.feedback.create.handler(async ({ input, context }) => {
+      if (!context.feedback) {
+        throw new ORPCError("PRECONDITION_FAILED", {
+          message: "Feedback isn't set up: add GITHUB_FEEDBACK_TOKEN on the server.",
+        });
+      }
+      try {
+        return await fileFeedbackIssue(context.feedback, input.message, input.context);
+      } catch (e) {
+        if (e instanceof FeedbackError) throw new ORPCError("BAD_GATEWAY", { message: e.message });
+        throw e;
+      }
+    }),
   },
 });
 

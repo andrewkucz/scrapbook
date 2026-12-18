@@ -12,6 +12,11 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
+  build: {
+    // Keeps React component names in production so in-app feedback can name the component an
+    // element belongs to (ADR 0031).
+    rolldownOptions: { output: { keepNames: true } },
+  },
   plugins: [
     varlockVitePlugin({ ssrInjectMode: "auto-load" }),
     tailwindcss(),

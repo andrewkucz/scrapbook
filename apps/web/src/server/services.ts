@@ -29,6 +29,7 @@ import {
 import { createDb, migrateDb } from "@scrapbook/db";
 
 import { ENV } from "../env";
+import { DEFAULT_FEEDBACK_REPO } from "./feedback";
 
 function createServices() {
   const db = createDb(ENV);
@@ -74,6 +75,12 @@ function createServices() {
     llm,
     classifierModel,
     exportDir: exportDeps.exportDir,
+    feedback: ENV.GITHUB_FEEDBACK_TOKEN
+      ? {
+          token: ENV.GITHUB_FEEDBACK_TOKEN,
+          repo: ENV.GITHUB_FEEDBACK_REPO || DEFAULT_FEEDBACK_REPO,
+        }
+      : null,
   };
 }
 

@@ -19,6 +19,7 @@ import { z } from "zod";
 import { agentsContract } from "./agents";
 import { dashboardContract, digestsContract } from "./dashboard";
 import { enrichersContract } from "./enrichers";
+import { feedbackContract } from "./feedback";
 import { transferContract } from "./transfer";
 import { automationContract } from "./automation";
 import { inboxContract } from "./inbox";
@@ -28,6 +29,7 @@ import { viewsContract } from "./views";
 export * from "./agents";
 export * from "./dashboard";
 export * from "./enrichers";
+export * from "./feedback";
 export * from "./transfer";
 export * from "./automation";
 export * from "./inbox";
@@ -645,6 +647,7 @@ export const contract = {
   ...digestsContract,
   ...transferContract,
   ...enrichersContract,
+  ...feedbackContract,
 };
 
 export type Contract = typeof contract;

@@ -121,6 +121,10 @@ A digest sends some dashboard tiles on a schedule (daily or weekly, at a local h
 
 **Types → Library** lists ready-made types: Restaurant, Book, Movie or show, and Bookmark. **Add** copies one into the workspace with its fields and views, and the copy is an ordinary type you can change. Their field keys match the enricher presets and the Goodreads and Letterboxd exports, so those need no mapping changes. To add a template, add an entry to `packages/core/src/seeds/type-templates.json`.
 
+## Feedback
+
+The button in the bottom-right corner of every signed-in page (or ⌘⇧. / Ctrl+Shift+.) files a note about the app as a GitHub issue labelled `in-app-feedback`. **Pick element** adds the element you click: its text, shadcn slots and React components, alongside the route. It needs `GITHUB_FEEDBACK_TOKEN`, a fine-grained token with Issues read/write on the repo. The repo is public, so issues never include who filed them. To work through them, ask an agent to "take feedback #12" or "do the oldest three": the `feedback` skill in `.claude/skills` finds the issues, fixes them and closes them with `Fixes #N`.
+
 ## Traits
 
 Types copy a trait's fields when they're created, and editing a trait never changes a type on its own. When a trait has a newer version, its types show an update. You review the changes per type and apply the ones you want. Renames and kind changes migrate existing records. The same review lets you add a trait to an existing type.

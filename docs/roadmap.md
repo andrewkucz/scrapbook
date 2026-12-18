@@ -122,6 +122,13 @@ Each phase aims at the shortest path to daily use, not completeness.
 - As built: [0030](decisions/0030-type-library.md)
 - **Done when** a new workspace gets a useful type, with views, in one click.
 
+## Phase 15 — In-app feedback ✅
+
+- A feedback button on every signed-in page files a GitHub issue (label `in-app-feedback`) with the route, and optionally a picked element's text, slots and React components
+- `.claude/skills/feedback` lets an agent pick issues up, fix them and close them from the commit
+- As built: [0031](decisions/0031-in-app-feedback.md)
+- **Done when** a note written on a page becomes an issue an agent can act on without asking where it was.
+
 ## Later (unordered)
 
 - Destinations: VB, Google Calendar, Todoist

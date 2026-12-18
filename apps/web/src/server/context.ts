@@ -2,6 +2,8 @@ import type { Auth, Session } from "@scrapbook/auth";
 import type { InboxDeps, JobRuntime, LlmConfig, SecretBox } from "@scrapbook/core";
 import type { Database } from "@scrapbook/db";
 
+import type { FeedbackConfig } from "./feedback";
+
 type FetchFn = NonNullable<InboxDeps["webFetch"]>;
 
 /** Base context for every oRPC call. Services are injected so the router is testable. */
@@ -22,6 +24,8 @@ export type RequestContext = {
   webFetch?: FetchFn;
   /** Where workspace exports are written. */
   exportDir: string;
+  /** Files in-app feedback as GitHub issues; null when no token is configured. */
+  feedback: FeedbackConfig | null;
 };
 
 export type Services = {
@@ -34,6 +38,7 @@ export type Services = {
   classifierModel?: string;
   webFetch?: FetchFn;
   exportDir?: string;
+  feedback?: FeedbackConfig | null;
 };
 
 /** Who is calling, from request headers (session cookie or `x-api-key`). */
@@ -51,5 +56,6 @@ export async function createContext(services: Services, headers: Headers): Promi
     classifierModel: services.classifierModel ?? services.llm?.model ?? null,
     webFetch: services.webFetch,
     exportDir: services.exportDir ?? "./data/exports",
+    feedback: services.feedback ?? null,
   };
 }
