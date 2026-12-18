@@ -3,14 +3,17 @@
  *
  *   vp run bridge:release <patch|minor|major|x.y.z> [--local]
  *     Runs the checks, bumps the version, commits, tags `bridge-v<version>` and pushes. The tag
- *     starts the "Publish the bridge" workflow, which publishes with npm trusted publishing.
+ *     starts the "Publish the bridge" workflow, which stages the version on npm; it goes live
+ *     when the owner approves it on npmjs.com with 2FA.
  *     With --local, this computer publishes before pushing (the first release, or a fallback).
  *
  *   vp run bridge:publish [--otp <code>] [--dry-run]
  *     Builds and publishes the current version, unless npm already has it. The workflow runs
- *     this too. In CI it publishes with npm, whose trusted publishing signs in and adds
- *     provenance. Here it publishes with pnpm, signed in by `vp pm login` (`pnpm login`): pnpm
- *     keeps that sign-in in its own auth file, which npm doesn't read. Options go to the publish.
+ *     this too. In CI it runs `npm stage publish`: trusted publishing signs in and adds
+ *     provenance, and the trusted publisher may only stage, so nothing goes live without the
+ *     owner's approval. Here it publishes with pnpm, signed in by `vp pm login` (`pnpm login`):
+ *     pnpm keeps that sign-in in its own auth file, which npm doesn't read. Options go to the
+ *     publish.
  *
  *   node apps/bridge/scripts/release.ts pack [dir]
  *     Builds the exact tarball that would be published, to try it first:
@@ -131,18 +134,24 @@ function publish(options: string[] = []) {
     console.log(`${NAME}@${version} is already on npm: nothing to publish.`);
     return;
   }
-  // In CI, npm trusted publishing signs in during `npm publish` itself.
+  // In CI, npm trusted publishing signs in during the publish itself. The trusted publisher is
+  // only allowed to stage (npm's recommendation): the owner approves each version with 2FA.
   if (!inCi) requireSignIn();
   build(version);
   const dir = stage();
   try {
-    if (inCi) run("npm", ["publish", dir, "--access", "public", ...options]);
+    if (inCi)
+      run("npm", ["stage", "publish", dir, "--access", "public", "--provenance", ...options]);
     else run("pnpm", ["publish", dir, "--access", "public", "--no-git-checks", ...options]);
   } finally {
     rmSync(path.dirname(dir), { recursive: true, force: true });
   }
   if (options.includes("--dry-run")) console.log(`\n✓ Dry run of ${NAME}@${version}: nothing sent`);
-  else console.log(`\n✓ Published ${NAME}@${version}: https://www.npmjs.com/package/${NAME}`);
+  else if (inCi) {
+    console.log(
+      `\n✓ Staged ${NAME}@${version}. It goes live once approved on npmjs.com (${NAME} → staged versions).`,
+    );
+  } else console.log(`\n✓ Published ${NAME}@${version}: https://www.npmjs.com/package/${NAME}`);
 }
 
 function release(bump: string | undefined, local: boolean) {
@@ -191,7 +200,8 @@ function release(bump: string | undefined, local: boolean) {
   console.log(
     local
       ? `\n✓ Released ${NAME}@${next}. (The workflow will see it's on npm already and skip.)`
-      : `\n✓ Pushed ${tag}. The workflow publishes it in a minute or two: ${WORKFLOW}`,
+      : `\n✓ Pushed ${tag}. The workflow stages it on npm in a minute or two (${WORKFLOW}).` +
+          `\n  Then approve it on npmjs.com (${NAME} → staged versions, with 2FA) to publish it.`,
   );
 }
 

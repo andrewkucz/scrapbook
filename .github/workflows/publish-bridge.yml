@@ -1,8 +1,10 @@
 name: Publish the bridge
 
-# `pnpm bridge:release` pushes a bridge-v<version> tag; this publishes apps/bridge to npm as
-# scrapbridge. It uses npm trusted publishing (OIDC), so no npm token is stored anywhere, and npm
-# adds a provenance statement linking the package to this workflow run (ADR 0032).
+# `vp run bridge:release` pushes a bridge-v<version> tag; this stages apps/bridge on npm as
+# scrapbridge with `npm stage publish`. It uses npm trusted publishing (OIDC), so no npm token is
+# stored anywhere, and npm adds a provenance statement linking the package to this workflow run.
+# The trusted publisher may only stage: the version goes live when the owner approves it on
+# npmjs.com with 2FA (ADR 0032).
 on:
   push:
     tags: ["bridge-v*"]
