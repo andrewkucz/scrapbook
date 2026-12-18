@@ -53,9 +53,19 @@ export const VERSION_SOURCE_LABEL: Record<string, string> = {
   import: "Imported",
 };
 
-/** The terminal commands to pair and start a bridge with this hub. */
-export function bridgeCommands(origin: string): { pair: string; start: string } {
-  return { pair: `pnpm bridge pair --hub ${origin}`, start: "pnpm bridge" };
+/** The bridge is published to npm as `scrapbridge` (apps/bridge), so it runs without a checkout. */
+export const BRIDGE_RUN = "npx scrapbridge@latest";
+
+/**
+ * The terminal commands for a bridge with this hub. The first run names the hub and asks for a
+ * token; later runs use what it saved. `pair` always asks, so it's the one for a new token.
+ */
+export function bridgeCommands(origin: string): { first: string; start: string; pair: string } {
+  return {
+    first: `${BRIDGE_RUN} --hub ${origin}`,
+    start: BRIDGE_RUN,
+    pair: `${BRIDGE_RUN} pair --hub ${origin}`,
+  };
 }
 
 /** A definition's steps as sentences, or null when it isn't valid. */

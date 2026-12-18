@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
- * scrapbook-bridge: runs a browser on this computer for a Scrapbook workspace (ADR 0032).
+ * scrapbridge: runs a browser on this computer for a Scrapbook workspace (ADR 0032). Published to
+ * npm, so it runs without a checkout (`npx`, `pnpm dlx` or `vpx`):
  *
- *   pnpm bridge pair --hub https://scrapbook.example.com   (asks for the token, saves both)
- *   pnpm bridge                                            (connects and waits for work)
- *   pnpm bridge forget                                     (deletes the saved token)
+ *   npx scrapbridge@latest --hub https://scrapbook.example.com   (first time: asks for the token)
+ *   npx scrapbridge@latest                                       (connects and waits for work)
+ *   npx scrapbridge@latest forget                                (deletes the saved hub and token)
+ *
+ * In the repo, `pnpm bridge` runs it from source.
  */
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -14,6 +17,7 @@ import { parseArgs } from "node:util";
 
 import { BRIDGE_TOKEN_PREFIX } from "@scrapbook/sites/protocol";
 
+import { chromiumInstalled, installChromium } from "./browser-install";
 import { BRIDGE_VERSION, runClient } from "./client";
 import { BrowserController } from "./controller";
 import { consoleLogger as log } from "./log";
@@ -23,21 +27,31 @@ type Config = { hub: string; token: string };
 const CONFIG_DIR = process.env.SCRAPBOOK_BRIDGE_HOME ?? path.join(homedir(), ".scrapbook-bridge");
 const CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
 
-const HELP = `scrapbook-bridge ${BRIDGE_VERSION}: a browser on this computer for Scrapbook
+/** How people run it; shown in messages. `pnpm dlx` and `vpx` work the same way. */
+const RUN = "npx scrapbridge@latest";
+const TOKEN_QUESTION = "Bridge token (from Settings › Bridge): ";
 
-Usage:
-  pair --hub <url> [--token <sbb_…>]   Save the hub and a bridge token (asks for the token)
-  start (default)                       Connect and wait for work
-  forget                                Delete the saved token
+const HELP = `scrapbridge ${BRIDGE_VERSION}: a browser on this computer for Scrapbook
+
+Usage: ${RUN} [command] [options]
+
+Commands:
+  start (default)                       Connect and wait for work. The first time, it asks for
+                                        a token and downloads Chromium
+  pair --hub <url> [--token <sbb_…>]    Save the hub and a bridge token (asks for the token)
+  install-browser                       Download Chromium now
+  forget                                Delete the saved hub and token
 
 Options for start:
   --hub <url>          Hub URL (default: saved, or SCRAPBOOK_HUB)
   --token <token>      Bridge token (default: saved, or SCRAPBOOK_BRIDGE_TOKEN)
   --headless           Run the browser without windows (sign-ins that need you will wait)
   --allow-private      Let the hub open localhost and LAN addresses (development)
-  --channel <name>     Use an installed browser: chrome, msedge
+  --channel <name>     Use an installed browser instead of downloading Chromium: chrome, msedge
+  -v, --version        Print the version
 
-Create a token in Scrapbook under Settings › Bridge.`;
+Create a token in Scrapbook under Settings › Bridge. The hub and token are kept in
+${CONFIG_FILE}.`;
 
 async function loadConfig(): Promise<Partial<Config>> {
   try {
@@ -94,11 +108,21 @@ async function main() {
       "allow-private": { type: "boolean", default: false },
       channel: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
+      version: { type: "boolean", short: "v", default: false },
     },
   });
   const command = positionals[0] ?? "start";
+  if (values.version) {
+    console.log(BRIDGE_VERSION);
+    return;
+  }
   if (values.help || command === "help") {
     console.log(HELP);
+    return;
+  }
+
+  if (command === "install-browser") {
+    await installChromium();
     return;
   }
 
@@ -112,11 +136,9 @@ async function main() {
 
   if (command === "pair") {
     const hub = checkHub(values.hub ?? saved.hub ?? (await ask("Hub URL: ")));
-    const token = checkToken(
-      values.token ?? (await ask("Bridge token (from Settings › Bridge): ")),
-    );
+    const token = checkToken(values.token ?? (await ask(TOKEN_QUESTION)));
     await saveConfig({ hub, token });
-    log.info(`Saved to ${CONFIG_FILE}. Start the bridge with: pnpm bridge`);
+    log.info(`Saved to ${CONFIG_FILE}. Start the bridge with: ${RUN}`);
     return;
   }
 
@@ -126,23 +148,50 @@ async function main() {
     return;
   }
 
-  const hubValue = values.hub ?? process.env.SCRAPBOOK_HUB ?? saved.hub;
-  const tokenValue = values.token ?? process.env.SCRAPBOOK_BRIDGE_TOKEN ?? saved.token;
-  if (!hubValue || !tokenValue) {
-    console.error("No hub or token yet. Pair first: pnpm bridge pair --hub <url>\n");
+  // In a terminal, a first run asks for what's missing and saves it, so one command sets it up.
+  const interactive = process.stdin.isTTY === true;
+  const hubValue =
+    values.hub ??
+    process.env.SCRAPBOOK_HUB ??
+    saved.hub ??
+    (interactive ? await ask("Hub URL: ") : undefined);
+  if (!hubValue) {
+    console.error(`No hub yet. Run: ${RUN} --hub <url>\n`);
     console.error(HELP);
     process.exitCode = 2;
     return;
   }
   const hub = checkHub(hubValue);
+  // A saved token belongs to the saved hub; another hub needs its own.
+  let tokenValue =
+    values.token ??
+    process.env.SCRAPBOOK_BRIDGE_TOKEN ??
+    (saved.hub === hub ? saved.token : undefined);
+  if (!tokenValue && interactive) {
+    tokenValue = checkToken(await ask(TOKEN_QUESTION));
+    await saveConfig({ hub, token: tokenValue });
+    log.info(`Saved to ${CONFIG_FILE}. Next time, just run: ${RUN}`);
+  }
+  if (!tokenValue) {
+    console.error(
+      `No bridge token for ${hub}. Create one under Settings › Bridge, then run: ${RUN} pair --hub ${hub}`,
+    );
+    process.exitCode = 2;
+    return;
+  }
   const token = checkToken(tokenValue);
+
+  if (!values.channel && !(await chromiumInstalled())) {
+    log.info("Downloading Chromium for the bridge (once per Playwright version)…");
+    await installChromium();
+  }
   const controller = new BrowserController({
     headless: values.headless,
     allowPrivate: values["allow-private"],
     channel: values.channel,
   });
 
-  log.info(`scrapbook-bridge ${BRIDGE_VERSION} → ${hub}`);
+  log.info(`scrapbridge ${BRIDGE_VERSION} → ${hub}`);
   log.info(
     "The hub can open your sites in this browser, within their domains only. It never sees what you type. Ctrl+C stops.",
   );

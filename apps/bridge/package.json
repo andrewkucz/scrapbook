@@ -1,21 +1,37 @@
 {
-  "name": "@scrapbook/bridge",
+  "name": "scrapbridge",
   "version": "0.1.0",
-  "private": true,
-  "description": "Runs a browser on your computer for Scrapbook: sign-ins and site sessions (ADR 0032).",
-  "bin": {
-    "scrapbook-bridge": "./dist/cli.mjs"
+  "description": "A browser on your computer for Scrapbook: it signs in to your sites so Scrapbook can reach what's behind the sign-in.",
+  "keywords": [
+    "browser",
+    "playwright",
+    "scrapbook",
+    "session",
+    "sign-in"
+  ],
+  "homepage": "https://github.com/andrewkucz/scrapbook/tree/main/apps/bridge#readme",
+  "bugs": "https://github.com/andrewkucz/scrapbook/issues",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andrewkucz/scrapbook.git",
+    "directory": "apps/bridge"
   },
+  "bin": {
+    "scrapbridge": "dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "scripts": {
     "build": "vp pack src/cli.ts --log-level warn",
     "start": "vp pack src/cli.ts --log-level warn && node dist/cli.mjs",
-    "install-browser": "playwright install chromium",
+    "install-browser": "playwright install chromium --no-shell",
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "playwright": "1.63.0",
-    "zod": "catalog:"
+    "playwright": "1.63.0"
   },
   "devDependencies": {
     "@scrapbook/config": "workspace:*",
@@ -23,6 +39,10 @@
     "@scrapbook/db": "workspace:*",
     "@scrapbook/sites": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "zod": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

@@ -105,25 +105,25 @@ export function BridgeInstructions() {
   return (
     <div className="grid gap-3 text-sm">
       <p className="text-muted-foreground">
-        From a checkout of this repository, on the computer whose browser should sign in:
+        In a terminal on the computer whose browser should sign in. It needs Node.js 22 or later.
       </p>
       <ol className="grid list-decimal gap-3 pl-5">
         <li className="grid gap-1">
-          <span>Once: install the browser.</span>
-          <CopyLine text="pnpm --filter @scrapbook/bridge install-browser" what="the command" />
-        </li>
-        <li className="grid gap-1">
           <span>
-            Once: pair it with a token from above. It asks for the token and keeps it in
-            ~/.scrapbook-bridge.
+            The first time, run this. It asks for a token from above, keeps it in
+            ~/.scrapbook-bridge, and downloads Chromium.
           </span>
-          <CopyLine text={commands.pair} what="the command" />
+          <CopyLine text={commands.first} what="the command" />
         </li>
         <li className="grid gap-1">
-          <span>Start it whenever you sign in or inspect a site.</span>
+          <span>After that, start it whenever you sign in or inspect a site.</span>
           <CopyLine text={commands.start} what="the command" />
         </li>
       </ol>
+      <p className="text-muted-foreground text-xs">
+        <code>pnpm dlx</code> or <code>vpx</code> work in place of <code>npx</code>. Add{" "}
+        <code>--channel chrome</code> to use your installed Chrome instead of downloading Chromium.
+      </p>
       <p className="text-muted-foreground text-xs">
         The bridge dials out to this server; nothing listens on your computer. It only runs the
         sign-in steps it's sent, opens pages only on your sites' domains (never local addresses),

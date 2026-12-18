@@ -4,7 +4,11 @@ Accepted
 
 ## Decision
 
-- **The bridge is a small Node app on the owner's computer** (`apps/bridge`, `@scrapbook/bridge`) that runs **Playwright Chromium** (pinned at 1.63.0). It's run from the repo: `pnpm bridge pair --hub <url>` once (it asks for the token and keeps hub and token in `~/.scrapbook-bridge/config.json`, mode 600), then `pnpm bridge`. `--headless` runs without windows; `--channel chrome` uses an installed browser. It's called the bridge because "agent" already means MCP clients ([0022](0022-agent-access-mcp.md)).
+- **The bridge is a small Node app on the owner's computer** (`apps/bridge`) that runs **Playwright Chromium** (pinned at 1.63.0). It's called the bridge because "agent" already means MCP clients ([0022](0022-agent-access-mcp.md)).
+- **It's published to npm as `scrapbridge`** (`@scrapbook` is taken), so it runs without a checkout, on Node 22 or later: `npx scrapbridge@latest --hub <url>` the first time (it asks for the token, keeps hub and token in `~/.scrapbook-bridge/config.json`, mode 600, and downloads Chromium into Playwright's shared cache), then `npx scrapbridge@latest`. `pnpm dlx` and `vpx` work the same way. `pair` replaces the token; `--headless` runs without windows; `--channel chrome` uses an installed browser instead of downloading Chromium. In the repo, `pnpm bridge` runs it from source.
+  - The package is one bundle (the workspace packages and zod inlined); Playwright is its only dependency. The bridge reports `package.json`'s version in its hello.
+  - `pnpm bridge:release <patch|minor|major>` checks, bumps, commits, tags `bridge-v<version>` and pushes. The tag runs `.github/workflows/publish-bridge.yml`, which publishes with **npm trusted publishing**: no npm token is stored anywhere, and the package carries provenance pointing at the workflow run. `pnpm bridge:publish` publishes from the owner's computer instead (the first release had to, since trusted publishing is set up on an existing package).
+  - The UI says `@latest`, because `npx` otherwise keeps running whatever version it cached first.
 - **It dials out.** One WebSocket to `/api/bridge/connect` (a Nitro handler, `features.websocket`) with `Authorization: Bearer sbb_…`. Nothing listens on the owner's computer, and it works from behind NAT. It reconnects with backoff.
 - **Bridge tokens are like agent tokens:** SHA-256 hashed in `bridge_tokens`, bound to one workspace, made and revoked under **Settings › Bridge**. Revoking disconnects at once. One live bridge per workspace; a new connection replaces the old one. The hub records the bridge's hello (version, browser, platform) and last connection.
 - **The protocol is a closed command set** (`@scrapbook/sites/protocol`, version 1). The hub sends `{t: "cmd", id, cmd}`; the bridge validates it with zod and answers `{t: "result", id, ok, data | error + code}`. It also sends page events and answers the hub's pings (every 25 s; three missed and the hub drops it). Commands:
@@ -35,4 +39,4 @@ Accepted
 ## Revisit when
 
 - The app runs more than one web process (the registry would need a shared bus, or sticky routing).
-- The bridge should run without a checkout (publish it as a package or a binary).
+- The owner wants it without Node (a single binary) or always running (a login item).

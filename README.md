@@ -8,7 +8,7 @@ A self-hosted data and integration hub: capture links from anywhere, classify an
 apps/
   web/          TanStack Start: UI, oRPC API (/api/rpc, /api/v1), Better Auth, pg-boss workers
   mobile/       Expo (iOS only): capture, triage, lists and views
-  bridge/       local Playwright browser the hub drives for site sign-ins (pnpm bridge)
+  bridge/       local Playwright browser the hub drives for site sign-ins (npm: scrapbridge)
 packages/
   contract/     oRPC contract shared by web, mobile and the OpenAPI spec
   core/         kernel logic: workspace-scoped data access, jobs, types/records, views, destinations,
@@ -111,7 +111,7 @@ A type's page shows its records as a table by default. **Add view** saves other 
 
 A **site** is a website you sign in to, such as a store, a library or a utility account. Add it under **Sites** with its start page. Its data then reaches importers, enrichers and destinations through a signed-in session.
 
-1. **Start the bridge** on your computer: create a token under **Settings › Bridge**, then run `pnpm --filter @scrapbook/bridge install-browser` once, `pnpm bridge pair --hub https://your-hub` once (paste the token), and `pnpm bridge` whenever you need it. It dials out to the hub; nothing listens on your computer.
+1. **Start the bridge** on your computer: create a token under **Settings › Bridge**, then run `npx scrapbridge@latest --hub https://your-hub` (it asks for the token and downloads Chromium the first time). After that, `npx scrapbridge@latest` whenever you need it. No checkout needed, just Node 22+. It dials out to the hub; nothing listens on your computer.
 2. **Inspect** the site. The bridge opens it, finds the sign-in form, and saves drafts of a sign-in definition: one from detection, one from AI.
 3. **Add an account** with a username and password (or none, to type it yourself), and an optional authenticator secret. Sign it in with a draft. You watch the window and take over for CAPTCHAs and codes. A draft that works becomes the one in use.
 4. **Use the account** in an API importer, an HTTP enricher or a destination, like any account. Requests carry the session's cookies, only to the site's domains. Sessions are checked every few hours; an expired one shows on the site, and you sign it in again.
@@ -147,7 +147,8 @@ Types copy a trait's fields when they're created, and editing a trait never chan
 | Command                                | What it does                                                     |
 | -------------------------------------- | ---------------------------------------------------------------- |
 | `pnpm dev`                             | Web app + API (`vp dev` in apps/web)                             |
-| `pnpm bridge` / `pnpm bridge pair`     | Run the local bridge / pair it with a hub and token              |
+| `pnpm bridge`                          | Run the local bridge from source (`npx scrapbridge` elsewhere)   |
+| `pnpm bridge:release patch`            | Release the bridge to npm (tag → GitHub Actions publishes)       |
 | `pnpm dev:mobile` / `pnpm ios`         | Expo dev server / build and run in the iOS Simulator             |
 | `pnpm check`                           | `vp check` (format, lint, types) + per-package `tsc`             |
 | `vp test`                              | Unit + integration tests (needs `pnpm db:start`)                 |

@@ -80,8 +80,10 @@ export class BrowserController {
   /** Starts the browser (once); a browser that was quit is started again on the next use. */
   async launch(): Promise<Browser> {
     if (this.browser?.isConnected()) return this.browser;
+    // Playwright's full Chromium even when headless ("new" headless mode): it's what sites see as
+    // a normal browser, and it spares downloading the separate headless shell.
     this.launching ??= chromium
-      .launch({ headless: this.opts.headless, channel: this.opts.channel })
+      .launch({ headless: this.opts.headless, channel: this.opts.channel ?? "chromium" })
       .then((browser) => {
         this.browser = browser;
         browser.on("disconnected", () => {

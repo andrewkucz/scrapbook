@@ -14,10 +14,12 @@ import {
 } from "@scrapbook/sites/protocol";
 import { describeTarget } from "@scrapbook/sites/definition";
 
+import pkg from "../package.json" with { type: "json" };
 import type { BrowserController } from "./controller";
 import type { Logger } from "./log";
 
-export const BRIDGE_VERSION = "0.1.0";
+/** The published version (`scrapbridge` on npm), sent in the hello. */
+export const BRIDGE_VERSION: string = pkg.version;
 
 export type ClientOptions = {
   hub: string;
@@ -122,7 +124,7 @@ export function runClient(opts: ClientOptions): { stop: () => void; done: Promis
       opts.log.error(
         `The browser didn't start: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`,
       );
-      opts.log.error("Install it with: pnpm --filter @scrapbook/bridge install-browser");
+      opts.log.error("Download it with: npx scrapbridge@latest install-browser");
     }
     send({
       t: "hello",
@@ -140,7 +142,7 @@ export function runClient(opts: ClientOptions): { stop: () => void; done: Promis
       const ws = new WebSocket(url, {
         headers: {
           Authorization: `Bearer ${opts.token}`,
-          "User-Agent": `scrapbook-bridge/${BRIDGE_VERSION}`,
+          "User-Agent": `scrapbridge/${BRIDGE_VERSION}`,
         },
       } as unknown as string[]);
       socket = ws;
@@ -160,7 +162,7 @@ export function runClient(opts: ClientOptions): { stop: () => void; done: Promis
           );
           if (message.protocol !== BRIDGE_PROTOCOL) {
             opts.log.warn(
-              `The hub speaks protocol ${message.protocol}, this bridge ${BRIDGE_PROTOCOL}: update the bridge`,
+              `The hub speaks protocol ${message.protocol}, this bridge ${BRIDGE_PROTOCOL}: update it by running npx scrapbridge@latest`,
             );
           }
         } else if (message.t === "cmd") {
@@ -173,7 +175,7 @@ export function runClient(opts: ClientOptions): { stop: () => void; done: Promis
           opts.log.warn(`Disconnected${ev.reason ? `: ${ev.reason}` : ` (${ev.code})`}`);
         } else {
           opts.log.warn(
-            `Couldn't connect to ${url}. Check the hub URL, and that the token hasn't been revoked.`,
+            `Couldn't connect to ${url}. Check the hub URL, and that the token hasn't been revoked (a new one: npx scrapbridge@latest pair).`,
           );
         }
         resolve();

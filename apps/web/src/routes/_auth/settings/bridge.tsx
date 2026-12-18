@@ -76,11 +76,15 @@ function BridgeSettings({ workspace }: { workspace: Workspace }) {
           <KeyRound />
           <AlertTitle>Token for "{created.name}"</AlertTitle>
           <AlertDescription className="grid gap-2">
-            <span>Copy it now; it won't be shown again. Paste it when the pair command asks.</span>
+            <span>Copy it now; it won't be shown again.</span>
             <div className="flex items-start gap-2">
               <code className="bg-muted min-w-0 flex-1 p-2 text-xs break-all">{created.token}</code>
               <CopyButton text={created.token} what="the token" />
             </div>
+            <span>
+              On the computer whose browser should sign in, run this and paste the token when it
+              asks. Then start the bridge with <code>{bridgeCommands(origin).start}</code>.
+            </span>
             <div className="flex items-start gap-2">
               <code className="bg-muted min-w-0 flex-1 p-2 text-xs break-all">
                 {bridgeCommands(origin).pair}

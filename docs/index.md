@@ -61,7 +61,7 @@ The web app reads every value when it starts (`@defaultDynamic=true` in `apps/we
 | `EXPO_PUBLIC_API_URL`                                   | Mobile app → API base URL                                                                                                                                                                                  |
 | `JOBS_ENABLED`                                          | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                                                                        |
 
-API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. The local bridge reads `SCRAPBOOK_HUB` and `SCRAPBOOK_BRIDGE_TOKEN` if set, else what `pnpm bridge pair` saved ([0032](decisions/0032-local-bridge.md)). Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Integration tests use a `scrapbook_test` database that `vp test` drops and re-migrates on every run.
+API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. The local bridge reads `SCRAPBOOK_HUB` and `SCRAPBOOK_BRIDGE_TOKEN` if set, else what its first run or `pair` saved ([0032](decisions/0032-local-bridge.md)). Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Integration tests use a `scrapbook_test` database that `vp test` drops and re-migrates on every run.
 
 ## Testing
 

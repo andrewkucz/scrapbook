@@ -1,0 +1,26 @@
+name: Publish the bridge
+
+# `pnpm bridge:release` pushes a bridge-v<version> tag; this publishes apps/bridge to npm as
+# scrapbridge. It uses npm trusted publishing (OIDC), so no npm token is stored anywhere, and npm
+# adds a provenance statement linking the package to this workflow run (ADR 0032).
+on:
+  push:
+    tags: ["bridge-v*"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm bridge:publish

@@ -2,7 +2,7 @@
  * The sign-in pipeline end to end (ADR 0032, 0033): the hub's runner drives a real Chromium
  * through the bridge's command handling, against a sign-in site on localhost. The hub and the
  * bridge are linked in memory instead of over a WebSocket. Skipped when Chromium isn't installed
- * (`pnpm --filter @scrapbook/bridge install-browser`).
+ * (`pnpm --filter scrapbridge install-browser`).
  */
 import { existsSync } from "node:fs";
 
