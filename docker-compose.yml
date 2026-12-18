@@ -20,6 +20,7 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/scrapbook
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       CLASSIFIER_MODEL: ${CLASSIFIER_MODEL:-anthropic/claude-sonnet-5.5}
+      SITES_MODEL: ${SITES_MODEL:-anthropic/claude-opus-5.5}
       GITHUB_FEEDBACK_TOKEN: ${GITHUB_FEEDBACK_TOKEN:-}
       GITHUB_FEEDBACK_REPO: ${GITHUB_FEEDBACK_REPO:-andrewkucz/scrapbook}
       EXPORT_DIR: /app/apps/web/data/exports

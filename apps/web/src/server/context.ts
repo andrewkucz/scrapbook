@@ -47,13 +47,15 @@ export type Services = {
   box: SecretBox;
   bridges?: BridgeRegistry;
   appUrl: string;
-  llm?: LlmConfig | null;
+  // Required, null when unconfigured: leaving one out (e.g. passing `import * as services`)
+  // would silently turn the feature off, so it has to fail the type check instead.
+  llm: LlmConfig | null;
   classifierModel?: string;
-  sitesLlm?: LlmConfig | null;
+  sitesLlm: LlmConfig | null;
   sitesModel?: string;
   webFetch?: FetchFn;
   exportDir?: string;
-  feedback?: FeedbackConfig | null;
+  feedback: FeedbackConfig | null;
 };
 
 /** Tests that don't pass a registry get an empty one: no bridge is ever connected there. */

@@ -104,7 +104,11 @@ function createServices() {
 type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };
 
 const g = globalThis as typeof globalThis & { __scrapbook?: Services };
-const services: Services = (g.__scrapbook ??= createServices());
+/**
+ * Pass this whole object to `createApi` / `createContext`, never `import * as services`: the
+ * module's named exports below don't include the LLM or feedback settings.
+ */
+export const services: Services = (g.__scrapbook ??= createServices());
 
 export const { db, auth, jobs, box, bridges, appUrl, exportDir } = services;
 

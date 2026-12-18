@@ -10,8 +10,8 @@ RUN --mount=type=cache,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir /pnpm-store --filter "@scrapbook/web..." --filter .
 
 ENV NODE_ENV=production
-# varlock validates the schema during the build; real values are only read at runtime
-# (ssrInjectMode "auto-load"), so the build gets throwaway placeholders.
+# varlock validates the schema during the build; every value is read at runtime
+# (`@defaultDynamic=true`, ssrInjectMode "auto-load"), so the build gets throwaway placeholders.
 RUN cd apps/web && \
     BETTER_AUTH_SECRET=build-placeholder-build-placeholder-00 \
     BETTER_AUTH_URL=http://build.invalid \

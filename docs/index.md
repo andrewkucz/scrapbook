@@ -49,6 +49,8 @@ Otherwise make the call, then record it: a new ADR for anything structural, othe
 
 ## Environment
 
+The web app reads every value when it starts (`@defaultDynamic=true` in `apps/web/.env.schema`); nothing is baked into the build. A value changed in Dokploy applies on the next redeploy. A new variable also needs a line in `docker-compose.yml`, which passes each one to the container by name.
+
 | Var                                                     | Purpose                                                                                                                                                                                                    |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                          | Postgres (local via Docker Compose)                                                                                                                                                                        |

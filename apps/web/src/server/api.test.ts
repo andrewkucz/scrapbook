@@ -20,7 +20,16 @@ const auth = createAuth(
 );
 const jobs = new JobRuntime(systemJobs, { connectionString: TEST_DATABASE_URL, work: false });
 const box = new SecretBox(Buffer.alloc(32, 7).toString("base64"));
-const api = createApi({ db, auth, jobs, box, appUrl: "http://localhost:3000" });
+const api = createApi({
+  db,
+  auth,
+  jobs,
+  box,
+  appUrl: "http://localhost:3000",
+  llm: null,
+  sitesLlm: null,
+  feedback: null,
+});
 
 let apiKey: string;
 
@@ -59,6 +68,29 @@ describe("REST /api/v1", () => {
     expect(body.user.name).toBe("Api");
     expect(body.workspaces).toHaveLength(1);
     expect(body.currentWorkspaceId).toBe(body.workspaces[0].id);
+  });
+
+  it("reports the configured LLM and both models", async () => {
+    const withAi = createApi({
+      db,
+      auth,
+      jobs,
+      box,
+      appUrl: "http://localhost:3000",
+      llm: { apiKey: "k", model: "test/classifier" },
+      classifierModel: "test/classifier",
+      sitesLlm: { apiKey: "k", model: "test/sites" },
+      sitesModel: "test/sites",
+      feedback: null,
+    });
+    const res = await withAi.handleRest(
+      new Request(`${BASE}/api/v1/me`, { headers: { "x-api-key": apiKey } }),
+    );
+    expect((await res.json()).ai).toEqual({
+      configured: true,
+      model: "test/classifier",
+      sitesModel: "test/sites",
+    });
   });
 
   it("rejects missing and invalid keys with 401", async () => {
@@ -274,6 +306,8 @@ describe("feedback", () => {
       jobs,
       box,
       appUrl: "http://localhost:3000",
+      llm: null,
+      sitesLlm: null,
       feedback: {
         token: "tok",
         repo: "o/r",

@@ -10,7 +10,7 @@ import { toast } from "sonner";
 
 import { createContext } from "@/server/context";
 import { router } from "@/server/router";
-import * as services from "@/server/services";
+import { services } from "@/server/services";
 
 export function createQueryClient() {
   return new QueryClient({

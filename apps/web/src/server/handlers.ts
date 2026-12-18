@@ -1,20 +1,20 @@
 import { createApi } from "./api";
-import * as services from "./services";
+import { boot, services } from "./services";
 
 const api = createApi(services);
 
 export async function handleRpc(request: Request) {
-  await services.boot();
+  await boot();
   return api.handleRpc(request);
 }
 
 export async function handleOpenApi(request: Request) {
-  await services.boot();
+  await boot();
   return api.handleRest(request);
 }
 
 export async function handleMcp(request: Request) {
-  await services.boot();
+  await boot();
   const { handleMcpRequest } = await import("@scrapbook/mcp");
   return handleMcpRequest(request, { db: services.db, appUrl: services.appUrl });
 }
@@ -23,7 +23,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** `GET /api/exports/{id}`: streams a finished workspace export to its owner. */
 export async function handleExportDownload(request: Request, id: string) {
-  await services.boot();
+  await boot();
   const session = await services.auth.api
     .getSession({ headers: request.headers })
     .catch(() => null);
