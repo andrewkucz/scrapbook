@@ -1,14 +1,16 @@
 /**
  * Releases the bridge to npm as `scrapbridge` (ADR 0032). Run from the repo root:
  *
- *   pnpm bridge:release <patch|minor|major|x.y.z> [--local]
+ *   vp run bridge:release <patch|minor|major|x.y.z> [--local]
  *     Runs the checks, bumps the version, commits, tags `bridge-v<version>` and pushes. The tag
  *     starts the "Publish the bridge" workflow, which publishes with npm trusted publishing.
  *     With --local, this computer publishes before pushing (the first release, or a fallback).
  *
- *   pnpm bridge:publish
- *     Builds and publishes the current version from here, unless npm already has it. The
- *     workflow runs this too.
+ *   vp run bridge:publish [--otp <code>] [--dry-run]
+ *     Builds and publishes the current version, unless npm already has it. The workflow runs
+ *     this too. In CI it publishes with npm, whose trusted publishing signs in and adds
+ *     provenance. Here it publishes with pnpm, signed in by `vp pm login` (`pnpm login`): pnpm
+ *     keeps that sign-in in its own auth file, which npm doesn't read. Options go to the publish.
  *
  *   node apps/bridge/scripts/release.ts pack [dir]
  *     Builds the exact tarball that would be published, to try it first:
@@ -52,6 +54,12 @@ const currentVersion = () =>
 
 const onNpm = (version: string) =>
   output("npm", ["view", `${NAME}@${version}`, "version"]) === version;
+
+function requireSignIn() {
+  if (output("pnpm", ["whoami"]) === null) {
+    throw new ReleaseError("You aren't signed in to npm. Run: vp pm login (or pnpm login)");
+  }
+}
 
 function parse(version: string): [number, number, number] {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
@@ -113,7 +121,7 @@ function pack(dest: string) {
   }
 }
 
-function publish() {
+function publish(options: string[] = []) {
   const version = currentVersion();
   const tag = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME : null;
   if (tag && tag !== `bridge-v${version}`) {
@@ -124,22 +132,22 @@ function publish() {
     return;
   }
   // In CI, npm trusted publishing signs in during `npm publish` itself.
-  if (!inCi && output("npm", ["whoami"]) === null) {
-    throw new ReleaseError("You aren't signed in to npm. Run: npm login");
-  }
+  if (!inCi) requireSignIn();
   build(version);
   const dir = stage();
   try {
-    run("npm", ["publish", dir, "--access", "public"]);
+    if (inCi) run("npm", ["publish", dir, "--access", "public", ...options]);
+    else run("pnpm", ["publish", dir, "--access", "public", "--no-git-checks", ...options]);
   } finally {
     rmSync(path.dirname(dir), { recursive: true, force: true });
   }
-  console.log(`\n✓ Published ${NAME}@${version}: https://www.npmjs.com/package/${NAME}`);
+  if (options.includes("--dry-run")) console.log(`\n✓ Dry run of ${NAME}@${version}: nothing sent`);
+  else console.log(`\n✓ Published ${NAME}@${version}: https://www.npmjs.com/package/${NAME}`);
 }
 
 function release(bump: string | undefined, local: boolean) {
   if (!bump)
-    throw new ReleaseError("Usage: pnpm bridge:release <patch|minor|major|x.y.z> [--local]");
+    throw new ReleaseError("Usage: vp run bridge:release <patch|minor|major|x.y.z> [--local]");
   if (output("git", ["rev-parse", "--abbrev-ref", "HEAD"]) !== "main") {
     throw new ReleaseError("Release from main");
   }
@@ -157,9 +165,7 @@ function release(bump: string | undefined, local: boolean) {
     throw new ReleaseError(`Tag ${tag} already exists`);
   }
   if (onNpm(next)) throw new ReleaseError(`${NAME}@${next} is already on npm`);
-  if (local && output("npm", ["whoami"]) === null) {
-    throw new ReleaseError("You aren't signed in to npm. Run: npm login");
-  }
+  if (local) requireSignIn();
 
   // Pushing to main deploys (and pushes any other local commits), so this checks what any push does.
   run("pnpm", ["check"]);
@@ -176,7 +182,8 @@ function release(bump: string | undefined, local: boolean) {
       publish();
     } catch (e) {
       console.error(`\nThe commit and tag ${tag} are only on this computer. Once it's fixed:`);
-      console.error(`  pnpm bridge:publish && git push --atomic origin main ${tag}`);
+      console.error(`  vp run bridge:publish && git push --atomic origin main ${tag}`);
+      console.error("(If npm wants a one-time password, add --otp <code> after bridge:publish.)");
       throw e;
     }
   }
@@ -190,14 +197,18 @@ function release(bump: string | undefined, local: boolean) {
 
 const [command, ...rest] = process.argv.slice(2);
 try {
-  if (command === "publish") publish();
+  if (command === "publish") publish(rest);
   else if (command === "pack") pack(rest[0] ?? process.cwd());
   else if (command === "release")
     release(
       rest.find((a) => !a.startsWith("--")),
       rest.includes("--local"),
     );
-  else throw new ReleaseError("Usage: release.ts release <bump> [--local] | publish | pack [dir]");
+  else {
+    throw new ReleaseError(
+      "Usage: release.ts release <bump> [--local] | publish [--otp <code>] [--dry-run] | pack [dir]",
+    );
+  }
 } catch (e) {
   console.error(`\n✗ ${e instanceof Error ? e.message : String(e)}`);
   process.exitCode = 1;
