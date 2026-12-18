@@ -149,7 +149,7 @@ Types copy a trait's fields when they're created, and editing a trait never chan
 | -------------------------------------- | ---------------------------------------------------------------- |
 | `pnpm dev`                             | Web app + API (`vp dev` in apps/web)                             |
 | `pnpm bridge`                          | Run the local bridge from source (`npx scrapbridge` elsewhere)   |
-| `vp run bridge:release`                | Release the bridge: asks for the bump, tags, Actions stages it   |
+| `vp run bridge:release`                | Release the bridge: asks for the bump, tags, follows the run     |
 | `pnpm dev:mobile` / `pnpm ios`         | Expo dev server / build and run in the iOS Simulator             |
 | `pnpm check`                           | `vp check` (format, lint, types) + per-package `tsc`             |
 | `vp test`                              | Unit + integration tests (they start their own Postgres)         |

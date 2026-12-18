@@ -5,10 +5,15 @@
  *     Lists what changed since the last release and asks for the bump (bumpp's prompt), unless
  *     one is given. Then runs the checks and tests (they start their own Postgres), and bumpp
  *     bumps package.json, commits and tags `bridge-v<version>`; this pushes main and that tag.
- *     The tag starts the "Publish the bridge" workflow, which stages the version on npm; it goes
- *     live when the owner approves it on npmjs.com with 2FA.
+ *     The tag starts the "Publish the bridge" workflow, which stages the version on npm; this
+ *     follows the run (queued, each step, then success or failure with the failed log) and on
+ *     success links to npm's staged packages page, where the owner approves it with 2FA.
  *     With --local, this computer publishes before pushing (a fallback). --dry-run stops after
  *     the prompt and says what would happen.
+ *
+ *   node apps/bridge/scripts/release.ts watch [version]
+ *     Follows the workflow run for `bridge-v<version>` (default: package.json's), e.g. after
+ *     Ctrl-C. Needs the GitHub CLI (gh), signed in.
  *
  *   vp run bridge:publish [--otp <code>] [--dry-run]
  *     Builds and publishes the current version, unless npm already has it. The workflow runs
@@ -41,7 +46,8 @@ import {
 } from "bumpp";
 
 const NAME = "scrapbridge";
-const WORKFLOW = "https://github.com/andrewkucz/scrapbook/actions/workflows/publish-bridge.yml";
+const WORKFLOW_FILE = "publish-bridge.yml";
+const WORKFLOW = `https://github.com/andrewkucz/scrapbook/actions/workflows/${WORKFLOW_FILE}`;
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(pkgDir, "../..");
 const pkgFile = path.join(pkgDir, "package.json");
@@ -102,6 +108,137 @@ async function waitForNpm(version: string) {
     if (onNpm(version)) return;
   }
   throw new ReleaseError(`npm still doesn't list ${NAME}@${version} after 15 minutes`);
+}
+
+/** The npm account that approves staged versions: whoever's signed in, else the maintainer. */
+function npmUser(): string | null {
+  const me = output("pnpm", ["whoami"])?.split("\n").at(-1)?.trim();
+  if (me) return me;
+  const json = output("npm", ["view", NAME, "maintainers", "--json"]);
+  if (!json) return null;
+  const list = JSON.parse(json) as string | (string | { name?: string })[];
+  const first = Array.isArray(list) ? list[0] : list;
+  return (typeof first === "string" ? first.split(" ")[0] : first?.name) || null;
+}
+
+/** npm's page for approving staged versions (account settings → Staged Packages). */
+function stagedPackagesUrl(): string {
+  const user = npmUser();
+  return user
+    ? `https://www.npmjs.com/settings/${user}/staged-packages`
+    : "https://www.npmjs.com (account settings → Staged Packages)";
+}
+
+type WorkflowRun = {
+  status: string;
+  conclusion: string | null;
+  url: string;
+  jobs: { steps: { name: string; status: string; conclusion: string | null }[] }[];
+};
+
+const clock = (start: number) => {
+  const s = Math.floor((Date.now() - start) / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/**
+ * Follows the publish workflow's run for a tag with the GitHub CLI: prints the run's state and
+ * each step as it starts, then the outcome. Throws when it fails (with the failed step's log).
+ */
+async function watchWorkflow(tag: string) {
+  const version = tag.replace(/^bridge-v/, "");
+  if (output("gh", ["--version"]) === null) {
+    console.log(
+      `\nInstall the GitHub CLI (gh) to follow the workflow here. Meanwhile: ${WORKFLOW}`,
+    );
+    return;
+  }
+  const start = Date.now();
+  console.log(`\nWaiting for the "Publish the bridge" run for ${tag}…`);
+  let id: number | undefined;
+  while (id === undefined) {
+    const list = output("gh", [
+      "run",
+      "list",
+      "--workflow",
+      WORKFLOW_FILE,
+      "--branch",
+      tag,
+      "--event",
+      "push",
+      "--limit",
+      "1",
+      "--json",
+      "databaseId",
+    ]);
+    if (list === null) {
+      throw new ReleaseError(
+        `gh couldn't list the workflow's runs (try: gh auth status). ${WORKFLOW}`,
+      );
+    }
+    id = (JSON.parse(list) as { databaseId: number }[])[0]?.databaseId;
+    if (id === undefined) {
+      if (Date.now() - start > 3 * 60_000) {
+        throw new ReleaseError(`No workflow run for ${tag} after 3 minutes: ${WORKFLOW}`);
+      }
+      await sleep(3000);
+    }
+  }
+
+  let shown = "";
+  let run: WorkflowRun;
+  for (;;) {
+    const json = output("gh", ["run", "view", String(id), "--json", "status,conclusion,url,jobs"]);
+    if (json === null) throw new ReleaseError(`gh couldn't read run ${id}: ${WORKFLOW}`);
+    run = JSON.parse(json) as WorkflowRun;
+    if (!shown) console.log(`  ${run.url}`);
+    const step = run.jobs.flatMap((j) => j.steps).find((st) => st.status === "in_progress");
+    const now = run.status === "completed" ? "" : step ? step.name : run.status.replace("_", " ");
+    if (now && now !== shown) console.log(`  ${clock(start)}  ${now}`);
+    if (now) shown = now;
+    if (run.status === "completed") break;
+    if (Date.now() - start > 30 * 60_000) {
+      throw new ReleaseError(`The run is still going after 30 minutes: ${run.url}`);
+    }
+    await sleep(3000);
+  }
+
+  if (run.conclusion === "success") {
+    if (onNpm(version)) {
+      console.log(`\n✓ ${clock(start)}  ${NAME}@${version} is live on npm.`);
+      return;
+    }
+    console.log(
+      `\n✓ ${clock(start)}  The workflow staged ${NAME}@${version}. Approve it (2FA) to publish:`,
+    );
+    console.log(`  ${stagedPackagesUrl()}`);
+    return;
+  }
+  const failed = run.jobs.flatMap((j) => j.steps).find((st) => st.conclusion === "failure");
+  const outcome =
+    { failure: "failed", cancelled: "was cancelled", timed_out: "timed out" }[
+      run.conclusion ?? ""
+    ] ?? `ended (${run.conclusion ?? "no conclusion"})`;
+  console.error(
+    `\n✗ ${clock(start)}  The workflow ${outcome}${failed ? ` at "${failed.name}"` : ""}.`,
+  );
+  const log = output("gh", ["run", "view", String(id), "--log-failed"]);
+  if (log) {
+    // Lines look like "job<TAB>step<TAB>timestamp message": keep the message.
+    const lines = log.split("\n").map((l) =>
+      l
+        .split("\t")
+        .at(-1)!
+        .replace(/^\S+Z /, ""),
+    );
+    console.error(lines.slice(-25).join("\n"));
+  }
+  console.error(
+    `\n${tag} is pushed. If it was a hiccup or an npm setting, fix that and re-run it:`,
+  );
+  console.error(`  gh run rerun ${id}`);
+  console.error("If the code needs a fix, commit it and release again (a new patch).");
+  throw new ReleaseError(`The publish workflow failed: ${run.url}`);
 }
 
 /** Commits since the last release that touch the bridge or the workspace packages it bundles. */
@@ -185,9 +322,8 @@ async function publish(options: string[] = []) {
   if (!inCi && !dryRun) await waitForNpm(version);
   if (dryRun) console.log(`\n✓ Dry run of ${NAME}@${version}: nothing sent`);
   else if (inCi) {
-    console.log(
-      `\n✓ Staged ${NAME}@${version}. It goes live once approved on npmjs.com (${NAME} → staged versions).`,
-    );
+    console.log(`\n✓ Staged ${NAME}@${version}. It goes live once approved (2FA) at:`);
+    console.log(`  ${stagedPackagesUrl()}`);
   } else console.log(`\n✓ Published ${NAME}@${version}: https://www.npmjs.com/package/${NAME}`);
 }
 
@@ -248,18 +384,18 @@ async function release(bump: string | undefined, local: boolean, dryRun: boolean
   }
   // Only this tag: bumpp's own push would send every local tag.
   run("git", ["push", "--atomic", "origin", "main", tag]);
-  console.log(
-    local
-      ? `\n✓ Released ${NAME}@${next}. (The workflow will see it's on npm already and skip.)`
-      : `\n✓ Pushed ${tag}. The workflow stages it on npm in a minute or two (${WORKFLOW}).` +
-          `\n  Then approve it on npmjs.com (${NAME} → staged versions, with 2FA) to publish it.`,
-  );
+  if (local) {
+    console.log(
+      `\n✓ Released ${NAME}@${next}. (The workflow will see it's on npm already and skip.)`,
+    );
+  } else await watchWorkflow(tag);
 }
 
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === "publish") await publish(rest);
   else if (command === "pack") pack(rest[0] ?? process.cwd());
+  else if (command === "watch") await watchWorkflow(`bridge-v${rest[0] ?? currentVersion()}`);
   else if (command === "release")
     await release(
       rest.find((a) => !a.startsWith("--")),
@@ -268,7 +404,7 @@ try {
     );
   else {
     throw new ReleaseError(
-      "Usage: release.ts release [bump] [--local] [--dry-run] | publish [--otp <code>] [--dry-run] | pack [dir]",
+      "Usage: release.ts release [bump] [--local] [--dry-run] | publish [--otp <code>] [--dry-run] | pack [dir] | watch [version]",
     );
   }
 } catch (e) {
