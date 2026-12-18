@@ -12,6 +12,7 @@
     "dev:mobile": "vp run --filter @scrapbook/mobile dev",
     "ios": "vp run --filter @scrapbook/mobile ios",
     "build": "vp run --filter @scrapbook/web build",
+    "bridge": "pnpm --filter @scrapbook/bridge start",
     "check": "vp check && vp run -r check-types",
     "check-types": "vp run -r check-types",
     "test": "vp test",

@@ -4,6 +4,9 @@
  */
 import { createHmac } from "node:crypto";
 
+import { cookieHeaderFor } from "@scrapbook/sites/cookies";
+import { urlInDomains } from "@scrapbook/sites/domains";
+
 import type { ActionContext, ActionResult, Credential } from "./index";
 
 /** A fully resolved request: what would go over the wire. */
@@ -28,8 +31,25 @@ export function signBody(secret: string, timestamp: string, body: string): strin
   return createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
 }
 
-/** Adds the credential to a request in place. */
+/**
+ * Why a credential can't go to `url`, or null when it can. Site sessions only go to their own
+ * domains, so a mistyped importer or destination URL can't leak them (ADR 0033).
+ */
+export function credentialRefusal(credential: Credential, url: string): string | null {
+  if (credential.type !== "session" || urlInDomains(url, credential.domains)) return null;
+  let host = url;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    // Keep the raw value in the message.
+  }
+  return `This account's session is for ${credential.domains.join(", ")}; it can't be sent to ${host}`;
+}
+
+/** Adds the credential to a request in place. Throws when a session would leave its site. */
 export function applyCredential(credential: Credential, request: HttpRequest): void {
+  const refused = credentialRefusal(credential, request.url);
+  if (refused) throw new Error(refused);
   const url = new URL(request.url);
   const { headers } = request;
   switch (credential.type) {
@@ -62,6 +82,15 @@ export function applyCredential(credential: Credential, request: HttpRequest): v
       headers.set(SIGNATURE_HEADER, `sha256=${signature}`);
       break;
     }
+    case "session": {
+      const cookie = credential.cookieHeader ?? cookieHeaderFor(credential.cookies, request.url);
+      if (cookie) headers.set("cookie", cookie);
+      for (const [name, value] of Object.entries(credential.headers)) headers.set(name, value);
+      if (credential.userAgent && !headers.has("user-agent")) {
+        headers.set("user-agent", credential.userAgent);
+      }
+      break;
+    }
   }
   request.url = url.toString();
 }
@@ -84,6 +113,18 @@ export function placeholderCredential(credential: Credential): Credential {
       return { type: "basic", username: "$USERNAME", password: "$PASSWORD" };
     case "hmac":
       return { type: "hmac", secret: PLACEHOLDER_SECRET };
+    case "session":
+      return {
+        ...credential,
+        cookies: [],
+        cookieHeader: "$SESSION_COOKIES",
+        headers: Object.fromEntries(
+          Object.keys(credential.headers).map((name) => [
+            name,
+            `$${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`,
+          ]),
+        ),
+      };
   }
 }
 

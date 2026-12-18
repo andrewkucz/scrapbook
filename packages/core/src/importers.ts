@@ -12,6 +12,7 @@ import {
   MappingError,
   applyCredential,
   compileMapping,
+  credentialRefusal,
   evaluateMapping,
 } from "@scrapbook/connectors";
 import type { ImportPreviewRow, ImportRun, Importer } from "@scrapbook/contract";
@@ -306,6 +307,9 @@ export async function fetchImportSource(
     headers: new Headers({ accept: "application/json", ...config.source.headers }),
     body: null,
   };
+  // A site session only goes to its own domains (ADR 0033).
+  const refused = credentialRefusal(credential, request.url);
+  if (refused) throw new ValidationError(refused);
   applyCredential(credential, request);
   const fetchFn = deps.fetch ?? (globalThis.fetch as FetchFn);
   let res: Response;

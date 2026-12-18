@@ -1,8 +1,9 @@
 /**
  * Whole-workspace export (ADR 0023): a zip with
  * - `workspace.json`: types, traits, records (with links and external refs), routes, rules,
- *   views, connectors and destinations (no credentials), triggers, importers, exporters,
- *   enrichers and dashboard tiles: enough to rebuild the workspace (`workspace-restore.ts`);
+ *   views, connectors and destinations (no credentials), sites with their sign-in definitions
+ *   (no accounts or sessions), triggers, importers, exporters, enrichers and dashboard tiles:
+ *   enough to rebuild the workspace (`workspace-restore.ts`);
  * - `csv/<type>.csv`: one table per type, values as text;
  * - `markdown/<type>/<title>.md`: one note per record with YAML front matter (Obsidian).
  * Files go to `EXPORT_DIR`. Scheduled exports keep the newest N; manual ones stay until deleted.
@@ -191,6 +192,7 @@ export async function buildWorkspaceZip(
     connectors,
     enrichers,
     tiles,
+    siteAuthVersions,
   ] = await Promise.all([
     scope.findMany(schema.typeDefs, { orderBy: asc(schema.typeDefs.createdAt) }),
     scope.findMany(schema.routes, { orderBy: asc(schema.routes.createdAt) }),
@@ -205,6 +207,7 @@ export async function buildWorkspaceZip(
     scope.findMany(schema.connectors, { orderBy: asc(schema.connectors.createdAt) }),
     scope.findMany(schema.enrichers, { orderBy: asc(schema.enrichers.createdAt) }),
     scope.findMany(schema.dashboardTiles, { orderBy: asc(schema.dashboardTiles.position) }),
+    scope.findMany(schema.siteAuthVersions, { orderBy: asc(schema.siteAuthVersions.createdAt) }),
   ]);
   const strip = <T extends Record<string, unknown>>(row: T) => {
     const { workspaceId: _ws, ...rest } = row;
@@ -294,6 +297,8 @@ export async function buildWorkspaceZip(
     traits: traits.map(strip),
     // Connector definitions only; their accounts (credentials) stay behind.
     connectors: connectors.map(strip),
+    // Sites' sign-in definitions; their accounts and sessions stay behind.
+    siteAuthVersions: siteAuthVersions.map(strip),
     enrichers: enrichers.map(strip),
     dashboardTiles: tiles.map(strip),
   };

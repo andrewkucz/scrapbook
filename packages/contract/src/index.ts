@@ -24,6 +24,7 @@ import { transferContract } from "./transfer";
 import { automationContract } from "./automation";
 import { inboxContract } from "./inbox";
 import { integrations } from "./integrations";
+import { sitesContract } from "./sites";
 import { viewsContract } from "./views";
 
 export * from "./agents";
@@ -34,6 +35,7 @@ export * from "./transfer";
 export * from "./automation";
 export * from "./inbox";
 export * from "./integrations";
+export * from "./sites";
 export * from "./views";
 
 export const WORKSPACE_HEADER = "x-workspace-id";
@@ -648,6 +650,7 @@ export const contract = {
   ...transferContract,
   ...enrichersContract,
   ...feedbackContract,
+  ...sitesContract,
 };
 
 export type Contract = typeof contract;

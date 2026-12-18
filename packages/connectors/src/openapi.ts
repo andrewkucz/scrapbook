@@ -11,7 +11,7 @@ import type {
   Credential,
   JSONSchema,
 } from "./index";
-import { type HttpRequest, applyCredential, sendHttp } from "./http";
+import { type HttpRequest, applyCredential, credentialRefusal, sendHttp } from "./http";
 
 export type OpenApiDocument = Record<string, unknown>;
 
@@ -338,6 +338,8 @@ export class OpenApiProvider implements ActionProvider {
       headers,
       body,
     };
+    const refused = credentialRefusal(credential, request.url);
+    if (refused) return { ok: false, error: refused };
     applyCredential(credential, request);
     return { ok: true, request };
   }

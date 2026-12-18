@@ -344,7 +344,35 @@ importers:
         version: 1.25.0
       vite-plus:
         specifier: 1.9.0
-        version: 1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(terser@5.51.4)(typescript@6.0.3)
+        version: 1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(playwright@1.63.0)(terser@5.51.4)(typescript@6.0.3)
+
+  apps/bridge:
+    dependencies:
+      playwright:
+        specifier: 1.63.0
+        version: 1.63.0
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@scrapbook/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@scrapbook/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@scrapbook/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@scrapbook/sites':
+        specifier: workspace:*
+        version: link:../../packages/sites
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
 
   apps/mobile:
     dependencies:
@@ -508,6 +536,9 @@ importers:
       '@scrapbook/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
+      '@scrapbook/sites':
+        specifier: workspace:*
+        version: link:../../packages/sites
       '@scrapbook/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -650,6 +681,9 @@ importers:
 
   packages/connectors:
     dependencies:
+      '@scrapbook/sites':
+        specifier: workspace:*
+        version: link:../sites
       ajv:
         specifier: 'catalog:'
         version: 8.20.0
@@ -709,6 +743,9 @@ importers:
       '@scrapbook/signals':
         specifier: workspace:*
         version: link:../signals
+      '@scrapbook/sites':
+        specifier: workspace:*
+        version: link:../sites
       arctic:
         specifier: 'catalog:'
         version: 3.7.0
@@ -833,6 +870,22 @@ importers:
       normalize-url:
         specifier: 'catalog:'
         version: 10.0.0
+    devDependencies:
+      '@scrapbook/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  packages/sites:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@scrapbook/config':
         specifier: workspace:*
@@ -5981,6 +6034,16 @@ packages:
   pkg-up@3.1.0:
     resolution: {integrity: sha512-nDywThFk1i4BQK4twPQ6TA4RT8bDY96yeuCVBWL3ePARCiEKDRSrNGbFIgUJpLp+XeIR65v8ra7WuJOFUBtkMA==}
     engines: {node: '>=8'}
+
+  playwright-core@1.63.0:
+    resolution: {integrity: sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.63.0:
+    resolution: {integrity: sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   plist@3.1.1:
     resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
@@ -12249,7 +12312,7 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  oxfmt@0.81.0(vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(terser@5.51.4)(typescript@6.0.3)):
+  oxfmt@0.81.0(vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(playwright@1.63.0)(terser@5.51.4)(typescript@6.0.3)):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -12272,9 +12335,9 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.81.0
       '@oxfmt/binding-win32-ia32-msvc': 0.81.0
       '@oxfmt/binding-win32-x64-msvc': 0.81.0
-      vite-plus: 1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(terser@5.51.4)(typescript@6.0.3)
+      vite-plus: 1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(playwright@1.63.0)(terser@5.51.4)(typescript@6.0.3)
 
-  oxlint@1.96.0(vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(terser@5.51.4)(typescript@6.0.3)):
+  oxlint@1.96.0(vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(playwright@1.63.0)(terser@5.51.4)(typescript@6.0.3)):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.96.0
       '@oxlint/binding-android-arm64': 1.96.0
@@ -12295,7 +12358,7 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.96.0
       '@oxlint/binding-win32-ia32-msvc': 1.96.0
       '@oxlint/binding-win32-x64-msvc': 1.96.0
-      vite-plus: 1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(terser@5.51.4)(typescript@6.0.3)
+      vite-plus: 1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(playwright@1.63.0)(terser@5.51.4)(typescript@6.0.3)
 
   p-limit@2.3.0:
     dependencies:
@@ -12410,6 +12473,12 @@ snapshots:
   pkg-up@3.1.0:
     dependencies:
       find-up: 3.0.0
+
+  playwright-core@1.63.0: {}
+
+  playwright@1.63.0:
+    dependencies:
+      playwright-core: 1.63.0
 
   plist@3.1.1:
     dependencies:
@@ -13279,7 +13348,7 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(terser@5.51.4)(typescript@6.0.3):
+  vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(playwright@1.63.0)(terser@5.51.4)(typescript@6.0.3):
     dependencies:
       '@oxc-project/runtime': 0.161.0
       '@oxc-project/types': 0.161.0
@@ -13291,8 +13360,8 @@ snapshots:
       '@vitest/snapshot': 5.1.2
       '@vitest/spy': 5.1.2
       '@vitest/utils': 5.1.2
-      oxfmt: 0.81.0(vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(terser@5.51.4)(typescript@6.0.3))
-      oxlint: 1.96.0(vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(terser@5.51.4)(typescript@6.0.3))
+      oxfmt: 0.81.0(vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(playwright@1.63.0)(terser@5.51.4)(typescript@6.0.3))
+      oxlint: 1.96.0(vite-plus@1.9.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.2.0(@noble/hashes@2.5.0))(playwright@1.63.0)(terser@5.51.4)(typescript@6.0.3))
       tsrs: 7.1.0-beta.tsrs7
       vite: '@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.6.12)(jiti@2.7.0)(terser@5.51.4)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)'
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.6.12)(jiti@2.7.0)(terser@5.51.4)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3))(jsdom@31.2.0(@noble/hashes@2.5.0))
@@ -13305,6 +13374,7 @@ snapshots:
       '@voidzero-dev/vite-plus-linux-x64-musl': 1.9.0
       '@voidzero-dev/vite-plus-win32-arm64-msvc': 1.9.0
       '@voidzero-dev/vite-plus-win32-x64-msvc': 1.9.0
+      playwright: 1.63.0
     transitivePeerDependencies:
       - '@arethetypeswrong/core'
       - '@astrojs/compiler-rs'

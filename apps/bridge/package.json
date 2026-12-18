@@ -1,0 +1,28 @@
+{
+  "name": "@scrapbook/bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs a browser on your computer for Scrapbook: sign-ins and site sessions (ADR 0032).",
+  "bin": {
+    "scrapbook-bridge": "./dist/cli.mjs"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "vp pack src/cli.ts --log-level warn",
+    "start": "vp pack src/cli.ts --log-level warn && node dist/cli.mjs",
+    "install-browser": "playwright install chromium",
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "1.63.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@scrapbook/config": "workspace:*",
+    "@scrapbook/core": "workspace:*",
+    "@scrapbook/db": "workspace:*",
+    "@scrapbook/sites": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

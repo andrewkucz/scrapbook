@@ -10,7 +10,7 @@ import type {
   ActionResult,
   Credential,
 } from "./index";
-import { type HttpRequest, applyCredential, sendHttp } from "./http";
+import { type HttpRequest, applyCredential, credentialRefusal, sendHttp } from "./http";
 
 export type WebhookProviderOptions = {
   provider: string;
@@ -75,6 +75,8 @@ export class WebhookProvider implements ActionProvider {
       headers,
       body: JSON.stringify(input ?? null),
     };
+    const refused = credentialRefusal(credential, request.url);
+    if (refused) return { ok: false, error: refused };
     applyCredential(credential, request);
     return { ok: true, request };
   }

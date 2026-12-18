@@ -702,3 +702,130 @@ export const digests = pgTable(
   },
   (t) => [index("digests_ws_idx").on(t.workspaceId)],
 );
+
+/**
+ * Tokens for the local bridge (ADR 0032): a process on the owner's machine that drives a browser
+ * for the hub. Each token is bound to one workspace; only a SHA-256 of it is stored.
+ */
+export const bridgeTokens = pgTable(
+  "bridge_tokens",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    prefix: text("prefix").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    /** What the bridge said about itself when it last connected: version, browser, platform. */
+    lastHello: jsonb("last_hello").$type<Record<string, unknown>>(),
+    lastConnectedAt: timestamp("last_connected_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("bridge_tokens_hash_uq").on(t.tokenHash)],
+);
+
+/**
+ * Versions of a site connector's sign-in definition (ADR 0033). `draft` → `tested` (a sign-in
+ * with it succeeded) → `active` (the one sign-ins use; at most one per site) → `retired`.
+ */
+export const siteAuthVersions = pgTable(
+  "site_auth_versions",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    connectorId: uuid("connector_id")
+      .notNull()
+      .references(() => connectors.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    status: text("status").notNull().default("draft"),
+    /** The `AuthDefinition` (see `@scrapbook/sites`). */
+    definition: jsonb("definition").$type<Record<string, unknown>>().notNull(),
+    /** `manual` | `detected` | `ai` | `import`. */
+    source: text("source").notNull().default("manual"),
+    note: text("note"),
+    aiCallId: uuid("ai_call_id").references(() => aiCalls.id, { onDelete: "set null" }),
+    testedAt: timestamp("tested_at", { withTimezone: true }),
+    testRunId: uuid("test_run_id"),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("site_auth_versions_connector_version_uq").on(t.connectorId, t.version),
+    uniqueIndex("site_auth_versions_active_uq")
+      .on(t.connectorId)
+      .where(sql`${t.status} = 'active'`),
+  ],
+);
+
+/**
+ * A login account's signed-in state (ADR 0033): the browser storage state, sealed like
+ * credentials. One per account; kept separate from the account's password.
+ */
+export const siteSessions = pgTable(
+  "site_sessions",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    connectorId: uuid("connector_id")
+      .notNull()
+      .references(() => connectors.id, { onDelete: "cascade" }),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    /** `authenticated` | `expired` | `error` (signed in, but the check didn't pass). */
+    status: text("status").notNull(),
+    /** AES-256-GCM ciphertext of `{storageState, userAgent}`. Never returned by the API. */
+    state: text("state").notNull(),
+    authVersionId: uuid("auth_version_id").references(() => siteAuthVersions.id, {
+      onDelete: "set null",
+    }),
+    authenticatedAt: timestamp("authenticated_at", { withTimezone: true }).notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    /** Why the last check failed or was inconclusive. */
+    checkError: text("check_error"),
+    /** The check's cookie expiry, when the definition names one. A hint, not the truth. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("site_sessions_account_uq").on(t.accountId)],
+);
+
+/** Inspections, sign-ins and checks against a site (ADR 0033): the discovery and session log. */
+export const siteRuns = pgTable(
+  "site_runs",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    connectorId: uuid("connector_id")
+      .notNull()
+      .references(() => connectors.id, { onDelete: "cascade" }),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
+    authVersionId: uuid("auth_version_id").references(() => siteAuthVersions.id, {
+      onDelete: "set null",
+    }),
+    /** `inspect` | `login`. */
+    kind: text("kind").notNull(),
+    /** Sign-ins: `auto` (run the steps) or `manual` (the person signs in). */
+    mode: text("mode"),
+    /** queued → running → waiting (for the person) → succeeded | failed | cancelled. */
+    status: text("status").notNull().default("queued"),
+    /** What the person is asked to do while `waiting`. */
+    waitingFor: text("waiting_for"),
+    /** Set by the UI: `confirm` (I'm signed in) or `cancel`. */
+    control: text("control"),
+    /** `[{at, level, message}]`, without secrets. */
+    log: jsonb("log").$type<unknown[]>().notNull().default([]),
+    /** Snapshots outlines, detection notes, check results. */
+    observations: jsonb("observations").$type<Record<string, unknown>>().notNull().default({}),
+    /** The latest screenshot (data URL), for watching a run. */
+    screenshot: text("screenshot"),
+    url: text("url"),
+    error: text("error"),
+    jobId: text("job_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("site_runs_ws_connector_idx").on(t.workspaceId, t.connectorId, t.createdAt)],
+);

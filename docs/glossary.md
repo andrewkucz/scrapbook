@@ -24,4 +24,11 @@ Use these terms in code and UI. Avoid the word "adapter".
 | **Mapping**             | JSONata expression that transforms one shape into another (record → action input, import row → record).                             |
 | **Enricher**            | Fills fields from an external reference (TMDB, OpenLibrary, Places, ScrapeLoom).                                                    |
 | **Importer / Exporter** | Configurable bulk movement: a format + a mapping (e.g. any CSV → type; type → Goodreads CSV).                                       |
+| **Site**                | A website you sign in to: a start page and domains, with sign-in definitions, login accounts and their sessions.                    |
+| **Sign-in definition**  | Versioned data that says how to sign in to a site: steps, a success check and a session check. Drafts are tested before use.        |
+| **Login account**       | An account with a username, an optional password and TOTP secret, for a site. Requests use its session, never its password.         |
+| **Session**             | A login account's captured browser state (cookies, storage), sealed; sent as the `session` credential to the site's domains only.   |
+| **Bridge**              | The local app that runs a browser for the hub: signs in, inspects pages, lets the person take over. Not an "agent".                 |
+| **Site run**            | One inspection or sign-in through the bridge, with its log, screenshot and waiting state.                                           |
+| **Capability** _(next)_ | A versioned, tested operation on a site (an HTTP request or a browser workflow), exposed as an action.                              |
 | **Pack** _(future)_     | Shareable bundle of types, traits, routes, rules, mappings, importers and ScrapeLoom definitions.                                   |

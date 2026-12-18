@@ -12,6 +12,7 @@ import {
   MappingError,
   applyCredential,
   compileMapping,
+  credentialRefusal,
   evaluateMapping,
 } from "@scrapbook/connectors";
 import type { EnrichCandidate, Enricher, EnricherAuto, RecordItem } from "@scrapbook/contract";
@@ -250,6 +251,9 @@ async function fetchJson(
     request.body = JSON.stringify(await evaluateMapping(req.body, vars));
     request.headers.set("content-type", "application/json");
   }
+  // A site session only goes to its own domains (ADR 0033).
+  const refused = credentialRefusal(credential, request.url);
+  if (refused) throw new ValidationError(refused);
   applyCredential(credential, request);
   const res = await fetchFn(request.url, {
     method: request.method,

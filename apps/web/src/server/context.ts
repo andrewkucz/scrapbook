@@ -1,5 +1,11 @@
 import type { Auth, Session } from "@scrapbook/auth";
-import type { InboxDeps, JobRuntime, LlmConfig, SecretBox } from "@scrapbook/core";
+import {
+  BridgeRegistry,
+  type InboxDeps,
+  type JobRuntime,
+  type LlmConfig,
+  type SecretBox,
+} from "@scrapbook/core";
 import type { Database } from "@scrapbook/db";
 
 import type { FeedbackConfig } from "./feedback";
@@ -14,6 +20,8 @@ export type RequestContext = {
   jobs: JobRuntime;
   /** Encrypts and decrypts account credentials (`SECRETS_MASTER_KEY`). */
   box: SecretBox;
+  /** Connected local bridges, one per workspace (ADR 0032). */
+  bridges: BridgeRegistry;
   /** Public URL of the app (OAuth redirect URIs). */
   appUrl: string;
   /** The classifier's LLM step; null when no API key is configured (AI off). */
@@ -33,6 +41,7 @@ export type Services = {
   auth: Auth;
   jobs: JobRuntime;
   box: SecretBox;
+  bridges?: BridgeRegistry;
   appUrl: string;
   llm?: LlmConfig | null;
   classifierModel?: string;
@@ -40,6 +49,9 @@ export type Services = {
   exportDir?: string;
   feedback?: FeedbackConfig | null;
 };
+
+/** Tests that don't pass a registry get an empty one: no bridge is ever connected there. */
+const fallbackBridges = new BridgeRegistry();
 
 /** Who is calling, from request headers (session cookie or `x-api-key`). */
 export async function createContext(services: Services, headers: Headers): Promise<RequestContext> {
@@ -51,6 +63,7 @@ export async function createContext(services: Services, headers: Headers): Promi
     db: services.db,
     jobs: services.jobs,
     box: services.box,
+    bridges: services.bridges ?? fallbackBridges,
     appUrl: services.appUrl,
     llm: services.llm ?? null,
     classifierModel: services.classifierModel ?? services.llm?.model ?? null,

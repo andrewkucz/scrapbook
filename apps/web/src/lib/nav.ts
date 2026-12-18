@@ -2,8 +2,10 @@ import type { LucideIcon } from "lucide-react";
 import {
   Archive,
   Bot,
+  Cable,
   FileInput,
   FileOutput,
+  Globe,
   History,
   Inbox,
   LayoutDashboard,
@@ -57,6 +59,7 @@ export const NAV: NavGroup[] = [
     label: "Integrations",
     items: [
       { to: "/connectors", label: "Connectors", icon: Plug },
+      { to: "/sites", label: "Sites", icon: Globe },
       { to: "/destinations", label: "Destinations", icon: Send },
       { to: "/importers", label: "Importers", icon: FileInput },
       { to: "/exporters", label: "Exporters", icon: FileOutput },
@@ -75,6 +78,7 @@ export const NAV: NavGroup[] = [
     items: [
       { to: "/settings/workspace", label: "Workspace", icon: Settings },
       { to: "/settings/agents", label: "Agents", icon: Bot },
+      { to: "/settings/bridge", label: "Bridge", icon: Cable },
       { to: "/settings/export", label: "Export", icon: Archive },
     ],
   },

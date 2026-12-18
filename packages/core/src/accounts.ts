@@ -5,16 +5,32 @@
 import type { AccountRef, Credential, CredentialResolver } from "@scrapbook/connectors";
 import type { Account, CredentialInput } from "@scrapbook/contract";
 import { schema } from "@scrapbook/db";
+import { decodeBase32, totpSecretFrom } from "@scrapbook/sites/totp";
 import { asc, count, eq, inArray } from "drizzle-orm";
 
-import { ConflictError, NotFoundError } from "./errors";
+import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import type { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
+import { sessionCredentialFor } from "./site-sessions";
 
 type AccountRow = typeof schema.accounts.$inferSelect;
 
+/**
+ * A site sign-in (ADR 0033). Only the sign-in runner reads it (`openLoginCredential`); requests
+ * made with the account get its session instead.
+ */
+export type LoginCredential = {
+  type: "login";
+  username?: string;
+  password?: string;
+  totpSecret?: string;
+};
+
 /** Stored credential: the `Credential` an action receives, plus OAuth bookkeeping. */
-export type StoredCredential = Credential & { refreshToken?: string; tokenUrl?: string };
+export type StoredCredential = (Credential | LoginCredential) & {
+  refreshToken?: string;
+  tokenUrl?: string;
+};
 
 function mask(secret: string): string {
   return secret.length <= 8 ? "••••" : `••••${secret.slice(-4)}`;
@@ -32,13 +48,64 @@ function hintFor(credential: StoredCredential): string {
       return `OAuth (${credential.scopes.join(" ") || "no scopes"})`;
     case "hmac":
       return `Signing secret ${mask(credential.secret)}`;
+    case "session":
+      return "Session";
+    case "login":
+      return [
+        credential.username || "No username",
+        credential.password ? "password saved" : "signs in by hand",
+        credential.totpSecret ? "TOTP" : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
     case "none":
       return "No credential";
   }
 }
 
-function toCredential(input: CredentialInput): StoredCredential {
-  return input;
+function toCredential(input: CredentialInput, previous?: StoredCredential): StoredCredential {
+  if (input.type !== "login") return input;
+  // An omitted field keeps the stored value; "" clears it.
+  const prev = previous?.type === "login" ? previous : undefined;
+  const username = (input.username ?? prev?.username)?.trim();
+  const password = input.password ?? prev?.password;
+  let totpSecret = input.totpSecret ?? prev?.totpSecret;
+  if (input.totpSecret) {
+    try {
+      totpSecret = totpSecretFrom(input.totpSecret)
+        .replace(/[\s=-]/g, "")
+        .toUpperCase();
+      if (decodeBase32(totpSecret).length < 10) throw new Error("too short");
+    } catch {
+      throw new ValidationError("The TOTP secret isn't a base32 secret or otpauth:// link", [
+        { field: "totpSecret", message: "Invalid secret" },
+      ]);
+    }
+  }
+  return {
+    type: "login",
+    ...(username ? { username } : {}),
+    ...(password ? { password } : {}),
+    ...(totpSecret ? { totpSecret } : {}),
+  };
+}
+
+/**
+ * A login account's credential, for the sign-in runner only: it sends the values to the bridge
+ * one `fillSecret` at a time and never logs or stores them elsewhere.
+ */
+export async function openLoginCredential(
+  scope: WorkspaceScope,
+  box: SecretBox,
+  accountId: string,
+): Promise<{ row: AccountRow; credential: LoginCredential }> {
+  const row = await scope.findById(schema.accounts, accountId);
+  if (!row) throw new NotFoundError("Account not found");
+  const credential = box.open<StoredCredential>(row.credentials);
+  if (credential.type !== "login") {
+    throw new ValidationError(`"${row.label}" isn't a sign-in account`);
+  }
+  return { row, credential };
 }
 
 async function usage(scope: WorkspaceScope, ids: string[]): Promise<Map<string, number>> {
@@ -122,7 +189,13 @@ export async function updateAccount(
 ): Promise<Account> {
   const current = await scope.findById(schema.accounts, id);
   if (!current) throw new NotFoundError("Account not found");
-  const credential = input.credential ? toCredential(input.credential) : undefined;
+  let previous: StoredCredential | undefined;
+  try {
+    previous = box.open<StoredCredential>(current.credentials);
+  } catch {
+    // Unreadable: the new credential replaces it entirely.
+  }
+  const credential = input.credential ? toCredential(input.credential, previous) : undefined;
   await scope.update(schema.accounts, id, {
     ...(input.label ? { label: input.label } : {}),
     ...(credential
@@ -146,6 +219,7 @@ export async function deleteAccount(scope: WorkspaceScope, id: string): Promise<
 /**
  * Reads credentials for a workspace's accounts. Refuses refs for other workspaces or for an
  * account of a different provider, so a destination can't borrow another service's secret.
+ * Login accounts resolve to their site session, never to their password.
  */
 export class AccountCredentialResolver implements CredentialResolver {
   constructor(
@@ -165,6 +239,8 @@ export class AccountCredentialResolver implements CredentialResolver {
       throw new ConflictError(`Account "${row.label}" is for ${row.provider}, not ${ref.provider}`);
     }
     let credential = this.box.open<StoredCredential>(row.credentials);
+    // A sign-in account never hands out its password: requests get its session (ADR 0033).
+    if (credential.type === "login") return sessionCredentialFor(this.scope, this.box, row);
     if (credential.type === "oauth2" && this.refresh) {
       credential = await this.refresh(row, credential);
     }

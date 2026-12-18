@@ -14,7 +14,7 @@ import {
 import type { Connector, ConnectorHealth } from "@scrapbook/contract";
 import { schema } from "@scrapbook/db";
 import { toKey } from "@scrapbook/fields";
-import { and, asc, count, eq, gte, inArray, like, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, like, ne, sql } from "drizzle-orm";
 
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { oauthConfigOf } from "./oauth";
@@ -268,12 +268,16 @@ async function toConnectors(scope: WorkspaceScope, rows: ConnectorRow[]): Promis
 
 async function requireConnector(scope: WorkspaceScope, id: string): Promise<ConnectorRow> {
   const row = await scope.findById(schema.connectors, id);
-  if (!row) throw new NotFoundError("Connector not found");
+  if (!row || row.kind === "site") throw new NotFoundError("Connector not found");
   return row;
 }
 
 export async function listConnectors(scope: WorkspaceScope): Promise<Connector[]> {
-  const rows = await scope.findMany(schema.connectors, { orderBy: asc(schema.connectors.name) });
+  // Sites (ADR 0033) are connectors too, with their own pages.
+  const rows = await scope.findMany(schema.connectors, {
+    where: ne(schema.connectors.kind, "site"),
+    orderBy: asc(schema.connectors.name),
+  });
   return toConnectors(scope, rows);
 }
 

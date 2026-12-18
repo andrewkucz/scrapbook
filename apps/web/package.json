@@ -29,6 +29,7 @@
     "@scrapbook/db": "workspace:*",
     "@scrapbook/fields": "workspace:*",
     "@scrapbook/mcp": "workspace:*",
+    "@scrapbook/sites": "workspace:*",
     "@scrapbook/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-form": "catalog:",

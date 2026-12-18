@@ -26,7 +26,8 @@ You are building **scrapbook**: a self-hosted, single-user (for now) data and in
 ## Hard rules
 
 - **No domain code.** Never write "movie", "restaurant", "book", "recipe" etc. into source code, schemas or migrations. Domains are data (types, routes, rules, mappings). Seed or example data is fine. Sofa, Beli and Goodreads are case studies only.
-- **Everything works with AI off.** The LLM is only used in the classifier's last step and only outputs route labels ([0002](decisions/0002-ai-is-optional.md)).
+- **Deterministic core, bounded AI.** Core features work with AI off ([0002](decisions/0002-ai-is-optional.md)). The LLM is used in two places: the classifier's last step, where it outputs route labels only, and drafting site sign-ins (and, next, capabilities), where AI is a standard step ([0034](decisions/0034-ai-drafts-site-sign-ins.md)). Every call is tool-less and logged. The model never sees credentials or session state, and what it drafts is validated and tested before anything uses it.
+- **Credentials and sessions stay sealed.** Passwords are typed only by the bridge into the site's own sign-in pages; sessions are sent only to their site's domains ([0033](decisions/0033-sites-sign-in-sessions.md)).
 - **Workspace scoping everywhere.** Every kernel row has `workspace_id`. Every query goes through the data-access layer, which enforces it. No RLS.
 - Drizzle is for **kernel tables only**. Record data is JSONB keyed by field key.
 - **One API surface:** oRPC contract in `packages/contract`. The web app doesn't use TanStack Start server functions for data.
@@ -48,17 +49,17 @@ Otherwise make the call, then record it: a new ADR for anything structural, othe
 
 ## Environment
 
-| Var                                      | Purpose                                                                                                                                 |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                           | Postgres (local via Docker Compose)                                                                                                     |
-| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`  | Better Auth                                                                                                                             |
-| `SIGNUP_ALLOWED_EMAILS`                  | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md)) |
-| `SECRETS_MASTER_KEY`                     | AES-GCM key that encrypts `accounts` credentials                                                                                        |
-| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL` | Classifier LLM (default `anthropic/claude-sonnet-5.5`). Optional: the classifier runs with AI off if unset.                             |
-| `EXPO_PUBLIC_API_URL`                    | Mobile app → API base URL                                                                                                               |
-| `JOBS_ENABLED`                           | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                     |
+| Var                                      | Purpose                                                                                                                                                  |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                           | Postgres (local via Docker Compose)                                                                                                                      |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`  | Better Auth                                                                                                                                              |
+| `SIGNUP_ALLOWED_EMAILS`                  | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md))                  |
+| `SECRETS_MASTER_KEY`                     | AES-GCM key that encrypts `accounts` credentials                                                                                                         |
+| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL` | LLM for the classifier and site drafts (default `anthropic/claude-sonnet-5.5`). The classifier runs with AI off if unset; sites keep detection's drafts. |
+| `EXPO_PUBLIC_API_URL`                    | Mobile app → API base URL                                                                                                                                |
+| `JOBS_ENABLED`                           | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                      |
 
-API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Integration tests use a `scrapbook_test` database that `vp test` drops and re-migrates on every run.
+API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. The local bridge reads `SCRAPBOOK_HUB` and `SCRAPBOOK_BRIDGE_TOKEN` if set, else what `pnpm bridge pair` saved ([0032](decisions/0032-local-bridge.md)). Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Integration tests use a `scrapbook_test` database that `vp test` drops and re-migrates on every run.
 
 ## Testing
 
@@ -142,6 +143,10 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0029](decisions/0029-json-and-api-importers.md)               | JSON and API importer sources: rows by JSONata, account credentials, hourly/daily schedule |
 | [0030](decisions/0030-type-library.md)                         | Type library: ready-made types as seed data, copied into a workspace with their views      |
 | [0031](decisions/0031-in-app-feedback.md)                      | In-app feedback: a floating button files GitHub issues with page and element context       |
+| [0032](decisions/0032-local-bridge.md)                         | The bridge: a local Playwright browser that dials out to the hub; closed command set       |
+| [0033](decisions/0033-sites-sign-in-sessions.md)               | Sites: versioned sign-in definitions, login accounts, sessions as a credential             |
+| [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | AI drafts site sign-ins (amends 0002): tool-less, secret-free, tested before use           |
+| [0035](decisions/0035-site-capabilities.md)                    | _Proposed:_ site capabilities as versioned actions (HTTP first, browser fallback)          |
 
 ## Docs conventions
 

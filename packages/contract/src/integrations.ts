@@ -216,6 +216,19 @@ export const credentialInputSchema = z.discriminatedUnion("type", [
     username: z.string().min(1).max(500),
     password: z.string().max(4000),
   }),
+  /**
+   * A site sign-in (ADR 0033). The password and TOTP secret are only typed by the bridge on the
+   * site's sign-in page; requests with the account carry its session, never these. All fields
+   * are optional: without them the person signs in by hand. On update, an omitted field keeps the
+   * stored value; `""` clears it.
+   */
+  z.object({
+    type: z.literal("login"),
+    username: z.string().max(500).optional(),
+    password: z.string().max(4000).optional(),
+    /** Base32 secret or `otpauth://` URI of the account's own authenticator. */
+    totpSecret: z.string().max(1000).optional(),
+  }),
 ]);
 export type CredentialInput = z.infer<typeof credentialInputSchema>;
 
@@ -224,7 +237,7 @@ export const accountSchema = z.object({
   id: z.uuid(),
   provider: z.string(),
   label: z.string(),
-  credentialType: z.enum(["apiKey", "bearer", "basic", "oauth2", "hmac"]),
+  credentialType: z.enum(["apiKey", "bearer", "basic", "oauth2", "hmac", "login"]),
   hint: z.string(),
   scopes: z.array(z.string()),
   expiresAt: z.iso.datetime().nullable(),

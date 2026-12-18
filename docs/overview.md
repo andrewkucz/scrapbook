@@ -13,7 +13,7 @@ forms (generated)           accounts (N per provider), jobs      exports / back-
 ## Principles
 
 - **Dynamic.** Domain types (movie, restaurant, book…) are data, never code. If a new type needs a deploy, the design has failed ([0004](decisions/0004-storage-postgres-with-metadata-layer.md)).
-- **Deterministic first.** Everything works with AI off. AI's sanctioned job is classification, outputting route labels only ([0002](decisions/0002-ai-is-optional.md), [0010](decisions/0010-classification-first-class.md)).
+- **Deterministic first.** The core works with AI off. AI classifies, outputting route labels only ([0002](decisions/0002-ai-is-optional.md), [0010](decisions/0010-classification-first-class.md)), and drafts site sign-ins and capabilities, which are validated and tested before use ([0034](decisions/0034-ai-drafts-site-sign-ins.md)).
 - **Own the data.** The hub is the source of truth. An external service gets at most a back-sync, and only where its social features are the moat ([0003](decisions/0003-own-the-core-integrate-the-leaves.md)).
 - **Libraries, not platforms.** Generic parts come off the shelf. Only the thin core is custom ([0011](decisions/0011-libraries-not-platforms.md)).
 - **Fail loudly.** Integrations rot. Surface failures through health status, fixture tests and failed-job triage, rather than trying to self-heal.

@@ -10,6 +10,7 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@scrapbook/sites": "workspace:*",
     "ajv": "catalog:",
     "ajv-formats": "catalog:",
     "jsonata": "catalog:",

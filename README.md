@@ -8,6 +8,7 @@ A self-hosted data and integration hub: capture links from anywhere, classify an
 apps/
   web/          TanStack Start: UI, oRPC API (/api/rpc, /api/v1), Better Auth, pg-boss workers
   mobile/       Expo (iOS only): capture, triage, lists and views
+  bridge/       local Playwright browser the hub drives for site sign-ins (pnpm bridge)
 packages/
   contract/     oRPC contract shared by web, mobile and the OpenAPI spec
   core/         kernel logic: workspace-scoped data access, jobs, types/records, views, destinations,
@@ -17,6 +18,7 @@ packages/
   connectors/   ActionProvider contract + connectors
   signals/      URL normalization, short links, page signals (ScrapeLoom definitions)
   mcp/          MCP server for agents (/api/mcp)
+  sites/        sign-in definitions, bridge protocol, detection, cookies, TOTP
   auth/         Better Auth config (sessions, API keys, Expo)
   ui/           shared shadcn/ui components
   config/       shared tsconfig
@@ -105,6 +107,17 @@ A type's page shows its records as a table by default. **Add view** saves other 
 - **Exporters**: render a type as a file another app imports, such as the Goodreads or Letterboxd import CSV templates (adjust the field keys) or "All fields". Each row is a JSONata mapping over the record, with an optional filter.
 - **Workspace export**: a zip of `workspace.json` (everything except credentials), one CSV per type, and one Markdown note per record (Obsidian-readable). Run one by hand or schedule it daily or weekly in workspace settings. Files go to `EXPORT_DIR`, a Docker volume in compose. **Restore** an export from Settings → Export: it always becomes a new workspace, and anything that used an account lists itself to reconnect.
 
+## Sites and the bridge
+
+A **site** is a website you sign in to, such as a store, a library or a utility account. Add it under **Sites** with its start page. Its data then reaches importers, enrichers and destinations through a signed-in session.
+
+1. **Start the bridge** on your computer: create a token under **Settings › Bridge**, then run `pnpm --filter @scrapbook/bridge install-browser` once, `pnpm bridge pair --hub https://your-hub` once (paste the token), and `pnpm bridge` whenever you need it. It dials out to the hub; nothing listens on your computer.
+2. **Inspect** the site. The bridge opens it, finds the sign-in form, and saves drafts of a sign-in definition: one from detection, one from AI.
+3. **Add an account** with a username and password (or none, to type it yourself), and an optional authenticator secret. Sign it in with a draft. You watch the window and take over for CAPTCHAs and codes. A draft that works becomes the one in use.
+4. **Use the account** in an API importer, an HTTP enricher or a destination, like any account. Requests carry the session's cookies, only to the site's domains. Sessions are checked every few hours; an expired one shows on the site, and you sign it in again.
+
+Passwords are only ever typed by the bridge into the site's own sign-in pages. AI drafts come from value-free page outlines: the model never sees credentials, cookies or screenshots.
+
 ## Enrichers
 
 An enricher fills a record's fields from an outside source. It is configured, not coded: an HTTP search and lookup (presets for Open Library, TMDB and Google Places), or a ScrapeLoom definition run on the record's URL. On a record, **Enrich** searches, shows each proposed change next to the current value (only empty fields are ticked by default), and applies what you pick. The pick is stored in an external ref field, so **Refresh** can look it up again later. Keys for TMDB and Places live in accounts, like connector keys.
@@ -134,6 +147,7 @@ Types copy a trait's fields when they're created, and editing a trait never chan
 | Command                                | What it does                                                     |
 | -------------------------------------- | ---------------------------------------------------------------- |
 | `pnpm dev`                             | Web app + API (`vp dev` in apps/web)                             |
+| `pnpm bridge` / `pnpm bridge pair`     | Run the local bridge / pair it with a hub and token              |
 | `pnpm dev:mobile` / `pnpm ios`         | Expo dev server / build and run in the iOS Simulator             |
 | `pnpm check`                           | `vp check` (format, lint, types) + per-package `tsc`             |
 | `vp test`                              | Unit + integration tests (needs `pnpm db:start`)                 |

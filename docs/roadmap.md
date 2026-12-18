@@ -129,11 +129,26 @@ Each phase aims at the shortest path to daily use, not completeness.
 - As built: [0031](decisions/0031-in-app-feedback.md)
 - **Done when** a note written on a page becomes an issue an agent can act on without asking where it was.
 
+## Phase 16 — Sites and the bridge ✅
+
+- The bridge: a local Playwright browser that connects out to the hub over a WebSocket with a workspace token, and only runs a closed set of commands
+- Sites: inspect (detection + an AI draft), versioned sign-in definitions, login accounts, sign-in runs that hand over to the person for CAPTCHAs and codes, sessions checked over HTTP every 6 hours
+- Sessions are a credential: API importers, HTTP enrichers and destinations reach what's behind a sign-in
+- As built: [0032](decisions/0032-local-bridge.md), [0033](decisions/0033-sites-sign-in-sessions.md), [0034](decisions/0034-ai-drafts-site-sign-ins.md)
+- **Done when** a site can be added, inspected and signed in to with the person taking over only for challenges, and a scheduled API importer keeps reading data behind that sign-in.
+
+## Phase 17 — Site capabilities (next)
+
+- Capabilities: versioned, tested operations on a site (HTTP requests first, browser workflows as the fallback), exposed as actions, importer sources and enrichers
+- Discovery by recording a task once in the bridge, then detection and AI drafts; drift detection and repair
+- Plan: [0035](decisions/0035-site-capabilities.md) (17a HTTP, 17b discovery, 17c browser, 17d drift)
+- **Done when** doing a task once on a signed-in site yields a tested capability that an importer or destination uses on a schedule.
+
 ## Later (unordered)
 
 - Destinations: VB, Google Calendar, Todoist
 - n8n sidecar
 - Off-site (S3) export target; paged API importer sources
 - Mirror and index integrated apps into the hub for unified search
-- Local daemon for jobs that need home LAN or local files
+- Local daemon for jobs that need home LAN or local files (the bridge is a start: [0032](decisions/0032-local-bridge.md))
 - Far future: shareable **packs** (types, routes, rules, mappings, importers, ScrapeLoom definitions)

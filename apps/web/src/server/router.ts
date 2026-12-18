@@ -146,8 +146,30 @@ import {
   updateTrait,
   updateType,
   updateWorkspace,
+  listBridgeTokens,
+  createBridgeToken,
+  deleteBridgeToken,
+  tryBridge,
+  listSites,
+  getSite,
+  createSite,
+  updateSite,
+  deleteSite,
+  listSiteVersions,
+  saveSiteVersion,
+  activateSiteVersion,
+  deleteSiteVersion,
+  siteAccounts,
+  startSiteRun,
+  proposeSiteDefinition,
+  checkAccountSession,
+  forgetSession,
+  listSiteRuns,
+  getSiteRun,
+  controlSiteRun,
 } from "@scrapbook/core";
 import type { Workspace } from "@scrapbook/core";
+import { BridgeError } from "@scrapbook/sites/protocol";
 
 import type { RequestContext } from "./context";
 import { FeedbackError, fileFeedbackIssue } from "./feedback";
@@ -163,6 +185,10 @@ const base = os.use(async ({ next }) => {
     if (e instanceof ConflictError) throw new ORPCError("CONFLICT", { message: e.message });
     if (e instanceof ValidationError) {
       throw new ORPCError("BAD_REQUEST", { message: e.message, data: { issues: e.issues } });
+    }
+    // The bridge answered with an error (page didn't load, blocked domain, timed out).
+    if (e instanceof BridgeError) {
+      throw new ORPCError("BAD_GATEWAY", { message: e.message, data: { code: e.code } });
     }
     throw e;
   }
@@ -659,6 +685,94 @@ export const router = os.router({
     deleteToken: scoped.agents.deleteToken.handler(async ({ input, context }) => ({
       ok: await deleteAgentToken(context.scope, input.id),
     })),
+  },
+  bridge: {
+    status: scoped.bridge.status.handler(({ context }) =>
+      context.bridges.status(context.scope.workspaceId),
+    ),
+    tokens: scoped.bridge.tokens.handler(({ context }) => listBridgeTokens(context.scope)),
+    createToken: scoped.bridge.createToken.handler(({ input, context }) =>
+      createBridgeToken(context.scope, context.user.id, input),
+    ),
+    deleteToken: scoped.bridge.deleteToken.handler(async ({ input, context }) => ({
+      ok: await deleteBridgeToken(context.scope, input.id, context.bridges),
+    })),
+    try: scoped.bridge.try.handler(({ input, context }) =>
+      tryBridge(context.bridges, context.scope.workspaceId, input.url),
+    ),
+  },
+  sites: {
+    list: scoped.sites.list.handler(({ context }) => listSites(context.scope)),
+    get: scoped.sites.get.handler(({ input, context }) => getSite(context.scope, input.id)),
+    create: scoped.sites.create.handler(({ input, context }) => createSite(context.scope, input)),
+    update: scoped.sites.update.handler(({ input: { id, ...input }, context }) =>
+      updateSite(context.scope, id, input),
+    ),
+    delete: scoped.sites.delete.handler(async ({ input, context }) => ({
+      ok: await deleteSite(context.scope, input.id),
+    })),
+    versions: scoped.sites.versions.handler(({ input, context }) =>
+      listSiteVersions(context.scope, input.id),
+    ),
+    saveVersion: scoped.sites.saveVersion.handler(({ input, context }) =>
+      saveSiteVersion(context.scope, input.id, {
+        definition: input.definition,
+        note: input.note,
+        source: "manual",
+      }),
+    ),
+    activateVersion: scoped.sites.activateVersion.handler(({ input, context }) =>
+      activateSiteVersion(context.scope, input.id, input.versionId, { force: input.force }),
+    ),
+    deleteVersion: scoped.sites.deleteVersion.handler(async ({ input, context }) => ({
+      ok: await deleteSiteVersion(context.scope, input.id, input.versionId),
+    })),
+    accounts: scoped.sites.accounts.handler(({ input, context }) =>
+      siteAccounts(context.scope, context.box, input.id),
+    ),
+    inspect: scoped.sites.inspect.handler(({ input, context }) =>
+      startSiteRun(
+        context.scope,
+        { siteId: input.id, kind: "inspect", useAi: input.useAi },
+        { jobs: context.jobs, bridges: context.bridges },
+      ),
+    ),
+    propose: scoped.sites.propose.handler(({ input, context }) =>
+      proposeSiteDefinition(
+        context.scope,
+        input.id,
+        { runId: input.runId, versionId: input.versionId },
+        { llm: context.llm },
+      ),
+    ),
+    signIn: scoped.sites.signIn.handler(({ input, context }) =>
+      startSiteRun(
+        context.scope,
+        {
+          siteId: input.id,
+          kind: "login",
+          accountId: input.accountId,
+          versionId: input.versionId,
+          mode: input.mode,
+        },
+        { jobs: context.jobs, bridges: context.bridges },
+      ),
+    ),
+    checkSession: scoped.sites.checkSession.handler(({ input, context }) =>
+      checkAccountSession(context.scope, input.id, input.accountId, {
+        box: context.box,
+        bridges: context.bridges,
+        fetch: context.webFetch,
+      }),
+    ),
+    forgetSession: scoped.sites.forgetSession.handler(async ({ input, context }) => ({
+      ok: await forgetSession(context.scope, input.id, input.accountId),
+    })),
+    runs: scoped.sites.runs.handler(({ input, context }) => listSiteRuns(context.scope, input.id)),
+    run: scoped.sites.run.handler(({ input, context }) => getSiteRun(context.scope, input.runId)),
+    controlRun: scoped.sites.controlRun.handler(({ input, context }) =>
+      controlSiteRun(context.scope, input.runId, input.action),
+    ),
   },
   views: {
     list: scoped.views.list.handler(({ input, context }) => listViews(context.scope, input.typeId)),

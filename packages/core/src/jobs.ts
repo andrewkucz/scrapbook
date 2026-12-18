@@ -14,6 +14,8 @@ export type JobDefinition<D extends JobData = JobData, R = unknown> = {
   retryLimit?: number;
   retryDelay?: number;
   retryBackoff?: boolean;
+  /** How long one run may take before pg-boss gives up on it (default 15 minutes). */
+  expireInSeconds?: number;
 };
 
 export function defineJob<D extends JobData, R>(def: JobDefinition<D, R>): JobDefinition<D, R> {
@@ -58,6 +60,7 @@ export class JobRuntime {
         retryLimit: def.retryLimit ?? 3,
         retryDelay: def.retryDelay ?? 30,
         retryBackoff: def.retryBackoff ?? true,
+        ...(def.expireInSeconds ? { expireInSeconds: def.expireInSeconds } : {}),
       });
       if (this.opts.work === false) continue;
       await this.boss.work<JobData>(def.name, async (jobs) => {

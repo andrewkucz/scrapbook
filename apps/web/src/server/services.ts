@@ -8,6 +8,7 @@ import path from "node:path";
 
 import { createAuth } from "@scrapbook/auth";
 import {
+  BridgeRegistry,
   DEFAULT_CLASSIFIER_MODEL,
   type InboxDeps,
   JobRuntime,
@@ -23,6 +24,9 @@ import {
   workspaceExportJobs,
   inboxProcessJob,
   setUpAllWorkspaces,
+  siteRunJob,
+  siteSessionsCheckJob,
+  failInterruptedSiteRuns,
   systemJobs,
   typeMigrationJob,
 } from "@scrapbook/core";
@@ -47,6 +51,8 @@ function createServices() {
   const inboxDeps: InboxDeps = { box, llm };
   // Auto enrichment and digests queue sends, so they also get the runtime.
   const enrichJobDeps: { box: SecretBox; jobs?: JobRuntime } = { box };
+  // Connected bridges (ADR 0032): sign-in jobs and API calls find them here.
+  const bridges = new BridgeRegistry();
   const kernelJobs = [
     typeMigrationJob(scopeFor),
     destinationSendJob(scopeFor, { box }),
@@ -58,6 +64,8 @@ function createServices() {
     digestsJob(db, enrichJobDeps),
     scheduledImportsJob(db, enrichJobDeps),
     ...workspaceExportJobs(db, scopeFor, exportDeps),
+    siteRunJob(scopeFor, { box, bridges, llm }),
+    siteSessionsCheckJob(db, { box }),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
     connectionString: ENV.DATABASE_URL,
@@ -71,6 +79,7 @@ function createServices() {
     auth,
     jobs,
     box,
+    bridges,
     appUrl: ENV.BETTER_AUTH_URL,
     llm,
     classifierModel,
@@ -89,7 +98,7 @@ type Services = ReturnType<typeof createServices> & { booted?: Promise<void> };
 const g = globalThis as typeof globalThis & { __scrapbook?: Services };
 const services: Services = (g.__scrapbook ??= createServices());
 
-export const { db, auth, jobs, box, appUrl, exportDir } = services;
+export const { db, auth, jobs, box, bridges, appUrl, exportDir } = services;
 
 /** Kernel migrations live in packages/db; resolved from the web app's working directory. */
 export const migrationsFolder =
@@ -100,6 +109,7 @@ export function boot(): Promise<void> {
   services.booted ??= (async () => {
     await migrateDb(db, migrationsFolder);
     await setUpAllWorkspaces(db);
+    await failInterruptedSiteRuns(db);
     await jobs.start();
     console.log(
       `[boot] migrations applied, jobs ${ENV.JOBS_ENABLED === false ? "send-only" : "running"}`,

@@ -21,7 +21,13 @@ export default defineConfig({
     varlockVitePlugin({ ssrInjectMode: "auto-load" }),
     tailwindcss(),
     tanstackStart(),
-    nitro({ preset: "node-server", plugins: ["./src/server/plugins/boot.ts"] }),
+    nitro({
+      preset: "node-server",
+      plugins: ["./src/server/plugins/boot.ts"],
+      // The local bridge dials in over a WebSocket (ADR 0032).
+      features: { websocket: true },
+      handlers: [{ route: "/api/bridge/connect", handler: "./src/server/bridge-socket.ts" }],
+    }),
     viteReact(),
   ],
 });

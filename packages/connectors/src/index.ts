@@ -3,7 +3,16 @@
  * `ActionProvider`; credentials always come from our `accounts` table via `CredentialResolver`.
  * Implementations: `openapi` (./openapi). Mappings between shapes are JSONata (./mapping).
  */
-export type ConnectorKind = "openapi" | "native" | "webhook" | "mcp" | "activepieces" | "executor";
+import type { StorageCookie } from "@scrapbook/sites/snapshot";
+
+export type ConnectorKind =
+  | "openapi"
+  | "native"
+  | "webhook"
+  | "mcp"
+  | "activepieces"
+  | "executor"
+  | "site";
 
 /** JSON Schema (2020-12) document. */
 export type JSONSchema = Record<string, unknown>;
@@ -21,7 +30,24 @@ export type Credential =
   | { type: "apiKey"; in: "header" | "query"; name: string; value: string }
   | { type: "basic"; username: string; password: string }
   /** Signs the body (webhooks): `x-scrapbook-signature: sha256=HMAC(secret, "<ts>.<body>")`. */
-  | { type: "hmac"; secret: string };
+  | { type: "hmac"; secret: string }
+  /**
+   * A signed-in site session (ADR 0033): cookies matched per request, plus headers from the
+   * site's sign-in definition. Only sent to URLs inside `domains`.
+   */
+  | SessionCredential;
+
+export type SessionCredential = {
+  type: "session";
+  /** The site's domains; requests elsewhere are refused. */
+  domains: string[];
+  cookies: StorageCookie[];
+  headers: Record<string, string>;
+  /** The browser's user agent when the session was captured. */
+  userAgent?: string;
+  /** "Copy as curl": a placeholder instead of the matched cookies. */
+  cookieHeader?: string;
+};
 
 export interface CredentialResolver {
   /** Refreshes OAuth tokens when needed. */
