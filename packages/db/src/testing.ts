@@ -1,4 +1,8 @@
-/** Helpers for integration tests that run against a real Postgres test database. */
+/**
+ * Helpers for integration tests that run against a real Postgres test database. The test
+ * global setup (packages/test-postgres) starts a throwaway server and sets TEST_DATABASE_URL
+ * before any test file loads.
+ */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -6,8 +10,17 @@ import pg from "pg";
 
 import { createDb, migrateDb } from "./index";
 
-export const TEST_DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? "postgresql://postgres:password@localhost:5436/scrapbook_test";
+function testDatabaseUrl(): string {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) {
+    throw new Error(
+      "TEST_DATABASE_URL isn't set. Run tests with `vp test`: its global setup starts a test Postgres.",
+    );
+  }
+  return url;
+}
+
+export const TEST_DATABASE_URL = testDatabaseUrl();
 
 export const MIGRATIONS_FOLDER = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -15,7 +28,7 @@ export const MIGRATIONS_FOLDER = path.resolve(
 );
 
 /** Drops and recreates the test database, then applies all kernel migrations. */
-export async function resetTestDatabase(url = TEST_DATABASE_URL) {
+export async function resetTestDatabase(url: string) {
   const target = new URL(url);
   const name = target.pathname.slice(1);
   if (!/^[a-z0-9_]+_test$/.test(name)) {

@@ -50,8 +50,8 @@ export default defineConfig({
       "apps/web/src/**/*.test.ts",
       "apps/bridge/src/**/*.test.ts",
     ],
-    globalSetup: ["packages/db/src/test-global-setup.ts"],
-    // Integration tests share one Postgres test database.
+    globalSetup: ["packages/test-postgres/src/global-setup.ts"],
+    // Integration tests share one Postgres test database, on a server the global setup starts.
     fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 60_000,

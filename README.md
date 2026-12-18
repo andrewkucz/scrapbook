@@ -21,6 +21,7 @@ packages/
   sites/        sign-in definitions, bridge protocol, detection, cookies, TOTP
   auth/         Better Auth config (sessions, API keys, Expo)
   ui/           shared shadcn/ui components
+  test-postgres/ throwaway Postgres 18 for `vp test` (embedded-postgres; not in the web app's install)
   config/       shared tsconfig
 ```
 
@@ -148,17 +149,17 @@ Types copy a trait's fields when they're created, and editing a trait never chan
 | -------------------------------------- | ---------------------------------------------------------------- |
 | `pnpm dev`                             | Web app + API (`vp dev` in apps/web)                             |
 | `pnpm bridge`                          | Run the local bridge from source (`npx scrapbridge` elsewhere)   |
-| `pnpm bridge:release patch`            | Release the bridge (tag → Actions stages it → approve on npm)    |
+| `vp run bridge:release`                | Release the bridge: asks for the bump, tags, Actions stages it   |
 | `pnpm dev:mobile` / `pnpm ios`         | Expo dev server / build and run in the iOS Simulator             |
 | `pnpm check`                           | `vp check` (format, lint, types) + per-package `tsc`             |
-| `vp test`                              | Unit + integration tests (needs `pnpm db:start`)                 |
+| `vp test`                              | Unit + integration tests (they start their own Postgres)         |
 | `pnpm db:generate` / `pnpm db:migrate` | Generate a migration from the Drizzle schema / apply migrations  |
 | `pnpm auth:generate`                   | Regenerate Better Auth tables (then re-apply the `auth_` prefix) |
 | `docker compose up -d --build`         | Full stack (web + Postgres), as deployed with Dokploy            |
 
 Job handlers are registered when the dev server boots, so restart `pnpm dev` after changing a job's code.
 
-Integration tests run against `scrapbook_test` on the Compose Postgres; it's dropped and re-migrated on every run. Override with `TEST_DATABASE_URL` (the name must end in `_test`).
+Integration tests need no running database: `vp test` starts a throwaway Postgres 18 from the `embedded-postgres` binaries (no Docker), migrates a fresh `scrapbook_test` on it, and deletes it afterwards. To use a server of your own, set `TEST_DATABASE_URL` (the name must end in `_test`; it's dropped and recreated).
 
 ## Environment
 

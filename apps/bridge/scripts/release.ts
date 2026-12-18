@@ -1,11 +1,14 @@
 /**
  * Releases the bridge to npm as `scrapbridge` (ADR 0032). Run from the repo root:
  *
- *   vp run bridge:release <patch|minor|major|x.y.z> [--local]
- *     Runs the checks, bumps the version, commits, tags `bridge-v<version>` and pushes. The tag
- *     starts the "Publish the bridge" workflow, which stages the version on npm; it goes live
- *     when the owner approves it on npmjs.com with 2FA.
- *     With --local, this computer publishes before pushing (the first release, or a fallback).
+ *   vp run bridge:release [patch|minor|major|x.y.z] [--local] [--dry-run]
+ *     Lists what changed since the last release and asks for the bump (bumpp's prompt), unless
+ *     one is given. Then runs the checks and tests (they start their own Postgres), and bumpp
+ *     bumps package.json, commits and tags `bridge-v<version>`; this pushes main and that tag.
+ *     The tag starts the "Publish the bridge" workflow, which stages the version on npm; it goes
+ *     live when the owner approves it on npmjs.com with 2FA.
+ *     With --local, this computer publishes before pushing (a fallback). --dry-run stops after
+ *     the prompt and says what would happen.
  *
  *   vp run bridge:publish [--otp <code>] [--dry-run]
  *     Builds and publishes the current version, unless npm already has it. The workflow runs
@@ -27,7 +30,15 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+
+import {
+  versionBump,
+  versionBumpInfo,
+  type VersionBumpOptions,
+  type VersionBumpRelease,
+} from "bumpp";
 
 const NAME = "scrapbridge";
 const WORKFLOW = "https://github.com/andrewkucz/scrapbook/actions/workflows/publish-bridge.yml";
@@ -35,6 +46,8 @@ const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(pkgDir, "../..");
 const pkgFile = path.join(pkgDir, "package.json");
 const inCi = !!process.env.CI;
+/** bumpp edits only the bridge's package.json; this script does the push. */
+const BUMP: VersionBumpOptions = { cwd: pkgDir, files: ["package.json"], printCommits: false };
 
 class ReleaseError extends Error {}
 
@@ -66,7 +79,7 @@ function requireSignIn() {
 
 function parse(version: string): [number, number, number] {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!m) throw new ReleaseError(`"${version}" isn't a version like 1.2.3`);
+  if (!m) throw new ReleaseError(`"${version}" isn't a version like 1.2.3 (no prereleases)`);
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
@@ -77,14 +90,36 @@ function compare(a: string, b: string): number {
   return 0;
 }
 
-/** The version to release. The current one is allowed while npm doesn't have it (the first release). */
-function nextVersion(current: string, bump: string): string {
-  const [major, minor, patch] = parse(current);
-  if (bump === "patch") return `${major}.${minor}.${patch + 1}`;
-  if (bump === "minor") return `${major}.${minor + 1}.0`;
-  if (bump === "major") return `${major + 1}.0.0`;
-  if (compare(bump, current) < 0) throw new ReleaseError(`${bump} is older than ${current}`);
-  return bump;
+/**
+ * Waits until npm lists the version. A publish from here can return before it's live: with
+ * 2FA, npm may stage it until it's approved in the browser.
+ */
+async function waitForNpm(version: string) {
+  if (onNpm(version)) return;
+  console.log(`\nWaiting for npm to list ${NAME}@${version} (approve it in the browser if asked)…`);
+  for (let waited = 0; waited < 15 * 60; waited += 5) {
+    await sleep(5000);
+    if (onNpm(version)) return;
+  }
+  throw new ReleaseError(`npm still doesn't list ${NAME}@${version} after 15 minutes`);
+}
+
+/** Commits since the last release that touch the bridge or the workspace packages it bundles. */
+function printChanges(current: string) {
+  const since = `bridge-v${current}`;
+  if (!output("git", ["rev-parse", "--quiet", "--verify", `refs/tags/${since}`])) return;
+  const log = output("git", [
+    "log",
+    "--oneline",
+    "--no-decorate",
+    `${since}..HEAD`,
+    "--",
+    "apps/bridge",
+    "packages",
+  ]);
+  console.log(`\nSince ${since} (apps/bridge and packages):`);
+  console.log(log ? log.replace(/^/gm, "  ") : "  nothing");
+  console.log();
 }
 
 function stage(): string {
@@ -124,7 +159,7 @@ function pack(dest: string) {
   }
 }
 
-function publish(options: string[] = []) {
+async function publish(options: string[] = []) {
   const version = currentVersion();
   const tag = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME : null;
   if (tag && tag !== `bridge-v${version}`) {
@@ -146,7 +181,9 @@ function publish(options: string[] = []) {
   } finally {
     rmSync(path.dirname(dir), { recursive: true, force: true });
   }
-  if (options.includes("--dry-run")) console.log(`\n✓ Dry run of ${NAME}@${version}: nothing sent`);
+  const dryRun = options.includes("--dry-run");
+  if (!inCi && !dryRun) await waitForNpm(version);
+  if (dryRun) console.log(`\n✓ Dry run of ${NAME}@${version}: nothing sent`);
   else if (inCi) {
     console.log(
       `\n✓ Staged ${NAME}@${version}. It goes live once approved on npmjs.com (${NAME} → staged versions).`,
@@ -154,9 +191,7 @@ function publish(options: string[] = []) {
   } else console.log(`\n✓ Published ${NAME}@${version}: https://www.npmjs.com/package/${NAME}`);
 }
 
-function release(bump: string | undefined, local: boolean) {
-  if (!bump)
-    throw new ReleaseError("Usage: vp run bridge:release <patch|minor|major|x.y.z> [--local]");
+async function release(bump: string | undefined, local: boolean, dryRun: boolean) {
   if (output("git", ["rev-parse", "--abbrev-ref", "HEAD"]) !== "main") {
     throw new ReleaseError("Release from main");
   }
@@ -167,28 +202,43 @@ function release(bump: string | undefined, local: boolean) {
   if (output("git", ["rev-list", "--count", "HEAD..origin/main"]) !== "0") {
     throw new ReleaseError("main is behind origin/main: pull first");
   }
+  if (local) requireSignIn();
+
   const current = currentVersion();
-  const next = nextVersion(current, bump);
+  printChanges(current);
+  // bumpp's prompt: patch, minor, major and so on (Ctrl-C to stop).
+  const { state } = await versionBumpInfo({
+    ...BUMP,
+    release: (bump ?? "prompt") as VersionBumpRelease,
+  });
+  const next = state.newVersion;
+  if (compare(next, current) <= 0) throw new ReleaseError(`${next} isn't newer than ${current}`);
   const tag = `bridge-v${next}`;
   if (output("git", ["rev-parse", "--quiet", "--verify", `refs/tags/${tag}`])) {
     throw new ReleaseError(`Tag ${tag} already exists`);
   }
   if (onNpm(next)) throw new ReleaseError(`${NAME}@${next} is already on npm`);
-  if (local) requireSignIn();
+  if (dryRun) {
+    console.log(`\n✓ Dry run: would check and test, commit "${NAME} ${next}", tag ${tag},`);
+    console.log(`  ${local ? "publish from here, " : ""}then push main and ${tag}.`);
+    return;
+  }
 
   // Pushing to main deploys (and pushes any other local commits), so this checks what any push does.
   run("pnpm", ["check"]);
   run("vp", ["test", "run"]);
 
-  if (next !== current) {
-    const text = readFileSync(pkgFile, "utf8");
-    writeFileSync(pkgFile, text.replace(`"version": "${current}"`, `"version": "${next}"`));
-    run("git", ["commit", "--quiet", "-m", `scrapbridge ${next}`, "--", pkgFile]);
-  }
-  run("git", ["tag", "--annotate", tag, "--message", `scrapbridge ${next}`]);
+  await versionBump({
+    ...BUMP,
+    release: next as VersionBumpRelease,
+    commit: `${NAME} %s`,
+    tag: "bridge-v%s",
+    push: false,
+    confirm: false,
+  });
   if (local) {
     try {
-      publish();
+      await publish();
     } catch (e) {
       console.error(`\nThe commit and tag ${tag} are only on this computer. Once it's fixed:`);
       console.error(`  vp run bridge:publish && git push --atomic origin main ${tag}`);
@@ -196,6 +246,7 @@ function release(bump: string | undefined, local: boolean) {
       throw e;
     }
   }
+  // Only this tag: bumpp's own push would send every local tag.
   run("git", ["push", "--atomic", "origin", "main", tag]);
   console.log(
     local
@@ -207,16 +258,17 @@ function release(bump: string | undefined, local: boolean) {
 
 const [command, ...rest] = process.argv.slice(2);
 try {
-  if (command === "publish") publish(rest);
+  if (command === "publish") await publish(rest);
   else if (command === "pack") pack(rest[0] ?? process.cwd());
   else if (command === "release")
-    release(
+    await release(
       rest.find((a) => !a.startsWith("--")),
       rest.includes("--local"),
+      rest.includes("--dry-run"),
     );
   else {
     throw new ReleaseError(
-      "Usage: release.ts release <bump> [--local] | publish [--otp <code>] [--dry-run] | pack [dir]",
+      "Usage: release.ts release [bump] [--local] [--dry-run] | publish [--otp <code>] [--dry-run] | pack [dir]",
     );
   }
 } catch (e) {

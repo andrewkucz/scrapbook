@@ -61,7 +61,7 @@ The web app reads every value when it starts (`@defaultDynamic=true` in `apps/we
 | `EXPO_PUBLIC_API_URL`                                   | Mobile app → API base URL                                                                                                                                                                                  |
 | `JOBS_ENABLED`                                          | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                                                                        |
 
-API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. The local bridge reads `SCRAPBOOK_HUB` and `SCRAPBOOK_BRIDGE_TOKEN` if set, else what its first run or `pair` saved ([0032](decisions/0032-local-bridge.md)). Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Integration tests use a `scrapbook_test` database that `vp test` drops and re-migrates on every run.
+API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. The local bridge reads `SCRAPBOOK_HUB` and `SCRAPBOOK_BRIDGE_TOKEN` if set, else what its first run or `pair` saved ([0032](decisions/0032-local-bridge.md)). Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Tests need no running database: `vp test` starts a throwaway Postgres 18 (`packages/test-postgres`, embedded-postgres binaries, no Docker) with a freshly migrated `scrapbook_test`, and deletes it afterwards.
 
 ## Testing
 
@@ -71,7 +71,7 @@ API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not 
   - JSONata mappings;
   - URL normalization;
   - OpenAPI spec → actions.
-- **Integration tests** against a real Postgres test database: the data-access layer, **workspace isolation**, lenient validation, generated SQL views, pg-boss jobs.
+- **Integration tests** against a real Postgres 18 that the test run starts and throws away (not mocks, not a server you have to run): the data-access layer, **workspace isolation**, lenient validation, generated SQL views, pg-boss jobs.
 - **No live external calls in tests.** Use fixtures: a saved copy of Recitree's OpenAPI spec, ScrapeLoom signal fixtures, recorded OpenRouter responses.
 - **End to end** (from Phase 3): capture → classify → triage → destination, with a mocked connector.
 

@@ -31,7 +31,7 @@
 | Deploy                | **Dokploy** + Docker Compose on Andrew's OVHcloud VPS                                                                                    |                                                                                                         |
 | Backups               | `pg_dump` cron → S3-compatible storage                                                                                                   |                                                                                                         |
 | Errors                | Sentry (optional) + connector health page                                                                                                |                                                                                                         |
-| Tests                 | **Vitest** via `vp test`; integration tests against a real Postgres `*_test` database                                                    | No live external calls                                                                                  |
+| Tests                 | **Vitest** via `vp test`; integration tests against a throwaway Postgres 18 the run starts (embedded-postgres)                           | No live external calls                                                                                  |
 
 ## Custom (the thin core)
 

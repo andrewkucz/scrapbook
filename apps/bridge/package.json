@@ -39,6 +39,7 @@
     "@scrapbook/db": "workspace:*",
     "@scrapbook/sites": "workspace:*",
     "@types/node": "catalog:",
+    "bumpp": "12.3.0",
     "typescript": "catalog:",
     "zod": "catalog:"
   },
