@@ -31,7 +31,7 @@ function WorkspaceSettings({
   ai,
 }: {
   workspace: Workspace;
-  ai: { configured: boolean; model: string };
+  ai: { configured: boolean; model: string; sitesModel: string };
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -111,12 +111,13 @@ function WorkspaceSettings({
               in schema <code className="text-foreground">ws_{workspace.key}</code>.
             </p>
             <fieldset className="grid gap-3 border p-3">
-              <legend className="px-1 text-sm font-medium">AI classification</legend>
+              <legend className="px-1 text-sm font-medium">AI</legend>
               {ai.configured ? (
                 <p className="text-muted-foreground text-xs">
-                  The classifier's LLM step is available on this server (model{" "}
-                  <code className="text-foreground">{ai.model}</code>). It only sees the candidate
-                  routes left after rules, and only outputs a route.
+                  The LLM is available on this server. The classifier uses{" "}
+                  <code className="text-foreground">{ai.model}</code>: it only sees the candidate
+                  routes left after rules, and only outputs a route. Site sign-in drafts use{" "}
+                  <code className="text-foreground">{ai.sitesModel}</code>.
                 </p>
               ) : (
                 <p className="text-xs text-amber-600 dark:text-amber-500">
@@ -129,8 +130,8 @@ function WorkspaceSettings({
                 <span className="grid gap-0.5">
                   <span className="font-medium">Use the LLM for ambiguous items</span>
                   <span className="text-muted-foreground text-xs">
-                    With AI off, items that rules don't decide go straight to triage. Rules always
-                    apply either way.
+                    With AI off, items that rules don't decide go straight to triage, and sites only
+                    get detection's drafts. Rules always apply either way.
                   </span>
                 </span>
               </Label>

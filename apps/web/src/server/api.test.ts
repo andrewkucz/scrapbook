@@ -188,7 +188,11 @@ describe("Phase 3–5 procedures through the contract", () => {
   );
 
   it("captures, lists and reports on the inbox", async () => {
-    expect((await client.me.get()).ai).toEqual({ configured: false, model: expect.any(String) });
+    expect((await client.me.get()).ai).toEqual({
+      configured: false,
+      model: expect.any(String),
+      sitesModel: expect.any(String),
+    });
     expect(await client.routes.addStarter()).toEqual({ routes: 6, rules: 4 });
     const routes = await client.routes.list();
     expect(routes.find((r) => r.isGroup)?.label).toBe("Media");

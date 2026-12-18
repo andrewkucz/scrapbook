@@ -140,8 +140,11 @@ const me = {
         user: userSchema,
         workspaces: z.array(workspaceSchema),
         currentWorkspaceId: z.uuid(),
-        /** Whether the classifier's LLM step is available on this server (OPENROUTER_API_KEY). */
-        ai: z.object({ configured: z.boolean(), model: z.string() }),
+        /**
+         * Whether the LLM is available on this server (OPENROUTER_API_KEY), the classifier's
+         * model (`CLASSIFIER_MODEL`) and the model for site drafts (`SITES_MODEL`).
+         */
+        ai: z.object({ configured: z.boolean(), model: z.string(), sitesModel: z.string() }),
       }),
     ),
 };

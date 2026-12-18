@@ -688,6 +688,12 @@ export async function tryBridge(
 // ---------- AI proposer ----------
 
 /** Why the proposer can't run here, or null when it can. */
+/**
+ * The model for site drafts (`SITES_MODEL`). Separate from the classifier's: drafts are rare and
+ * need careful reasoning, and a bad draft costs a sign-in attempt, so they get the stronger model.
+ */
+export const DEFAULT_SITES_MODEL = "anthropic/claude-opus-5.5";
+
 async function aiUnavailable(scope: WorkspaceScope, llm: LlmConfig | null | undefined) {
   if (!llm) return "AI isn't configured on the server (OPENROUTER_API_KEY), so there's no AI draft";
   const [ws] = await scope.db

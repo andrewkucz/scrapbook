@@ -189,7 +189,7 @@ function SitePage() {
                 size="sm"
                 variant="outline"
                 disabled={propose.isPending}
-                title="Drafts a definition from the latest inspection"
+                title={`Drafts a definition from the latest inspection (${me.ai.sitesModel})`}
                 onClick={() => propose.mutate()}
               >
                 <Sparkles /> {propose.isPending ? "Asking…" : "Ask AI"}

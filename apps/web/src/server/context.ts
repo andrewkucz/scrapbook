@@ -28,6 +28,10 @@ export type RequestContext = {
   llm: LlmConfig | null;
   /** The model the LLM step uses (shown even when it isn't configured). */
   classifierModel: string | null;
+  /** Site drafts' LLM (`SITES_MODEL`); null when no API key is configured. */
+  sitesLlm: LlmConfig | null;
+  /** The model site drafts use (shown even when it isn't configured). */
+  sitesModel: string | null;
   /** Fetch for short links and page signals (tests pass a fake). */
   webFetch?: FetchFn;
   /** Where workspace exports are written. */
@@ -45,6 +49,8 @@ export type Services = {
   appUrl: string;
   llm?: LlmConfig | null;
   classifierModel?: string;
+  sitesLlm?: LlmConfig | null;
+  sitesModel?: string;
   webFetch?: FetchFn;
   exportDir?: string;
   feedback?: FeedbackConfig | null;
@@ -67,6 +73,8 @@ export async function createContext(services: Services, headers: Headers): Promi
     appUrl: services.appUrl,
     llm: services.llm ?? null,
     classifierModel: services.classifierModel ?? services.llm?.model ?? null,
+    sitesLlm: services.sitesLlm ?? null,
+    sitesModel: services.sitesModel ?? services.sitesLlm?.model ?? null,
     webFetch: services.webFetch,
     exportDir: services.exportDir ?? "./data/exports",
     feedback: services.feedback ?? null,

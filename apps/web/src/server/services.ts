@@ -10,6 +10,7 @@ import { createAuth } from "@scrapbook/auth";
 import {
   BridgeRegistry,
   DEFAULT_CLASSIFIER_MODEL,
+  DEFAULT_SITES_MODEL,
   type InboxDeps,
   JobRuntime,
   SecretBox,
@@ -44,6 +45,11 @@ function createServices() {
   const llm = ENV.OPENROUTER_API_KEY
     ? { apiKey: ENV.OPENROUTER_API_KEY, model: classifierModel }
     : null;
+  // Site drafts use their own, stronger model (ADR 0034).
+  const sitesModel = ENV.SITES_MODEL || DEFAULT_SITES_MODEL;
+  const sitesLlm = ENV.OPENROUTER_API_KEY
+    ? { apiKey: ENV.OPENROUTER_API_KEY, model: sitesModel }
+    : null;
   const exportDeps: { exportDir: string; jobs?: JobRuntime } = {
     exportDir: ENV.EXPORT_DIR || "./data/exports",
   };
@@ -64,7 +70,7 @@ function createServices() {
     digestsJob(db, enrichJobDeps),
     scheduledImportsJob(db, enrichJobDeps),
     ...workspaceExportJobs(db, scopeFor, exportDeps),
-    siteRunJob(scopeFor, { box, bridges, llm }),
+    siteRunJob(scopeFor, { box, bridges, llm: sitesLlm }),
     siteSessionsCheckJob(db, { box }),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
@@ -83,6 +89,8 @@ function createServices() {
     appUrl: ENV.BETTER_AUTH_URL,
     llm,
     classifierModel,
+    sitesLlm,
+    sitesModel,
     exportDir: exportDeps.exportDir,
     feedback: ENV.GITHUB_FEEDBACK_TOKEN
       ? {

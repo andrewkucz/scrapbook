@@ -2,6 +2,7 @@ import { implement, ORPCError } from "@orpc/server";
 import { WORKSPACE_COOKIE, WORKSPACE_HEADER, contract } from "@scrapbook/contract";
 import {
   DEFAULT_CLASSIFIER_MODEL,
+  DEFAULT_SITES_MODEL,
   createTrigger,
   deleteTrigger,
   fireTriggers,
@@ -288,6 +289,7 @@ export const router = os.router({
         ai: {
           configured: !!context.llm,
           model: context.classifierModel ?? DEFAULT_CLASSIFIER_MODEL,
+          sitesModel: context.sitesModel ?? DEFAULT_SITES_MODEL,
         },
       };
     }),
@@ -742,7 +744,7 @@ export const router = os.router({
         context.scope,
         input.id,
         { runId: input.runId, versionId: input.versionId },
-        { llm: context.llm },
+        { llm: context.sitesLlm },
       ),
     ),
     signIn: scoped.sites.signIn.handler(({ input, context }) =>

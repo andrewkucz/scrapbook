@@ -9,7 +9,7 @@ Accepted. Amends [0002](0002-ai-is-optional.md).
   - Every inspection asks the proposer for a draft next to the detected one (`useAi` defaults to true).
   - **Ask AI** on a site drafts again from the latest inspection.
   - **Ask AI to fix the definition** on a failed sign-in revises the definition, using that run's log, page outlines and check result.
-- **One tool-less call per draft:** OpenRouter with a strict JSON schema, the classifier's model, logged in `ai_calls` with purpose `site-auth`. There's no loop and the model can't act: it returns data.
+- **One tool-less call per draft:** OpenRouter with a strict JSON schema, logged in `ai_calls` with purpose `site-auth`. Drafts get their own model, `SITES_MODEL` (default `anthropic/claude-opus-5.5`), not the classifier's: they're rare, need more reasoning than picking a route, and a bad draft costs a sign-in attempt. There's no loop and the model can't act: it returns data.
 - **What the model sees:** value-free page outlines of the pages the bridge visited (headings, messages, forms and fields by type, name, label and placeholder; buttons; sign-in links; frame hosts; CAPTCHA providers), with URLs stripped of query values. Also the method, path and status of sign-in requests, and, when revising, the current definition, the run's log and its check result.
 - **What it never sees:** passwords, usernames typed into pages, TOTP secrets, cookies, storage, headers' values, screenshots, or field values.
 - **What keeps a wrong answer harmless:**

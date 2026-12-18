@@ -49,15 +49,15 @@ Otherwise make the call, then record it: a new ADR for anything structural, othe
 
 ## Environment
 
-| Var                                      | Purpose                                                                                                                                                  |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                           | Postgres (local via Docker Compose)                                                                                                                      |
-| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`  | Better Auth                                                                                                                                              |
-| `SIGNUP_ALLOWED_EMAILS`                  | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md))                  |
-| `SECRETS_MASTER_KEY`                     | AES-GCM key that encrypts `accounts` credentials                                                                                                         |
-| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL` | LLM for the classifier and site drafts (default `anthropic/claude-sonnet-5.5`). The classifier runs with AI off if unset; sites keep detection's drafts. |
-| `EXPO_PUBLIC_API_URL`                    | Mobile app → API base URL                                                                                                                                |
-| `JOBS_ENABLED`                           | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                      |
+| Var                                                     | Purpose                                                                                                                                                                                                    |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                          | Postgres (local via Docker Compose)                                                                                                                                                                        |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                 | Better Auth                                                                                                                                                                                                |
+| `SIGNUP_ALLOWED_EMAILS`                                 | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md))                                                                    |
+| `SECRETS_MASTER_KEY`                                    | AES-GCM key that encrypts `accounts` credentials                                                                                                                                                           |
+| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL`, `SITES_MODEL` | LLM for the classifier (default `anthropic/claude-sonnet-5.5`) and for site drafts (default `anthropic/claude-opus-5.5`). Without a key the classifier runs with AI off and sites keep detection's drafts. |
+| `EXPO_PUBLIC_API_URL`                                   | Mobile app → API base URL                                                                                                                                                                                  |
+| `JOBS_ENABLED`                                          | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                                                                        |
 
 API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. The local bridge reads `SCRAPBOOK_HUB` and `SCRAPBOOK_BRIDGE_TOKEN` if set, else what `pnpm bridge pair` saved ([0032](decisions/0032-local-bridge.md)). Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Integration tests use a `scrapbook_test` database that `vp test` drops and re-migrates on every run.
 
