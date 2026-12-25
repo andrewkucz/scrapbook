@@ -228,6 +228,10 @@ describe("Phase 3–5 procedures through the contract", () => {
     expect(await client.routes.addStarter()).toEqual({ routes: 6, rules: 4 });
     const routes = await client.routes.list();
     expect(routes.find((r) => r.isGroup)?.label).toBe("Media");
+    // The map shows the starter routes and the rules that pick them.
+    const map = await client.map.get();
+    expect(map.nodes.filter((n) => n.kind === "route")).toHaveLength(6);
+    expect(map.edges.filter((e) => e.kind === "rule-route").length).toBeGreaterThanOrEqual(4);
     const item = await client.inbox.capture({ text: "see https://example.com/a?utm_source=x" });
     // This test runtime has no inbox worker queue: capture still succeeds (into triage).
     expect(item).toMatchObject({ normalizedUrl: "https://example.com/a" });
