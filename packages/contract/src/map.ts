@@ -67,7 +67,7 @@ export const mapNodeSchema = z.object({
   health: mapHealthSchema.nullable(),
   /** Why the node needs attention: a failed run, a missing action, records to fix… */
   problem: z.string().nullable(),
-  /** Small labelled numbers or words for the node and its panel. */
+  /** Small labelled numbers or words for its panel; the first is the node's headline. */
   facts: z.array(z.object({ label: z.string(), value: z.union([z.string(), z.number()]) })),
   /** The last time something happened here (a run, a fire, an import, a capture). */
   lastActivityAt: z.iso.datetime().nullable(),

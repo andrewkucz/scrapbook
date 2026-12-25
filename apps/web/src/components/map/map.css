@@ -1,0 +1,75 @@
+/*
+ * React Flow's styles, inside the base layer so Tailwind utilities on our nodes win, and
+ * coloured from the app's tokens so the map follows light and dark.
+ */
+@import "@xyflow/react/style.css" layer(base);
+
+.scrapbook-map {
+  --xy-background-color: var(--background);
+  --xy-background-pattern-color: color-mix(in oklch, var(--muted-foreground) 25%, transparent);
+  --xy-edge-stroke: color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-stroke-selected: var(--foreground);
+  --xy-connectionline-stroke: var(--ring);
+  --xy-connectionline-stroke-width: 2;
+  --xy-handle-background-color: var(--muted-foreground);
+  --xy-handle-border-color: var(--card);
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-background-color-hover: var(--accent);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--accent-foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-minimap-background-color: var(--card);
+  --xy-minimap-mask-background-color: color-mix(in oklch, var(--background) 60%, transparent);
+  --xy-minimap-node-background-color: var(--muted);
+  --xy-node-boxshadow-selected: none;
+  --xy-attribution-background-color: transparent;
+}
+
+/* Our nodes draw their own box. */
+.scrapbook-map .react-flow__node {
+  border-radius: 0;
+}
+
+/* Edges that are context rather than the main flow. */
+.scrapbook-map .react-flow__edge.map-edge-quiet .react-flow__edge-path {
+  stroke-dasharray: 3 4;
+  stroke-opacity: 0.6;
+}
+.scrapbook-map .react-flow__edge.map-edge-narrow .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+}
+.scrapbook-map .react-flow__edge.map-edge-dim {
+  opacity: 0.15;
+}
+.scrapbook-map .react-flow__edge.map-edge-lit .react-flow__edge-path {
+  stroke: var(--foreground);
+  stroke-opacity: 1;
+}
+
+/* Handles: visible while hovering a node that can start a connection, always while dragging. */
+.scrapbook-map .react-flow__handle {
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+}
+.scrapbook-map .react-flow__node:hover .react-flow__handle.connectablestart,
+.scrapbook-map .react-flow__node.selected .react-flow__handle.connectablestart,
+.scrapbook-map.connecting .react-flow__handle.connectableend {
+  opacity: 1;
+}
+.scrapbook-map.connecting .react-flow__handle.connectableend.valid {
+  background: var(--primary);
+}
+.scrapbook-map .react-flow__handle.connectablestart {
+  width: 12px;
+  height: 12px;
+  background: var(--primary);
+}
+
+@media (hover: none) {
+  /* Touch: no hover, so show where drags start. */
+  .scrapbook-map .react-flow__handle.connectablestart {
+    opacity: 1;
+  }
+}

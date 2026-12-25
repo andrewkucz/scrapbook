@@ -56,6 +56,7 @@ catalog:
   "@fullcalendar/react": ^7.1.5
   temporal-polyfill: ^1.0.7
   maplibre-gl: ^6.22.0
+  "@xyflow/react": ^13.1.0
 minimumReleaseAgeExclude:
   - "@scrapeloom/core@1.2.0"
   - "@scrapeloom/definitions@1.2.0"

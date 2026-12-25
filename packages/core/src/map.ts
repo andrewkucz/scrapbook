@@ -349,8 +349,8 @@ export async function getWorkspaceMap(
         detail: r.condition,
         enabled: r.enabled,
         facts: [
-          { label: "Priority", value: r.priority },
           { label: "Hits (30 d)", value: r.hits },
+          { label: "Priority", value: r.priority },
           { label: "Outcome", value: r.outcome.kind === "route" ? "pick a route" : "narrow" },
         ],
       }),
@@ -409,13 +409,15 @@ export async function getWorkspaceMap(
         label: t.name,
         icon: t.icon,
         detail: plural(t.fields.length, "field"),
-        problem: t.invalidCount > 0 ? `${plural(t.invalidCount, "record")} need fixing` : null,
+        problem:
+          t.invalidCount > 0
+            ? `${plural(t.invalidCount, "record")} ${t.invalidCount === 1 ? "needs" : "need"} fixing`
+            : null,
         health: t.invalidCount > 0 ? "degraded" : null,
         facts: [
           { label: "Records", value: t.recordCount },
           { label: "Needs fixing", value: t.invalidCount },
         ],
-        lastActivityAt: t.updatedAt,
       }),
     );
   }
@@ -544,8 +546,8 @@ export async function getWorkspaceMap(
         detail: t.condition,
         enabled: t.enabled,
         facts: [
-          { label: "When", value: t.condition },
           { label: "Fires (30 d)", value: t.fires },
+          { label: "When", value: t.condition },
         ],
         lastActivityAt: t.lastFiredAt,
       }),
