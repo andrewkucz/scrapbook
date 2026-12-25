@@ -150,6 +150,7 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | AI drafts site sign-ins (amends 0002): tool-less, secret-free, tested before use             |
 | [0035](decisions/0035-site-capabilities.md)                    | _Proposed:_ site capabilities as versioned actions (HTTP first, browser fallback)            |
 | [0036](decisions/0036-navigation-and-in-app-help.md)           | Sidebar by data flow (10 sections with tabs), plain UI names, in-app help with real examples |
+| [0037](decisions/0037-map-builder.md)                          | The map: draws existing references, edits via normal procedures; not a workflow engine       |
 
 ## Docs conventions
 

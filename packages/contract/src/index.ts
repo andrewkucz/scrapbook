@@ -24,6 +24,7 @@ import { transferContract } from "./transfer";
 import { automationContract } from "./automation";
 import { inboxContract } from "./inbox";
 import { integrations } from "./integrations";
+import { mapContract } from "./map";
 import { sitesContract } from "./sites";
 import { viewsContract } from "./views";
 
@@ -35,6 +36,7 @@ export * from "./transfer";
 export * from "./automation";
 export * from "./inbox";
 export * from "./integrations";
+export * from "./map";
 export * from "./sites";
 export * from "./views";
 
@@ -654,6 +656,7 @@ export const contract = {
   ...enrichersContract,
   ...feedbackContract,
   ...sitesContract,
+  ...mapContract,
 };
 
 export type Contract = typeof contract;

@@ -168,6 +168,7 @@ import {
   listSiteRuns,
   getSiteRun,
   controlSiteRun,
+  getWorkspaceMap,
 } from "@scrapbook/core";
 import type { Workspace } from "@scrapbook/core";
 import { BridgeError } from "@scrapbook/sites/protocol";
@@ -795,6 +796,11 @@ export const router = os.router({
     get: scoped.evals.get.handler(({ input, context }) => getEval(context.scope, input.id)),
     start: scoped.evals.start.handler(({ input, context }) =>
       startEval(context.scope, input, { llm: context.llm, jobs: context.jobs }),
+    ),
+  },
+  map: {
+    get: scoped.map.get.handler(({ context }) =>
+      getWorkspaceMap(context.scope, context.workspace, { aiConfigured: !!context.llm }),
     ),
   },
   feedback: {

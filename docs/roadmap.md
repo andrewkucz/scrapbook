@@ -137,6 +137,13 @@ Each phase aims at the shortest path to daily use, not completeness.
 - As built: [0032](decisions/0032-local-bridge.md), [0033](decisions/0033-sites-sign-in-sessions.md), [0034](decisions/0034-ai-drafts-site-sign-ins.md)
 - **Done when** a site can be added, inspected and signed in to with the person taking over only for challenges, and a scheduled API importer keeps reading data behind that sign-in.
 
+## Phase 17a — Simpler navigation, in-app help, the map ✅
+
+- Ten sidebar sections grouped by data flow, with tabs; plain UI names (categories, apps, websites, lookups, send log) over unchanged code names
+- "About this page" help with a real worked example on every page, a `/help` guide, and a Getting started checklist on Home
+- `/map`: the whole workspace on one canvas, with connections drawn and edited through the normal procedures
+- As built: [0036](decisions/0036-navigation-and-in-app-help.md), [0037](decisions/0037-map-builder.md)
+
 ## Phase 17 — Site capabilities (next)
 
 - Capabilities: versioned, tested operations on a site (HTTP requests first, browser workflows as the fallback), exposed as actions, importer sources and enrichers
