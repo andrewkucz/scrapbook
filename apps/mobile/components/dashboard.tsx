@@ -170,9 +170,9 @@ export function DashboardSections() {
 
   if (!dashboard.data) {
     return (
-      <Section title="Dashboard">
+      <Section title="Home">
         {dashboard.error ? (
-          <ErrorRow title="Couldn't load the dashboard" message={errorMessage(dashboard.error)} />
+          <ErrorRow title="Couldn't load the tiles" message={errorMessage(dashboard.error)} />
         ) : (
           <Text modifiers={[secondary]}>Loading…</Text>
         )}
@@ -182,8 +182,8 @@ export function DashboardSections() {
 
   if (!dashboard.data.length) {
     return (
-      <Section title="Dashboard">
-        <Text modifiers={[secondary]}>No tiles yet. Set up dashboard tiles on the web.</Text>
+      <Section title="Home">
+        <Text modifiers={[secondary]}>No tiles yet. Add some to Home on the web.</Text>
       </Section>
     );
   }

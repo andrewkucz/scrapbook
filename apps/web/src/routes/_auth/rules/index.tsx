@@ -21,6 +21,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { Term } from "@/components/help";
 import { RuleSuggestionsPanel } from "@/components/rule-suggestions";
 import { errorMessage } from "@/lib/errors";
 import { ruleOutcomeLabel } from "@/lib/inbox";
@@ -73,8 +74,9 @@ function RulesPage() {
       </div>
       <p className="text-muted-foreground text-sm">
         Rules run first on every inbox item, lowest priority first, and always auto-apply. A rule
-        either routes the item (and stops) or narrows the candidate <Link to="/routes">routes</Link>{" "}
-        for the rules after it, the LLM and triage. "Remember for host" in triage adds one here.
+        either files the item (and stops) or narrows the candidate{" "}
+        <Term id="category">categories</Term> for the rules after it, the AI and triage. "Remember
+        for host" in triage adds one here.
       </p>
 
       <RuleSuggestionsPanel />
@@ -84,8 +86,8 @@ function RulesPage() {
           <EmptyHeader>
             <EmptyTitle>No rules yet</EmptyTitle>
             <EmptyDescription>
-              Without rules, every item goes to the LLM (when it's on) or to triage. The starter
-              routes come with a few host rules.
+              Without rules, every item goes to the AI (when it's on) or to triage. The starter
+              categories come with a few host rules.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent className="flex-row justify-center">
@@ -93,7 +95,7 @@ function RulesPage() {
               New rule
             </Link>
             <Link to="/routes" className={buttonVariants({ variant: "outline" })}>
-              Routes
+              Categories
             </Link>
           </EmptyContent>
         </Empty>

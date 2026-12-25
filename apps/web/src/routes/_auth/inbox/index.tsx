@@ -210,7 +210,7 @@ function InboxPage() {
               ):
             </>
           ) : (
-            "The classifier's LLM step isn't configured on this server:"
+            "The classifier's AI step isn't configured on this server:"
           )}{" "}
           items no <Link to="/rules">rule</Link> decides wait here in triage.
         </p>
@@ -260,7 +260,7 @@ function InboxPage() {
       )}
       {items.length > 0 && (
         <p className="text-muted-foreground text-xs">
-          Keys: <kbd>j</kbd>/<kbd>k</kbd> select, <kbd>1</kbd>–<kbd>9</kbd> route, <kbd>s</kbd> just
+          Keys: <kbd>j</kbd>/<kbd>k</kbd> select, <kbd>1</kbd>–<kbd>9</kbd> file, <kbd>s</kbd> just
           save, <kbd>x</kbd> dismiss. Agent proposals only take <kbd>x</kbd>; accept them with a
           click.
         </p>

@@ -255,7 +255,7 @@ export function parseThreshold(text: string): number | null | undefined {
 export function ruleOutcomeLabel(outcome: RuleOutcome, routeById: Map<string, Route>): string {
   const label = (id: string) => {
     const r = routeById.get(id);
-    return r ? routePathLabel(r) : "(deleted route)";
+    return r ? routePathLabel(r) : "(deleted category)";
   };
   return outcome.kind === "route"
     ? label(outcome.routeId)

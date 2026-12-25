@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { X } from "lucide-react";
 
+import { Term } from "@/components/help";
 import { Pager } from "@/components/pager";
 import { RunsTable } from "@/components/runs-table";
 import {
@@ -46,12 +47,14 @@ function RunsIndex() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">Runs</h1>
-        <span className="text-muted-foreground text-sm">{total} runs</span>
+        <h1 className="text-2xl font-semibold">Send log</h1>
+        <span className="text-muted-foreground text-sm">
+          {total} {total === 1 ? "send" : "sends"}
+        </span>
       </div>
       <p className="text-muted-foreground text-sm">
-        The job log: every send to a destination is a run. Network errors and 5xx responses are
-        retried with backoff; other failures stop and can be retried by hand.
+        Every send to a <Term id="destination">destination</Term>, with its result. Network errors
+        and 5xx responses are retried with backoff; other failures stop and can be retried by hand.
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -93,11 +96,11 @@ function RunsIndex() {
         </NativeSelect>
         {search.provider && (
           <Badge variant="outline" className="h-7 gap-1 pr-0.5">
-            Connector <code>{search.provider}</code>
+            App <code>{search.provider}</code>
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="Clear connector filter"
+              aria-label="Clear app filter"
               onClick={() =>
                 void navigate({ search: (s) => ({ ...s, provider: undefined, page: undefined }) })
               }
@@ -116,7 +119,7 @@ function RunsIndex() {
       <div className="border">
         <RunsTable
           runs={runs.data?.items}
-          empty={filtered ? "No runs match these filters." : "No runs yet."}
+          empty={filtered ? "No sends match these filters." : "No sends yet."}
         />
       </div>
       <Pager

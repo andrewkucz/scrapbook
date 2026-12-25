@@ -5,7 +5,7 @@
 import type { EnricherAuto, EnrichmentOutcome } from "@scrapbook/contract";
 
 export const AUTO_MODES: { value: EnricherAuto; label: string; short: string }[] = [
-  { value: "off", label: "Only when I click Enrich", short: "Off" },
+  { value: "off", label: "Only when I click Look up", short: "Off" },
   { value: "single", label: "On capture, when there's exactly one match", short: "One match" },
   { value: "first", label: "On capture, take the top match", short: "Top match" },
 ];
@@ -48,7 +48,7 @@ export function enrichmentNote(
       return {
         tone: "skipped",
         text: `${outcome.name}: ${reason}`,
-        ...(/possible matches/.test(reason) ? { pick: "use Enrich to pick" } : {}),
+        ...(/possible matches/.test(reason) ? { pick: "use Look up to pick" } : {}),
       };
     }
     case "failed":

@@ -3,7 +3,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
 import { DecisionsTable } from "@/components/decisions-table";
-import { DecisionsTabs } from "@/components/evals";
 import { Pager } from "@/components/pager";
 import {
   DECIDED_BY,
@@ -13,7 +12,7 @@ import {
 } from "@/lib/inbox";
 import { orpc } from "@/utils/orpc";
 
-const DECIDED_BY_LABEL = { rule: "Rules", llm: "LLM", user: "You (triage)" } as const;
+const DECIDED_BY_LABEL = { rule: "Rules", llm: "AI", user: "You (triage)" } as const;
 
 export const Route = createFileRoute("/_auth/decisions/")({
   validateSearch: parseDecisionsSearch,
@@ -38,22 +37,21 @@ function DecisionsPage() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">Decisions</h1>
+        <h1 className="text-2xl font-semibold">Sorting history</h1>
         <span className="text-muted-foreground text-sm">
           {total} {total === 1 ? "decision" : "decisions"}
         </span>
       </div>
-      <DecisionsTabs current="log" />
       <p className="text-muted-foreground text-sm">
-        Every routing decision, with the signals and candidates it was made from: by a{" "}
+        Every filing decision, with the signals and candidates it was made from: by a{" "}
         <Link to="/rules" className="underline">
           rule
         </Link>
-        , by the classifier's LLM step, or by you in{" "}
+        , by the AI, or by you in{" "}
         <Link to="/inbox" className="underline">
           triage
         </Link>
-        . Use it to tune route descriptions, rules and the auto-apply threshold.
+        . Use it to tune category descriptions, rules and the auto-apply threshold.
       </p>
       {stats.data && (
         <p className="text-muted-foreground text-xs">

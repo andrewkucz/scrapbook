@@ -192,11 +192,11 @@ export function DestinationEditor({
               <>
                 {connectors.data?.length === 0 ? (
                   <p className="text-muted-foreground text-sm">
-                    No connectors yet. <Link to="/connectors/new">Add one</Link> first.
+                    No apps yet. <Link to="/connectors/new">Add one</Link> first.
                   </p>
                 ) : (
                   <div className="grid gap-1">
-                    <Label htmlFor="destination-connector">Connector</Label>
+                    <Label htmlFor="destination-connector">App</Label>
                     <NativeSelect
                       id="destination-connector"
                       value={connectorId}
@@ -386,7 +386,7 @@ function SelectedAction({
           <span className="text-muted-foreground text-sm">Loading…</span>
         ) : (
           <span className="text-destructive text-sm">
-            <code>{actionId}</code> isn't offered by any connector now.
+            <code>{actionId}</code> isn't offered by any app now.
           </span>
         )}
       </div>

@@ -413,7 +413,7 @@ export function EnrichMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="outline" disabled={refresh.isPending} />}>
-          <Wand2 /> Enrich
+          <Wand2 /> Look up
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuGroup>
@@ -437,17 +437,17 @@ export function EnrichMenu({
             </>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem render={<Link to="/enrichers" />}>Manage enrichers</DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/enrichers" />}>Manage lookups</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Enrich with {open?.name}</DialogTitle>
+            <DialogTitle>Look up with {open?.name}</DialogTitle>
             <DialogDescription>
               Pick a match and choose which changes to apply. Only empty fields are ticked unless
-              the enricher overwrites.
+              the lookup overwrites.
             </DialogDescription>
           </DialogHeader>
           {open && (

@@ -15,10 +15,10 @@ function NewConnector() {
   const { kind } = Route.useSearch();
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
-      <h1 className="text-2xl font-semibold">Add connector</h1>
+      <h1 className="text-2xl font-semibold">Add app</h1>
       <Card>
         <CardHeader>
-          <CardTitle>New connector</CardTitle>
+          <CardTitle>New app</CardTitle>
         </CardHeader>
         <CardContent>
           <ConnectorForm initialKind={kind} />

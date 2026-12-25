@@ -58,7 +58,7 @@ function EditRule() {
             pending={remove.isPending}
             onConfirm={() => remove.mutate()}
           >
-            Items it already decided keep their route. Its decisions stay in the log.
+            Items it already filed keep their category. Its decisions stay in the sorting history.
           </DeleteButton>
         </span>
       </div>

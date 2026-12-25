@@ -22,7 +22,7 @@ function NewRoute() {
   const { parentId } = Route.useSearch();
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
-      <h1 className="text-2xl font-semibold">New route</h1>
+      <h1 className="text-2xl font-semibold">New category</h1>
       <RouteEditor initialParentId={parentId} />
     </div>
   );

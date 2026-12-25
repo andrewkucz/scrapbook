@@ -29,7 +29,7 @@ export function InboxStatusBadge({ status }: { status: InboxStatus }) {
 
 const DECIDED_BY: Record<DecidedBy, { label: string; className: string }> = {
   rule: { label: "rule", className: "border-sky-500/50 text-sky-600 dark:text-sky-400" },
-  llm: { label: "LLM", className: "border-violet-500/50 text-violet-600 dark:text-violet-400" },
+  llm: { label: "AI", className: "border-violet-500/50 text-violet-600 dark:text-violet-400" },
   user: { label: "you", className: "" },
 };
 

@@ -17,7 +17,7 @@ function NewImporter() {
   const { typeId } = Route.useSearch();
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
-      <h1 className="text-2xl font-semibold">New importer</h1>
+      <h1 className="text-2xl font-semibold">New import</h1>
       <p className="text-muted-foreground text-sm">
         Pick the type to import into and a source: a CSV or JSON export, or an API URL that returns
         JSON. Scrapbook reads its columns and suggests a mapping; check the preview, then save and

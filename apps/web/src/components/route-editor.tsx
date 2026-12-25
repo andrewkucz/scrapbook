@@ -94,7 +94,7 @@ export function RouteEditor({
     onMutate: () => setError(null),
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: orpc.routes.key() });
-      toast.success(route ? "Route saved" : `Added ${saved.label}`);
+      toast.success(route ? "Category saved" : `Added ${saved.label}`);
       await navigate({ to: "/routes" });
     },
     onError: (e) => setError(errorMessage(e)),
@@ -178,7 +178,7 @@ export function RouteEditor({
         <CardHeader>
           <CardTitle>Target</CardTitle>
           <CardDescription>
-            What applying the route does. A <strong>type</strong> creates a record of it. A{" "}
+            What filing an item here does. A <strong>type</strong> creates a record of it. A{" "}
             <strong>destination</strong> sends: the new record if one was created, else the URL.
             With neither, an untyped record with the URL and title is saved.
           </CardDescription>
@@ -186,7 +186,7 @@ export function RouteEditor({
         <CardContent className="grid gap-3">
           {isGroup && (
             <p className="text-muted-foreground text-xs">
-              This route is a group. The classifier always ends on one of its leaves, so a group's
+              This category is a group. Items are always filed under one of its leaves, so a group's
               target isn't used.
             </p>
           )}
@@ -234,8 +234,8 @@ export function RouteEditor({
           {destinationId &&
             destinations.data?.find((d) => d.id === destinationId)?.requireApproval && (
               <p className="text-muted-foreground text-xs">
-                This destination requires approval: when the route is chosen automatically, the item
-                waits in triage with an Approve button.
+                This destination requires approval: when the category is chosen automatically, the
+                item waits in triage with an Approve button.
               </p>
             )}
 
@@ -281,7 +281,7 @@ export function RouteEditor({
             aria-invalid={thresholdValue === undefined || undefined}
           />
           <p className="text-muted-foreground text-xs">
-            0–1. LLM picks of this route at or above it apply without triage. Empty uses the{" "}
+            0–1. AI picks of this category at or above it apply without triage. Empty uses the{" "}
             <Link to="/settings/workspace">workspace's</Link>.
           </p>
         </div>
@@ -304,7 +304,7 @@ export function RouteEditor({
           Cancel
         </Link>
         <Button type="submit" disabled={!canSave}>
-          {route ? "Save" : "Add route"}
+          {route ? "Save" : "Add category"}
         </Button>
       </div>
     </form>

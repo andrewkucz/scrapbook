@@ -18,7 +18,21 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 
 import { tabCount } from "@/lib/inbox";
-import { NAV, type NavItem, isActive } from "@/lib/nav";
+import {
+  ArrowLeftRight,
+  BookOpen,
+  Cable,
+  Inbox,
+  LayoutDashboard,
+  type LucideIcon,
+  Network,
+  Send,
+  Settings,
+  Shapes,
+  Signpost,
+} from "lucide-react";
+
+import { GUIDE, NAV, type NavIcon, type NavSection, isActive, isSectionActive } from "@/lib/nav";
 import { orpc } from "@/utils/orpc";
 
 import { NavUser } from "./nav-user";
@@ -54,12 +68,33 @@ function TypeLinks({ pathname }: { pathname: string }) {
   );
 }
 
-function NavLink({ item, pathname, badge }: { item: NavItem; pathname: string; badge?: number }) {
-  const Icon = item.icon;
+const ICONS: Record<NavIcon, LucideIcon> = {
+  home: LayoutDashboard,
+  inbox: Inbox,
+  map: Network,
+  types: Shapes,
+  sorting: Signpost,
+  sending: Send,
+  transfer: ArrowLeftRight,
+  connections: Cable,
+  settings: Settings,
+  guide: BookOpen,
+};
+
+function NavLink({
+  item,
+  pathname,
+  badge,
+}: {
+  item: NavSection;
+  pathname: string;
+  badge?: number;
+}) {
+  const Icon = ICONS[item.icon];
   return (
     <>
       <SidebarMenuButton
-        isActive={isActive(pathname, item.to)}
+        isActive={isSectionActive(pathname, item)}
         tooltip={item.label}
         render={<Link to={item.to} />}
       >
@@ -85,7 +120,7 @@ export function AppSidebar({ me }: { me: Me }) {
           <SidebarGroup key={group.label ?? i}>
             {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
             <SidebarMenu>
-              {group.items.map((item) => (
+              {group.sections.map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <NavLink
                     item={item}
@@ -100,6 +135,11 @@ export function AppSidebar({ me }: { me: Me }) {
         ))}
       </SidebarContent>
       <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <NavLink item={GUIDE} pathname={pathname} />
+          </SidebarMenuItem>
+        </SidebarMenu>
         <NavUser />
       </SidebarFooter>
       <SidebarRail />

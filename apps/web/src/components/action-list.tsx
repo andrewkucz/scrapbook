@@ -96,7 +96,7 @@ export function ActionList({
         ))}
         {groups.length === 0 && (
           <p className="text-muted-foreground p-4 text-center text-sm">
-            {actions.length === 0 ? "This connector has no actions." : "No matching actions."}
+            {actions.length === 0 ? "This app has no actions." : "No matching actions."}
           </p>
         )}
       </div>

@@ -32,25 +32,25 @@ function SitesIndex() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Sites</h1>
+        <h1 className="text-2xl font-semibold">Websites</h1>
         <Link to="/sites/new" className={buttonVariants()}>
-          <Plus /> Add site
+          <Plus /> Add website
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        A site is a website you sign in to. Scrapbook works out how to sign in (from the page, with
-        AI's help), signs your accounts in through the{" "}
+        Websites you sign in to, for pages with no API. Scrapbook works out how to sign in (from the
+        page, with AI's help), signs your accounts in through the{" "}
         <Link to="/settings/bridge" className="underline underline-offset-2">
           bridge
         </Link>{" "}
-        on your computer, and keeps the sessions. Importers, enrichers and destinations then use a
-        site account like any other, to reach what's behind the sign-in.
+        on your computer, and keeps the sessions. Imports, lookups and destinations then use a
+        website account like any other, to reach what's behind the sign-in.
       </p>
       <BridgeStatusLine status={bridge.data} />
       {sites.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>No sites yet</EmptyTitle>
+            <EmptyTitle>No websites yet</EmptyTitle>
             <EmptyDescription>
               <Link to="/sites/new">Add one</Link> with the page you'd start from.
             </EmptyDescription>

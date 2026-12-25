@@ -115,7 +115,7 @@ function DestinationPage() {
             pending={remove.isPending}
             onConfirm={() => remove.mutate()}
           >
-            Its runs stay in the job log.
+            Its sends stay in the send log.
           </DeleteButton>
         </span>
       </div>
@@ -154,7 +154,7 @@ function DestinationPage() {
                 ) : null}
                 <code className="text-muted-foreground text-xs">{d.actionId}</code>
               </Fact>
-              <Fact label="Connector">
+              <Fact label="App">
                 {connector ? (
                   <Link
                     to="/connectors/$connectorId"
@@ -244,14 +244,14 @@ function DestinationPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Recent runs</CardTitle>
+          <CardTitle>Recent sends</CardTitle>
           <CardAction>
             <Link
               to="/runs"
               search={{ destinationId }}
               className={buttonVariants({ variant: "ghost", size: "sm" })}
             >
-              All {runs.data?.total ?? ""} runs
+              All {runs.data?.total ?? ""} sends
             </Link>
           </CardAction>
         </CardHeader>

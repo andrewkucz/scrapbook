@@ -393,7 +393,7 @@ function DecideSection({
         ) : candidates.length ? (
           candidates.map(routeButton)
         ) : (
-          <Text modifiers={[secondary]}>No routes yet. Add them on the web.</Text>
+          <Text modifiers={[secondary]}>No categories yet. Add them on the web.</Text>
         )}
         {item.host ? (
           <Toggle

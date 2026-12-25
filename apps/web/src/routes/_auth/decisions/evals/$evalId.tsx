@@ -73,7 +73,7 @@ function EvalPage() {
           className: "justify-self-start",
         })}
       >
-        <ArrowLeft /> Evals
+        <ArrowLeft /> Accuracy tests
       </Link>
 
       <div className="grid gap-1">
@@ -92,7 +92,7 @@ function EvalPage() {
       {e.status === "failed" && (
         <Alert variant="destructive">
           <TriangleAlert />
-          <AlertTitle>The eval stopped</AlertTitle>
+          <AlertTitle>The test stopped</AlertTitle>
           {e.error && (
             <AlertDescription className="break-words whitespace-pre-line">
               {e.error}
@@ -105,17 +105,17 @@ function EvalPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>By route</CardTitle>
+          <CardTitle>By category</CardTitle>
           <CardDescription>
-            How often the model found each route you chose. Low accuracy on one route usually means
-            its description or examples need work.
+            How often the model found each category you chose. Low accuracy on one category usually
+            means its description or examples need work.
           </CardDescription>
         </CardHeader>
         <CardContent className="px-0">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Route</TableHead>
+                <TableHead>Category</TableHead>
                 <TableHead className="text-right">Cases</TableHead>
                 <TableHead className="text-right">Correct</TableHead>
                 <TableHead className="text-right">Accuracy</TableHead>

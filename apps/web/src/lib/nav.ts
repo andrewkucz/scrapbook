@@ -1,106 +1,169 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  Archive,
-  Bot,
-  Cable,
-  FileInput,
-  FileOutput,
-  Globe,
-  History,
-  Inbox,
-  LayoutDashboard,
-  ListFilter,
-  Newspaper,
-  Plug,
-  Puzzle,
-  Scale,
-  Send,
-  Settings,
-  Shapes,
-  Signpost,
-  Sparkles,
-  TriangleAlert,
-  Zap,
-} from "lucide-react";
+import type { HelpId } from "./help";
 
-export type NavItem = { to: string; label: string; icon: LucideIcon };
-export type NavGroup = { label: string | null; items: NavItem[] };
+/** One page inside a section, shown as a tab. */
+export type NavTab = {
+  to: string;
+  label: string;
+  help: HelpId;
+  /** Extra path prefixes that belong to this tab (detail pages under another URL). */
+  also?: string[];
+};
+
+/** One sidebar entry. A section with tabs groups several pages under one name. */
+export type NavSection = {
+  to: string;
+  label: string;
+  /** Its sidebar icon, by name (`components/app-sidebar.tsx` maps names to icons). */
+  icon: NavIcon;
+  help: HelpId;
+  tabs?: NavTab[];
+  also?: string[];
+};
+
+export type NavIcon =
+  | "home"
+  | "inbox"
+  | "map"
+  | "types"
+  | "sorting"
+  | "sending"
+  | "transfer"
+  | "connections"
+  | "settings"
+  | "guide";
+
+export type NavGroup = { label: string | null; sections: NavSection[] };
 
 /**
- * The sidebar: the inbox and dashboard, records and their shapes, where items go, moving data
- * in and out, the logs, then workspace settings. API keys live in the account menu.
+ * The sidebar follows the data: capture and look (Home, Inbox, Map), what's stored (Types),
+ * how it moves (Sorting, Sending, Import & export), then what everything relies on.
  */
 export const NAV: NavGroup[] = [
   {
     label: null,
-    items: [
-      { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { to: "/inbox", label: "Inbox", icon: Inbox },
+    sections: [
+      { to: "/dashboard", label: "Home", icon: "home", help: "dashboard" },
+      { to: "/inbox", label: "Inbox", icon: "inbox", help: "inbox" },
+      { to: "/map", label: "Map", icon: "map", help: "map" },
     ],
   },
   {
     label: "Data",
-    items: [
-      { to: "/types", label: "Types", icon: Shapes },
-      { to: "/traits", label: "Traits", icon: Puzzle },
-      { to: "/needs-fixing", label: "Needs fixing", icon: TriangleAlert },
+    sections: [
+      {
+        to: "/types",
+        label: "Types",
+        icon: "types",
+        help: "type",
+        tabs: [
+          { to: "/types", label: "Types", help: "type", also: ["/records"] },
+          { to: "/traits", label: "Traits", help: "trait" },
+          { to: "/enrichers", label: "Lookups", help: "lookup" },
+          { to: "/types/library", label: "Library", help: "library" },
+          { to: "/needs-fixing", label: "Needs fixing", help: "needsFixing" },
+        ],
+      },
     ],
   },
   {
-    label: "Automation",
-    items: [
-      { to: "/routes", label: "Routes", icon: Signpost },
-      { to: "/rules", label: "Rules", icon: ListFilter },
-      { to: "/triggers", label: "Triggers", icon: Zap },
-      { to: "/digests", label: "Digests", icon: Newspaper },
+    label: "Flow",
+    sections: [
+      {
+        to: "/routes",
+        label: "Sorting",
+        icon: "sorting",
+        help: "classifier",
+        tabs: [
+          { to: "/routes", label: "Categories", help: "category" },
+          { to: "/rules", label: "Rules", help: "rule" },
+          { to: "/decisions", label: "History", help: "history" },
+          { to: "/decisions/evals", label: "Accuracy", help: "accuracy" },
+        ],
+      },
+      {
+        to: "/destinations",
+        label: "Sending",
+        icon: "sending",
+        help: "destination",
+        tabs: [
+          { to: "/destinations", label: "Destinations", help: "destination" },
+          { to: "/triggers", label: "Triggers", help: "trigger" },
+          { to: "/digests", label: "Digests", help: "digest" },
+          { to: "/runs", label: "Send log", help: "log" },
+        ],
+      },
+      {
+        to: "/importers",
+        label: "Import & export",
+        icon: "transfer",
+        help: "import",
+        tabs: [
+          { to: "/importers", label: "Imports", help: "import" },
+          { to: "/exporters", label: "Exports", help: "export" },
+          { to: "/settings/export", label: "Backup", help: "backup" },
+        ],
+      },
     ],
   },
   {
-    label: "Integrations",
-    items: [
-      { to: "/connectors", label: "Connectors", icon: Plug },
-      { to: "/sites", label: "Sites", icon: Globe },
-      { to: "/destinations", label: "Destinations", icon: Send },
-      { to: "/importers", label: "Importers", icon: FileInput },
-      { to: "/exporters", label: "Exporters", icon: FileOutput },
-      { to: "/enrichers", label: "Enrichers", icon: Sparkles },
-    ],
-  },
-  {
-    label: "Activity",
-    items: [
-      { to: "/runs", label: "Runs", icon: History },
-      { to: "/decisions", label: "Decisions", icon: Scale },
-    ],
-  },
-  {
-    label: "Settings",
-    items: [
-      { to: "/settings/workspace", label: "Workspace", icon: Settings },
-      { to: "/settings/agents", label: "Agents", icon: Bot },
-      { to: "/settings/bridge", label: "Bridge", icon: Cable },
-      { to: "/settings/export", label: "Export", icon: Archive },
+    label: "Setup",
+    sections: [
+      {
+        to: "/connectors",
+        label: "Connections",
+        icon: "connections",
+        help: "app",
+        tabs: [
+          { to: "/connectors", label: "Apps", help: "app" },
+          { to: "/sites", label: "Websites", help: "website" },
+          { to: "/settings/bridge", label: "Bridge", help: "bridge" },
+          { to: "/settings/agents", label: "Agent access", help: "agent" },
+          { to: "/settings/api-keys", label: "API keys", help: "apiKey" },
+        ],
+      },
+      { to: "/settings/workspace", label: "Settings", icon: "settings", help: "workspace" },
     ],
   },
 ];
 
-/** Pages reached from the account menu rather than the sidebar. */
-const EXTRA: Array<{ group: string | null; item: Omit<NavItem, "icon"> }> = [
-  { group: "Account", item: { to: "/settings/api-keys", label: "API keys" } },
-  { group: "Data", item: { to: "/records", label: "Records" } },
-];
+/** Reached from the sidebar footer. */
+export const GUIDE: NavSection = { to: "/help", label: "Guide", icon: "guide", help: "map" };
 
 export function isActive(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
-/** The group and page a path belongs to, for the header breadcrumb. */
-export function sectionFor(
-  pathname: string,
-): { group: string | null; label: string; to: string } | null {
-  const all = [...NAV.flatMap((g) => g.items.map((item) => ({ group: g.label, item }))), ...EXTRA];
-  const hit = all
-    .filter(({ item }) => isActive(pathname, item.to))
-    .toSorted((a, b) => b.item.to.length - a.item.to.length)[0];
-  return hit ? { group: hit.group, label: hit.item.label, to: hit.item.to } : null;
+type Hit = { section: NavSection; group: string | null; tab: NavTab | null; length: number };
+
+function prefixes(entry: { to: string; also?: string[] }): string[] {
+  return [entry.to, ...(entry.also ?? [])];
+}
+
+function longest(pathname: string, entry: { to: string; also?: string[] }): number {
+  return Math.max(-1, ...prefixes(entry).map((p) => (isActive(pathname, p) ? p.length : -1)));
+}
+
+/**
+ * The section and tab a path belongs to: the longest matching prefix wins, so
+ * `/decisions/evals` is Accuracy, not History, and `/types/library` is Library, not Types.
+ */
+export function locate(pathname: string): Omit<Hit, "length"> | null {
+  let best: Hit | null = null;
+  for (const group of [...NAV, { label: null, sections: [GUIDE] }]) {
+    for (const section of group.sections) {
+      const candidates = section.tabs?.length
+        ? section.tabs.map((tab) => ({ tab, length: longest(pathname, tab) }))
+        : [{ tab: null, length: longest(pathname, section) }];
+      for (const c of candidates) {
+        if (c.length > (best?.length ?? -1))
+          best = { section, group: group.label, tab: c.tab, length: c.length };
+      }
+    }
+  }
+  return best && { section: best.section, group: best.group, tab: best.tab };
+}
+
+/** Whether a sidebar entry is the current one. */
+export function isSectionActive(pathname: string, section: NavSection): boolean {
+  return locate(pathname)?.section === section;
 }

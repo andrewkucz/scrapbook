@@ -208,7 +208,7 @@ function RecordRuns({ recordId }: { recordId: string }) {
   return (
     <section className="grid gap-2">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Runs</h2>
+        <h2 className="text-lg font-semibold">Sends</h2>
         {runs.data.total > RECENT_RUNS && (
           <Link
             to="/runs"

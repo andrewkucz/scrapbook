@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_auth/enrichers/$enricherId")({
   },
   notFoundComponent: () => (
     <p className="text-muted-foreground p-4 text-sm">
-      This enricher doesn't exist (any more). <Link to="/enrichers">All enrichers</Link>
+      This lookup doesn't exist (any more). <Link to="/enrichers">All lookups</Link>
     </p>
   ),
   component: EnricherPage,

@@ -117,7 +117,7 @@ export function ConnectorForm({
       ]);
       toast.success(
         editing
-          ? "Connector saved"
+          ? "App saved"
           : saved.kind === "webhook"
             ? `Added ${saved.name}. Add an account to sign its requests.`
             : `Added ${saved.name}: ${saved.actionCount} actions`,
@@ -141,14 +141,14 @@ export function ConnectorForm({
     >
       {error && (
         <Alert variant="destructive">
-          <AlertTitle>{editing ? "Not saved" : "Couldn't add the connector"}</AlertTitle>
+          <AlertTitle>{editing ? "Not saved" : "Couldn't add the app"}</AlertTitle>
           <AlertDescription className="whitespace-pre-line">{error}</AlertDescription>
         </Alert>
       )}
       {!editing && (
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">Kind</legend>
-          <div className="flex gap-1" role="radiogroup" aria-label="Connector kind">
+          <div className="flex gap-1" role="radiogroup" aria-label="App kind">
             {(["openapi", "webhook"] as const).map((k) => (
               <Button
                 key={k}
@@ -332,7 +332,7 @@ export function ConnectorForm({
           </Button>
         )}
         <Button type="submit" disabled={!canSave || save.isPending}>
-          {save.isPending && !webhook ? "Loading the spec…" : editing ? "Save" : "Add connector"}
+          {save.isPending && !webhook ? "Loading the spec…" : editing ? "Save" : "Add app"}
         </Button>
       </div>
     </form>

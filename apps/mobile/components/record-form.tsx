@@ -216,7 +216,7 @@ export function RecordForm({
   function pickMatch(enricherId: string) {
     if (!saved) return;
     if (!enricherList.some((e) => e.id === enricherId)) {
-      Alert.alert("Enricher not found", "It may have been deleted.");
+      Alert.alert("Lookup not found", "It may have been deleted.");
       return;
     }
     router.push({ pathname: "/enrich", params: { id: enricherId, recordId: saved.id } });
@@ -246,8 +246,8 @@ export function RecordForm({
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Menu
           icon="wand.and.stars"
-          accessibilityLabel="Enrich"
-          title={dirty ? "Save your changes to enrich" : "Enrich from"}
+          accessibilityLabel="Look up"
+          title={dirty ? "Save your changes to look up" : "Look up with"}
           hidden={enricherList.length === 0}
           disabled={busyRefreshing}
         >

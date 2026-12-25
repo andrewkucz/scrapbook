@@ -373,7 +373,7 @@ export function VersionsTable({
   if (versions.length === 0) {
     return (
       <p className="text-muted-foreground px-4 text-sm">
-        No definitions yet. Inspect the site to draft one, or write one.
+        No definitions yet. Inspect the website to draft one, or write one.
       </p>
     );
   }
@@ -683,7 +683,7 @@ export function AccountsTable({
           setDeleting(null);
         }}
       >
-        Its credentials and session are deleted. Importers and enrichers using it stop working.
+        Its credentials and session are deleted. Imports and lookups using it stop working.
       </ConfirmDialog>
     </>
   );

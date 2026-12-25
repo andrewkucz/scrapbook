@@ -39,7 +39,7 @@ describe("enrichmentNote", () => {
     expect(note.text).toBe("Lookup: nothing to fill");
   });
 
-  it("points ambiguous skips at Enrich", () => {
+  it("points ambiguous skips at Look up", () => {
     const note = enrichmentNote(
       { enricherId: "e", name: "Lookup", status: "skipped", reason: "2 possible matches", at },
       fields,
@@ -47,7 +47,7 @@ describe("enrichmentNote", () => {
     expect(note).toEqual({
       tone: "skipped",
       text: "Lookup: 2 possible matches",
-      pick: "use Enrich to pick",
+      pick: "use Look up to pick",
     });
   });
 

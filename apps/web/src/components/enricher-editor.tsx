@@ -125,7 +125,7 @@ export function EnricherEditor({
     onSuccess: async (saved) => {
       queryClient.setQueryData(orpc.enrichers.get.queryKey({ input: { id: saved.id } }), saved);
       await queryClient.invalidateQueries({ queryKey: orpc.enrichers.key() });
-      toast.success(enricher ? "Enricher saved" : `Created ${saved.name}`);
+      toast.success(enricher ? "Lookup saved" : `Created ${saved.name}`);
       if (!enricher) {
         await navigate({ to: "/enrichers/$enricherId", params: { enricherId: saved.id } });
       }
@@ -219,7 +219,7 @@ export function EnricherEditor({
               setConfigText(stringifyConfig(configTemplate(k)));
             }}
           >
-            <NativeSelectOption value="http">HTTP search / lookup</NativeSelectOption>
+            <NativeSelectOption value="http">HTTP search / fetch by id</NativeSelectOption>
             <NativeSelectOption value="scrapeloom">
               ScrapeLoom on the record's URL
             </NativeSelectOption>
@@ -413,7 +413,7 @@ export function EnricherEditor({
           </Link>
         )}
         <Button type="submit" disabled={!canSave}>
-          {enricher ? "Save" : "Create enricher"}
+          {enricher ? "Save" : "Create lookup"}
         </Button>
       </div>
 

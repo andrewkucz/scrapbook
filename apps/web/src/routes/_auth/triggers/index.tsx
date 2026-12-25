@@ -33,7 +33,7 @@ function TriggersPage() {
       <p className="text-muted-foreground text-sm">
         A trigger sends a record to a <Link to="/destinations">destination</Link> when it reaches a
         state: when its condition becomes true on create or after an edit. Records created from the
-        inbox count too. Each send is a run in the <Link to="/runs">job log</Link>.
+        inbox count too. Each send shows in the <Link to="/runs">send log</Link>.
       </p>
 
       {triggers.length === 0 ? (

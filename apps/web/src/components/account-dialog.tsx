@@ -373,7 +373,7 @@ export function AccountDialog({
               {isOAuth &&
                 (oauthBlocked ? (
                   <p className="text-xs text-amber-600">
-                    Set up this connector's OAuth app first (below on the connector page).
+                    Set up the OAuth app first (below on the app's page).
                   </p>
                 ) : (
                   <p className="text-muted-foreground text-xs">

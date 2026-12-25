@@ -42,7 +42,7 @@ function EditRoute() {
     mutationFn: () => client.routes.delete({ id: routeId }),
     onMutate: () => setDeleteError(null),
     onSuccess: async () => {
-      toast.success(`Deleted ${route?.label ?? "the route"}`);
+      toast.success(`Deleted ${route?.label ?? "the category"}`);
       await navigate({ to: "/routes" });
       await queryClient.invalidateQueries({ queryKey: orpc.routes.key() });
     },
@@ -61,9 +61,9 @@ function EditRoute() {
             onConfirm={() => remove.mutate()}
           >
             {children > 0
-              ? `Its ${children} child ${children === 1 ? "route is" : "routes are"} deleted too. `
+              ? `Its ${children} child ${children === 1 ? "category is" : "categories are"} deleted too. `
               : ""}
-            Records and runs it created stay. Routes that rules use can't be deleted.
+            Records and sends it created stay. Categories that rules use can't be deleted.
           </DeleteButton>
         </span>
       </div>

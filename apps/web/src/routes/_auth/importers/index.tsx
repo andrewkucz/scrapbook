@@ -13,6 +13,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
+import { Term } from "@/components/help";
 import { TransferStatusBadge } from "@/components/import-runs";
 import { POLL_MS } from "@/lib/integrations";
 import { importFormatLabel, importRunSummary, isTransferPending } from "@/lib/transfer";
@@ -34,21 +35,21 @@ function ImportersIndex() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Importers</h1>
+        <h1 className="text-2xl font-semibold">Imports</h1>
         <Link to="/importers/new" className={buttonVariants()}>
-          <Plus /> New importer
+          <Plus /> New import
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        An importer turns another app's CSV or JSON export, or an API that returns JSON, into
-        records of a type, through a JSONata mapping. With a match field, running it again on a
-        newer export updates instead of duplicating. API importers can run hourly or daily. Imports
-        don't fire triggers.
+        An import turns another app's CSV or JSON export, or an API that returns JSON, into records
+        of a type, through a <Term id="mapping">mapping</Term>. With a match field, running it again
+        on a newer export updates instead of duplicating. API imports can run hourly or daily.
+        Imported records don't fire triggers.
       </p>
       {importers.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>No importers yet</EmptyTitle>
+            <EmptyTitle>No imports yet</EmptyTitle>
             <EmptyDescription>
               <Link to="/importers/new">Upload a file or fetch an API</Link> to get a suggested
               mapping from its columns.

@@ -44,7 +44,7 @@ function AgentsSettings({ workspace }: { workspace: Workspace }) {
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
       <div className="grid gap-1">
-        <h1 className="text-2xl font-semibold">Agents</h1>
+        <h1 className="text-2xl font-semibold">Agent access</h1>
         <p className="text-muted-foreground text-sm">
           Let an AI agent use <strong>{workspace.name}</strong> through MCP. A token is bound to
           this workspace and never sees another. Agents only read, unless a token can propose: then

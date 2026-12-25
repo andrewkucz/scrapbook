@@ -54,11 +54,11 @@ function BridgeSettings({ workspace }: { workspace: Workspace }) {
         <p className="text-muted-foreground text-sm">
           The bridge runs a browser on your computer for <strong>{workspace.name}</strong>. It's how{" "}
           <Link to="/sites" className="underline underline-offset-2">
-            sites
+            websites
           </Link>{" "}
           are inspected and signed in to: you can watch it work and take over for codes and
-          CAPTCHAs. The sessions it captures then let importers, enrichers and destinations reach
-          what's behind the sign-in, from the server.
+          CAPTCHAs. The sessions it captures then let imports, lookups and destinations reach what's
+          behind the sign-in, from the server.
         </p>
       </div>
 

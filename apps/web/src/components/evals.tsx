@@ -8,7 +8,6 @@ import {
   TableHeader,
   TableRow,
 } from "@scrapbook/ui/components/table";
-import { cn } from "@scrapbook/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LoaderCircle } from "lucide-react";
 
@@ -22,25 +21,6 @@ import {
   formatRatio,
   isEvalActive,
 } from "@/lib/learning";
-
-/** The decision log and the classifier evals, as tabs. */
-export function DecisionsTabs({ current }: { current: "log" | "evals" }) {
-  const tab = (active: boolean) =>
-    cn(
-      "text-muted-foreground -mb-px border-b-2 border-transparent px-2.5 py-1.5 text-sm",
-      active && "border-foreground text-foreground",
-    );
-  return (
-    <nav className="flex items-center gap-1 border-b">
-      <Link to="/decisions" className={tab(current === "log")}>
-        Log
-      </Link>
-      <Link to="/decisions/evals" className={tab(current === "evals")}>
-        Evals
-      </Link>
-    </nav>
-  );
-}
 
 const STATUS_VARIANT: Record<EvalStatus, "default" | "secondary" | "destructive" | "outline"> = {
   queued: "secondary",
@@ -62,7 +42,7 @@ const METRIC_HELP: Record<
   Exclude<keyof EvalMetrics, "progress">,
   { label: string; help: string }
 > = {
-  accuracy: { label: "Accuracy", help: "Picked the route you chose, of the cases replayed." },
+  accuracy: { label: "Accuracy", help: "Picked the category you chose, of the cases replayed." },
   precision: {
     label: "Auto-applied right",
     help: "Of the cases at or above the auto-apply threshold, how many were right.",

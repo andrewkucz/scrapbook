@@ -64,8 +64,8 @@ export function RuleSuggestionsPanel() {
           <Lightbulb className="text-muted-foreground size-4" /> Suggested rules
         </CardTitle>
         <CardDescription>
-          Recent items from these hosts all went to the same route, and no rule decides them yet. A
-          rule would route the next ones without asking.
+          Recent items from these hosts were all filed as the same category, and no rule decides
+          them yet. A rule would file the next ones without asking.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -78,7 +78,7 @@ export function RuleSuggestionsPanel() {
                 <strong>{s.routePath.join(" › ")}</strong>
                 <span
                   className="text-muted-foreground ml-2 text-xs tabular-nums"
-                  title="Items from this host filed to this route, of all filed, last 90 days"
+                  title="Items from this host filed as this category, of all filed, last 90 days"
                 >
                   {suggestionAgreement(s)}
                 </span>

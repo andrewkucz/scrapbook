@@ -30,21 +30,21 @@ function EnrichersIndex() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Enrichers</h1>
+        <h1 className="text-2xl font-semibold">Lookups</h1>
         <Link to="/enrichers/new" className={buttonVariants()}>
-          <Plus /> New enricher
+          <Plus /> New lookup
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        An enricher fills a record's fields from an outside source: an HTTP API searched by a query,
-        or a ScrapeLoom definition run on the record's URL. On a record, <b>Enrich</b> searches and
-        shows each change for review before anything is written. An enricher set to run on capture
+        A lookup fills a record's fields from an outside source: an HTTP API searched by a query, or
+        a ScrapeLoom definition run on the record's URL. On a record, <b>Look up</b> searches and
+        shows each change for review before anything is written. A lookup set to run on capture
         fills new captures by itself.
       </p>
       {enrichers.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>No enrichers yet</EmptyTitle>
+            <EmptyTitle>No lookups yet</EmptyTitle>
             <EmptyDescription>
               <Link to="/enrichers/new">Start from a preset</Link> or configure any JSON API.
             </EmptyDescription>

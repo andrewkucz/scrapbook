@@ -86,9 +86,7 @@ export function useInboxActions() {
     onSuccess: async (item, input) => {
       if (input.remember) toast.success(`Added a rule for ${item.host ?? "this host"}`);
       if (item.status === "failed") {
-        toast.error(
-          item.error ?? (item.proposal ? "Accepting failed" : "Applying the route failed"),
-        );
+        toast.error(item.error ?? (item.proposal ? "Accepting failed" : "Filing it failed"));
       }
       await updated(item);
     },
@@ -289,7 +287,7 @@ export function InboxItemCard({
           <AlertTitle>
             {proposal
               ? "Accepting the proposal failed"
-              : `Applying ${applied ? routePathLabel(applied) : "the route"} failed`}
+              : `Filing as ${applied ? routePathLabel(applied) : "the category"} failed`}
           </AlertTitle>
           <AlertDescription className="break-words whitespace-pre-line">
             {item.error}
@@ -297,7 +295,7 @@ export function InboxItemCard({
               <>
                 {" "}
                 <Link to="/runs/$runId" params={{ runId: item.runId }} className="underline">
-                  View run
+                  View send
                 </Link>
               </>
             )}
@@ -374,9 +372,9 @@ function Outcome({ item, applied }: { item: InboxItem; applied: Route | undefine
         <strong>Accepted</strong>
       ) : (
         <span>
-          <span className="text-muted-foreground">Routed to </span>
+          <span className="text-muted-foreground">Filed as </span>
           <strong>
-            {applied ? routePathLabel(applied) : item.routeId ? "(deleted route)" : "Just save"}
+            {applied ? routePathLabel(applied) : item.routeId ? "(deleted category)" : "Just save"}
           </strong>
         </span>
       )}
@@ -395,7 +393,7 @@ function Outcome({ item, applied }: { item: InboxItem; applied: Route | undefine
           params={{ runId: item.runId }}
           className="flex items-center gap-1.5"
         >
-          <span className="underline underline-offset-2">Run</span>
+          <span className="underline underline-offset-2">Send</span>
           {item.runStatus && <RunStatusBadge status={item.runStatus} />}
         </Link>
       )}
@@ -470,7 +468,7 @@ function ItemMenu({
           });
         }}
       >
-        Records it created and runs it started stay. Its decisions stay in the log.
+        Records it created and sends it started stay. Its decisions stay in the sorting history.
       </ConfirmDialog>
     </>
   );
@@ -547,7 +545,7 @@ function Triage({
 
       {routes.length === 0 ? (
         <p className="text-muted-foreground text-xs">
-          No routes yet. <Link to="/routes">Add routes</Link> to send items somewhere with one tap.
+          No categories yet. <Link to="/routes">Add categories</Link> to file items with one tap.
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -571,12 +569,12 @@ function Triage({
           {others.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button size="sm" variant="ghost" disabled={pending} />}>
-                Other route… <ChevronDown />
+                Other category… <ChevronDown />
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>
-                    {candidates.length > 0 ? "Not among the candidates" : "Routes"}
+                    {candidates.length > 0 ? "Not among the candidates" : "Categories"}
                   </DropdownMenuLabel>
                   {others.map((r) => (
                     <DropdownMenuItem

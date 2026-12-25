@@ -55,16 +55,16 @@ function ExportSettingsPage() {
   return (
     <div className="mx-auto grid w-full max-w-4xl content-start gap-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Workspace export</h1>
+        <h1 className="text-2xl font-semibold">Backup</h1>
         <Link to="/settings/workspace" className="text-muted-foreground text-sm underline">
           Workspace settings
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        A zip of {workspace.name}: <code>workspace.json</code> (types, records, routes, rules,
-        views, destinations, triggers, importers and exporters; never accounts or credentials), one
-        CSV per type, and one Markdown note per record that Obsidian can read. For files another app
-        imports, use an <Link to="/exporters">exporter</Link>.
+        A zip of {workspace.name}: <code>workspace.json</code> (types, records, categories, rules,
+        views, destinations, triggers, imports and exports; never accounts or credentials), one CSV
+        per type, and one Markdown note per record that Obsidian can read. For files another app
+        imports, use an <Link to="/exporters">export</Link>.
       </p>
       <Exports />
       <Schedule key={workspace.id} workspace={workspace} />
@@ -86,8 +86,8 @@ function Exports() {
   useEffect(() => {
     if (wasPending.current && !pending) {
       const latest = exports[0];
-      if (latest?.status === "done") toast.success("Export ready to download");
-      else if (latest?.status === "failed") toast.error(`Export failed: ${latest.error ?? ""}`);
+      if (latest?.status === "done") toast.success("Backup ready to download");
+      else if (latest?.status === "failed") toast.error(`Backup failed: ${latest.error ?? ""}`);
     }
     wasPending.current = pending;
   }, [pending, exports]);
@@ -95,7 +95,7 @@ function Exports() {
   const create = useMutation({
     mutationFn: () => client.exports.create({}),
     onSuccess: async () => {
-      toast.success("Export started");
+      toast.success("Backup started");
       await queryClient.invalidateQueries({ queryKey: orpc.exports.key() });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -105,18 +105,18 @@ function Exports() {
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div className="grid gap-1">
-          <CardTitle>Exports</CardTitle>
+          <CardTitle>Backups</CardTitle>
           <CardDescription>
-            Manual exports stay until you delete them; scheduled ones are pruned to the newest few.
+            Manual backups stay until you delete them; scheduled ones are pruned to the newest few.
           </CardDescription>
         </div>
         <Button disabled={create.isPending || pending} onClick={() => create.mutate()}>
-          <Archive /> {pending ? "Exporting…" : "Export now"}
+          <Archive /> {pending ? "Backing up…" : "Back up now"}
         </Button>
       </CardHeader>
       <CardContent>
         {exports.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No exports yet.</p>
+          <p className="text-muted-foreground text-sm">No backups yet.</p>
         ) : (
           <div className="overflow-x-auto border">
             <Table>
@@ -148,7 +148,7 @@ function ExportRow({ item }: { item: WorkspaceExport }) {
   const remove = useMutation({
     mutationFn: () => client.exports.delete({ id: item.id }),
     onSuccess: async () => {
-      toast.success("Export deleted");
+      toast.success("Backup deleted");
       await queryClient.invalidateQueries({ queryKey: orpc.exports.key() });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -185,7 +185,7 @@ function ExportRow({ item }: { item: WorkspaceExport }) {
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Delete export"
+          aria-label="Delete backup"
           className="ml-1"
           disabled={remove.isPending || isTransferPending(item.status)}
           onClick={() => setConfirm(true)}
@@ -195,7 +195,7 @@ function ExportRow({ item }: { item: WorkspaceExport }) {
         <ConfirmDialog
           open={confirm}
           onOpenChange={setConfirm}
-          title="Delete this export?"
+          title="Delete this backup?"
           confirmLabel="Delete"
           destructive
           pending={remove.isPending}
@@ -235,7 +235,7 @@ function Schedule({ workspace }: { workspace: Workspace }) {
       <CardHeader>
         <CardTitle>Schedule</CardTitle>
         <CardDescription>
-          Scheduled exports run from an hourly check, so a daily one starts within the hour it's
+          Scheduled backups run from an hourly check, so a daily one starts within the hour it's
           due.
         </CardDescription>
       </CardHeader>
@@ -248,7 +248,7 @@ function Schedule({ workspace }: { workspace: Workspace }) {
           }}
         >
           <div className="grid gap-1">
-            <Label htmlFor="export-schedule">Export automatically</Label>
+            <Label htmlFor="export-schedule">Back up automatically</Label>
             <NativeSelect
               id="export-schedule"
               value={schedule}
@@ -311,7 +311,7 @@ function Restore({ currentWorkspaceId }: { currentWorkspaceId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Restore from an export</CardTitle>
+        <CardTitle>Restore from a backup</CardTitle>
         <CardDescription>
           Restoring always creates a new workspace; it never changes or merges into an existing one.
         </CardDescription>
@@ -332,8 +332,8 @@ function Restore({ currentWorkspaceId }: { currentWorkspaceId: string }) {
             }}
             problem={restoreFileProblem}
             accept={RESTORE_ACCEPT}
-            label="Drop an export here, or choose a file"
-            hint="The export zip or its workspace.json, up to 200 MB"
+            label="Drop a backup here, or choose a file"
+            hint="The backup zip or its workspace.json, up to 200 MB"
             disabled={restore.isPending}
           />
           <div className="flex flex-wrap items-end gap-3">
@@ -369,7 +369,7 @@ function Restore({ currentWorkspaceId }: { currentWorkspaceId: string }) {
               Restored as {result.workspace.icon} {result.workspace.name}
             </AlertTitle>
             <AlertDescription className="grid gap-3">
-              <p>{restoreCounts(result.counts).join(" · ") || "The export was empty."}</p>
+              <p>{restoreCounts(result.counts).join(" · ") || "The backup was empty."}</p>
               {result.warnings.length > 0 && (
                 <div className="grid gap-1">
                   <p className="text-foreground font-medium">

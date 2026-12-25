@@ -121,7 +121,7 @@ describe("evals", () => {
     const byId = new Map([[ID, route]]);
     expect(evalRouteLabel(ID, byId)).toBe("Group › Leaf");
     expect(evalRouteLabel(null, byId)).toBe("—");
-    expect(evalRouteLabel(WS, byId)).toBe("(deleted route)");
+    expect(evalRouteLabel(WS, byId)).toBe("(deleted category)");
   });
 
   it("sorts per-route rows by cases, then path", () => {

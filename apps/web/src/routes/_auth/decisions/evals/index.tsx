@@ -16,7 +16,7 @@ import { CircleDollarSign, FlaskConical } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import { DecisionsTabs, EvalsTable } from "@/components/evals";
+import { EvalsTable } from "@/components/evals";
 import { errorMessage } from "@/lib/errors";
 import {
   EVAL_LIMIT_DEFAULT,
@@ -40,15 +40,14 @@ function EvalsPage() {
 
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
-      <h1 className="text-2xl font-semibold">Decisions</h1>
-      <DecisionsTabs current="evals" />
+      <h1 className="text-2xl font-semibold">Accuracy tests</h1>
       <p className="text-muted-foreground text-sm">
-        An eval replays the routes you chose by hand in{" "}
+        An accuracy test replays the categories you chose by hand in{" "}
         <Link to="/inbox" className="underline">
           triage
         </Link>{" "}
         against a model, to see how it would have done before you switch to it or lower the
-        auto-apply threshold. Only decisions with a real choice (two or more candidate routes)
+        auto-apply threshold. Only decisions with a real choice (two or more candidate categories)
         count.
       </p>
 
@@ -58,9 +57,9 @@ function EvalsPage() {
         <Empty className="border">
           <EmptyHeader>
             <FlaskConical className="text-muted-foreground size-6" />
-            <EmptyTitle>No evals yet</EmptyTitle>
+            <EmptyTitle>No accuracy tests yet</EmptyTitle>
             <EmptyDescription>
-              Decide a few items in triage, then evaluate a model against your choices.
+              Decide a few items in triage, then test a model against your choices.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -93,7 +92,7 @@ function StartForm({ configured, defaultModel }: { configured: boolean; defaultM
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle>Evaluate a model</CardTitle>
+        <CardTitle>Test a model</CardTitle>
         <CardDescription>
           Runs in the background; you can leave this page. Leave the model empty for the server's
           classifier model.
@@ -103,10 +102,10 @@ function StartForm({ configured, defaultModel }: { configured: boolean; defaultM
         {!configured && (
           <Alert>
             <FlaskConical />
-            <AlertTitle>The LLM step isn't configured on this server</AlertTitle>
+            <AlertTitle>The AI step isn't configured on this server</AlertTitle>
             <AlertDescription>
-              Evals call a model through OpenRouter. Set <code>OPENROUTER_API_KEY</code> on the
-              server to run one.
+              Accuracy tests call a model through OpenRouter. Set <code>OPENROUTER_API_KEY</code> on
+              the server to run one.
             </AlertDescription>
           </Alert>
         )}
@@ -139,14 +138,14 @@ function StartForm({ configured, defaultModel }: { configured: boolean; defaultM
               />
             </div>
             <Button type="submit" disabled={!configured || !limit || start.isPending}>
-              <FlaskConical /> {start.isPending ? "Starting…" : "Start eval"}
+              <FlaskConical /> {start.isPending ? "Starting…" : "Start test"}
             </Button>
           </fieldset>
         </form>
         <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
           <CircleDollarSign className="mt-px size-3.5 shrink-0" />
           <span>
-            Each case is one paid LLM call: {limit ?? "—"} {limit === 1 ? "case" : "cases"} cost up
+            Each case is one paid AI call: {limit ?? "—"} {limit === 1 ? "case" : "cases"} cost up
             to {limit ?? "—"} calls. Your latest decisions are used first, at most {EVAL_LIMIT_MAX}.
           </span>
         </p>

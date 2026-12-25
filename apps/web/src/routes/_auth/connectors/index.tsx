@@ -13,6 +13,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus, TriangleAlert, Webhook } from "lucide-react";
 
+import { Term } from "@/components/help";
 import { HealthBadge } from "@/components/integration-badges";
 import { orpc } from "@/utils/orpc";
 
@@ -43,14 +44,15 @@ function ConnectorsIndex() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Connectors</h1>
+        <h1 className="text-2xl font-semibold">Apps</h1>
         <Link to="/connectors/new" className={buttonVariants()}>
-          <Plus /> Add connector
+          <Plus /> Add app
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        A connector turns an external system's OpenAPI spec into actions, or posts JSON to a webhook
-        (e.g. n8n). Add accounts to hold its credentials, then point destinations at its actions.
+        An app is another service the hub can call: its OpenAPI spec becomes actions, or it's a
+        webhook (e.g. n8n) that gets JSON. Add accounts to hold its credentials, then point{" "}
+        <Term id="destination">destinations</Term> at its actions.
       </p>
       {oauthError && (
         <Alert variant="destructive">
@@ -61,7 +63,7 @@ function ConnectorsIndex() {
       {connectors.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>No connectors yet</EmptyTitle>
+            <EmptyTitle>No apps yet</EmptyTitle>
             <EmptyDescription>
               Add one from an OpenAPI spec URL or pasted JSON, or a{" "}
               <Link to="/connectors/new" search={{ kind: "webhook" }}>

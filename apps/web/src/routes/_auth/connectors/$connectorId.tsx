@@ -134,7 +134,7 @@ function ConnectorPage() {
       {editing && (
         <Card>
           <CardHeader>
-            <CardTitle>Edit connector</CardTitle>
+            <CardTitle>Edit app</CardTitle>
           </CardHeader>
           <CardContent>
             <ConnectorForm
@@ -305,7 +305,8 @@ function WebhookCard({ connector, onEdit }: { connector: Connector; onEdit: () =
                 <code className="text-foreground">{h.name}</code>
               </span>
             ))}
-            . A bearer token or API-key header works too. Failed sends retry and show under runs.
+            . A bearer token or API-key header works too. Failed sends retry and show in the send
+            log.
           </p>
         </div>
       </CardContent>
@@ -321,7 +322,7 @@ function HealthCard({ connector }: { connector: Connector }) {
         <CardTitle className="flex items-center gap-2">
           Health <HealthBadge status={h.status} />
         </CardTitle>
-        <CardDescription>Runs of this connector's actions over the last 7 days.</CardDescription>
+        <CardDescription>Sends to this app's actions over the last 7 days.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         <div className="grid grid-cols-3 gap-2 text-center">
@@ -377,19 +378,19 @@ function RecentRuns({ connector }: { connector: Connector }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Recent runs</CardTitle>
+        <CardTitle>Recent sends</CardTitle>
         <CardAction>
           <Link
             to="/runs"
             search={{ provider: connector.provider }}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
-            All {runs.data?.total ?? ""} runs
+            All {runs.data?.total ?? ""} sends
           </Link>
         </CardAction>
       </CardHeader>
       <CardContent className="px-0">
-        <RunsTable runs={runs.data?.items} empty="No runs yet. Send something to a destination." />
+        <RunsTable runs={runs.data?.items} empty="No sends yet. Send something to a destination." />
       </CardContent>
     </Card>
   );

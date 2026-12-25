@@ -75,14 +75,14 @@ function EditDigest() {
             search={{ destinationId: digest.destinationId }}
             className={buttonVariants({ variant: "outline" })}
           >
-            Destination runs
+            Send log
           </Link>
           <DeleteButton
             title={`Delete ${digest.name}?`}
             pending={remove.isPending}
             onConfirm={() => remove.mutate()}
           >
-            It stops being sent. Runs it started stay in the job log.
+            It stops being sent. Sends it started stay in the send log.
           </DeleteButton>
         </span>
       </div>

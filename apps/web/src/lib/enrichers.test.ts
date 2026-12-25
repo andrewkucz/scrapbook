@@ -40,7 +40,7 @@ describe("config", () => {
     });
     expect(parseConfig("http", "{}")).toEqual({
       ok: false,
-      error: "An HTTP enricher needs a search, a lookup, or both.",
+      error: "An HTTP lookup needs a search, a fetch by id, or both.",
     });
     const bad = parseConfig("http", '{"search": {"url": "x"}}');
     expect(bad.ok).toBe(false);

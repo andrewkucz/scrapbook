@@ -7,7 +7,7 @@ export type TileInput = { name: string; kind: TileKind; config: TileConfig };
 export const TILE_KIND_INFO: Record<TileKind, { label: string; description: string }> = {
   records: { label: "Records", description: "A list of matching records with an optional line" },
   count: { label: "Count", description: "How many records match, as one big number" },
-  inbox: { label: "Inbox", description: "What's waiting in the inbox and who routed what" },
+  inbox: { label: "Inbox", description: "What's waiting in the inbox and who filed what" },
 };
 
 export const SYSTEM_TILE_SORTS = [

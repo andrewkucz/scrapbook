@@ -12,6 +12,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
+import { Term } from "@/components/help";
 import { EffectBadge, RunStatusBadge } from "@/components/integration-badges";
 import { SendUrlDialogButton } from "@/components/send-to-destination";
 import { pollWhilePending, shortActionId } from "@/lib/integrations";
@@ -44,16 +45,16 @@ function DestinationsIndex() {
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        A destination sends a record or URL to a connector's action, using an account and a JSONata
-        mapping.
+        A destination sends a record or URL to an <Term id="app">app</Term>'s action, using an
+        account and a <Term id="mapping">mapping</Term>.
       </p>
       {destinations.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>No destinations yet</EmptyTitle>
             <EmptyDescription>
-              Pick an action from a <Link to="/connectors">connector</Link> and map records or URLs
-              to its input.
+              Pick an action from an <Link to="/connectors">app</Link> and map records or URLs to
+              its input.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -66,7 +67,7 @@ function DestinationsIndex() {
                 <TableHead>Action</TableHead>
                 <TableHead>Account</TableHead>
                 <TableHead>Offered on</TableHead>
-                <TableHead>Last run</TableHead>
+                <TableHead>Last send</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>

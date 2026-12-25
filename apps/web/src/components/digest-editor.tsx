@@ -49,7 +49,7 @@ export function useSendDigest() {
     onSuccess: async ({ runId }, digest) => {
       toast.success(`Queued ${digest.name}`, {
         action: {
-          label: "View run",
+          label: "View send",
           onClick: () => void navigate({ to: "/runs/$runId", params: { runId } }),
         },
       });
@@ -173,7 +173,7 @@ export function DigestEditor({ digest }: { digest?: Digest }) {
                 {destination.accountLabel ? ` · ${destination.accountLabel}` : ""}
               </>
             ) : (
-              "The digest goes through the destination's mapping, as a normal run."
+              "The digest goes through the destination's mapping, as a normal send."
             )}
           </p>
         </div>
@@ -385,7 +385,7 @@ function TilePicker({
       >
         <NativeSelectOption value="">
           {total === 0
-            ? "No tiles on the dashboard yet"
+            ? "No tiles on Home yet"
             : rest.length === 0
               ? "Every tile is picked"
               : tileIds.length === 0
@@ -400,8 +400,8 @@ function TilePicker({
       </NativeSelect>
       <FieldIssue message={issue} />
       <p className="text-muted-foreground text-xs">
-        Tiles come from the <Link to="/dashboard">dashboard</Link>. None picked sends every tile, in
-        the dashboard's order.
+        Tiles come from <Link to="/dashboard">Home</Link>. None picked sends every tile, in Home's
+        order.
       </p>
     </div>
   );

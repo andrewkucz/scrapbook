@@ -174,7 +174,7 @@ function SitePage() {
               ? `v${active.version} signs accounts in.`
               : versions.length
                 ? "No definition has worked yet: sign an account in with a draft (from its menu below) to test it."
-                : "Inspect the site: the bridge opens it, finds the sign-in, and drafts definitions."}
+                : "Inspect the website: the bridge opens it, finds the sign-in, and drafts definitions."}
           </CardDescription>
           <CardAction className="flex flex-wrap gap-2">
             <Button
@@ -220,7 +220,7 @@ function SitePage() {
           <CardTitle>Accounts</CardTitle>
           <CardDescription>
             Each account signs in once and keeps its session; it's checked every few hours. Use it
-            in importers and enrichers like any account.
+            in imports and lookups like any account.
           </CardDescription>
           <CardAction>
             <Button size="sm" onClick={() => setAddingAccount(true)}>
@@ -273,7 +273,7 @@ function SitePage() {
           <Alert>
             <AlertTitle>Some sessions need a sign-in</AlertTitle>
             <AlertDescription>
-              Importers and enrichers using those accounts fail until they're signed in again.
+              Imports and lookups using those accounts fail until they're signed in again.
             </AlertDescription>
           </Alert>
         )}
@@ -324,7 +324,7 @@ function EditSiteDialog({
       }),
     onMutate: () => setError(null),
     onSuccess: async () => {
-      toast.success("Site saved");
+      toast.success("Website saved");
       await invalidate();
       onOpenChange(false);
     },

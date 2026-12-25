@@ -45,7 +45,7 @@ export function useSend() {
     onSuccess: async (run: Run) => {
       toast.success(`Queued for ${run.destinationName ?? "the destination"}`, {
         action: {
-          label: "View run",
+          label: "View send",
           onClick: () => void navigate({ to: "/runs/$runId", params: { runId: run.id } }),
         },
       });

@@ -88,7 +88,7 @@ function InboxItemPage() {
             <CardTitle>Proposal</CardTitle>
             <CardDescription>
               What the agent sent, as stored. Proposals skip rules and the classifier, and aren't
-              part of the decision log.
+              part of the sorting history.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -120,11 +120,11 @@ function ClassificationDetails({ item }: { item: InboxItem }) {
         <CardHeader>
           <CardTitle>Decisions</CardTitle>
           <CardDescription>
-            Every time a rule, the LLM or you decided this item, with the candidates it chose from.
+            Every time a rule, the AI or you decided this item, with the candidates it chose from.
           </CardDescription>
           <CardAction>
             <Link to="/decisions" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-              Decision log
+              Sorting history
             </Link>
           </CardAction>
         </CardHeader>

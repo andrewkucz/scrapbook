@@ -69,10 +69,10 @@ function NewSite() {
 
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
-      <h1 className="text-2xl font-semibold">Add site</h1>
+      <h1 className="text-2xl font-semibold">Add website</h1>
       <Card>
         <CardHeader>
-          <CardTitle>New site</CardTitle>
+          <CardTitle>New website</CardTitle>
         </CardHeader>
         <CardContent>
           <form
@@ -145,14 +145,14 @@ function NewSite() {
                 <span className="font-medium">Inspect it now</span>
                 <span className="text-muted-foreground text-xs">
                   {connected
-                    ? "Opens the site in the bridge's browser, finds the sign-in and drafts definitions."
-                    : "Needs the bridge running on your computer (Settings › Bridge)."}
+                    ? "Opens the website in the bridge's browser, finds the sign-in and drafts definitions."
+                    : "Needs the bridge running on your computer (Connections › Bridge)."}
                 </span>
               </span>
             </Label>
             <div>
               <Button type="submit" disabled={!name.trim() || !startUrl.trim() || create.isPending}>
-                Add site
+                Add website
               </Button>
             </div>
           </form>

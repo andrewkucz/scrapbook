@@ -23,7 +23,7 @@ const FEATURES = [
   {
     icon: Workflow,
     title: "Send it onward",
-    body: "Route records to the apps you already use, enrich them, and get digests of what matters.",
+    body: "Send records to the apps you already use, fill in details with lookups, and get digests of what matters.",
   },
 ];
 

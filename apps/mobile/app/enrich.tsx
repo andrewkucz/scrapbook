@@ -75,7 +75,7 @@ export default function EnrichScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: name ? `Enrich from ${name}` : "Enrich" }} />
+      <Stack.Screen options={{ title: name ? `Look up with ${name}` : "Look up" }} />
       {picked ? (
         <PreviewStep
           enricherId={id}
@@ -336,7 +336,7 @@ function PreviewStep({
                 footer={
                   changes.length ? (
                     <Text>
-                      Fields that already have a value are off unless the enricher overwrites.
+                      Fields that already have a value are off unless the lookup overwrites.
                     </Text>
                   ) : undefined
                 }

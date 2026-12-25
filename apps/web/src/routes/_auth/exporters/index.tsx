@@ -13,6 +13,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
 import { DownloadExportButton } from "@/components/exporter-editor";
+import { Term } from "@/components/help";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/exporters/")({
@@ -27,23 +28,23 @@ function ExportersIndex() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Exporters</h1>
+        <h1 className="text-2xl font-semibold">Exports</h1>
         <Link to="/exporters/new" className={buttonVariants()}>
-          <Plus /> New exporter
+          <Plus /> New export
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        An exporter renders a type as a file another app can import (CSV or JSON), through a JSONata
-        mapping per record. To back up a whole workspace, use{" "}
+        An export renders a type as a file another app can import (CSV or JSON), through a{" "}
+        <Term id="mapping">mapping</Term> per record. To back up a whole workspace, use{" "}
         <Link to="/settings/export" className="underline">
-          workspace export
+          Backup
         </Link>
         .
       </p>
       {exporters.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>No exporters yet</EmptyTitle>
+            <EmptyTitle>No exports yet</EmptyTitle>
             <EmptyDescription>
               <Link to="/exporters/new">Start from a template</Link> such as "All fields" or another
               app's import CSV.

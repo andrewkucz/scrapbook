@@ -67,14 +67,14 @@ function EditTrigger() {
             search={{ destinationId: trigger.destinationId }}
             className={buttonVariants({ variant: "outline" })}
           >
-            Destination runs
+            Send log
           </Link>
           <DeleteButton
             title={`Delete ${trigger.name}?`}
             pending={remove.isPending}
             onConfirm={() => remove.mutate()}
           >
-            Records stop being sent when they match. Runs it started stay in the job log.
+            Records stop being sent when they match. Sends it started stay in the send log.
           </DeleteButton>
         </span>
       </div>

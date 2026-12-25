@@ -13,6 +13,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { CornerDownRight, Database, FolderTree, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 
+import { Term } from "@/components/help";
 import { errorMessage } from "@/lib/errors";
 import { buildRouteTree, flattenRouteTree, formatConfidence } from "@/lib/inbox";
 import { client, orpc } from "@/utils/orpc";
@@ -46,7 +47,7 @@ function RoutesPage() {
   const starter = useMutation({
     mutationFn: () => client.routes.addStarter(),
     onSuccess: async (r) => {
-      toast.success(`Added ${r.routes} routes and ${r.rules} rules`);
+      toast.success(`Added ${r.routes} categories and ${r.rules} rules`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.routes.key() }),
         queryClient.invalidateQueries({ queryKey: orpc.rules.key() }),
@@ -58,34 +59,34 @@ function RoutesPage() {
   return (
     <div className="mx-auto grid w-full max-w-5xl content-start gap-4 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Routes</h1>
+        <h1 className="text-2xl font-semibold">Categories</h1>
         <Link to="/routes/new" className={buttonVariants()}>
-          <Plus /> New route
+          <Plus /> New category
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        Routes are where inbox items can go: the classifier's label set. Each one creates a record
-        of a type and/or sends to a destination. Group them (Group › Route); the classifier always
-        ends on a leaf. <Link to="/rules">Rules</Link> pick or narrow routes first; the LLM, when
-        on, chooses among what's left using the descriptions and examples.
+        What an <Term id="inbox">inbox</Term> item can be filed as. Each one creates a record of a
+        type, sends to a destination, or both. Group them (Media › Movie); items are always filed
+        under a leaf. <Link to="/rules">Rules</Link> pick or narrow first; the AI, when on, chooses
+        among what's left using the descriptions and examples.
       </p>
 
       {routes.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <FolderTree className="text-muted-foreground size-6" />
-            <EmptyTitle>No routes yet</EmptyTitle>
+            <EmptyTitle>No categories yet</EmptyTitle>
             <EmptyDescription>
-              Start from the starter set (routes plus host rules), then set their targets. Or add
-              your own.
+              Start from the starter set (categories plus host rules), then set their targets. Or
+              add your own.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent className="flex-row justify-center">
             <Button disabled={starter.isPending} onClick={() => starter.mutate()}>
-              Add starter routes
+              Add starter categories
             </Button>
             <Link to="/routes/new" className={buttonVariants({ variant: "outline" })}>
-              New route
+              New category
             </Link>
           </EmptyContent>
         </Empty>
@@ -123,7 +124,7 @@ function RouteRow({ route, depth, rules }: { route: InboxRoute; depth: number; r
           </Link>
           {route.isGroup ? <Badge variant="secondary">group</Badge> : <RouteTarget route={route} />}
           {route.autoApplyThreshold !== null && (
-            <Badge variant="outline" title="Auto-apply threshold for LLM picks">
+            <Badge variant="outline" title="Auto-apply threshold for AI picks">
               ≥ {formatConfidence(route.autoApplyThreshold)}
             </Badge>
           )}
@@ -149,7 +150,7 @@ function RouteRow({ route, depth, rules }: { route: InboxRoute; depth: number; r
         to="/routes/new"
         search={{ parentId: route.id }}
         className={buttonVariants({ variant: "ghost", size: "xs" })}
-        title={`Add a route under ${route.label}`}
+        title={`Add a category under ${route.label}`}
       >
         <Plus /> Child
       </Link>

@@ -131,7 +131,7 @@ export function useSendToDestination(
             : undefined,
         );
       } else {
-        Alert.alert(`Couldn't send to ${name}`, run.error ?? "The run failed.");
+        Alert.alert(`Couldn't send to ${name}`, run.error ?? "The send failed.");
       }
     } catch (e) {
       if (mounted.current) Alert.alert(`Couldn't send to ${name}`, errorMessage(e));
@@ -237,7 +237,7 @@ export function RecentSendsSection({ recordId }: { recordId: string }) {
               onPress={() =>
                 Alert.alert(
                   `Couldn't send to ${run.destinationName ?? "destination"}`,
-                  run.error ?? "The run failed.",
+                  run.error ?? "The send failed.",
                 )
               }
               modifiers={[primary]}

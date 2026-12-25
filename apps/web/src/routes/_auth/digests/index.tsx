@@ -44,9 +44,9 @@ function DigestsPage() {
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        A digest renders <Link to="/dashboard">dashboard</Link> tiles on a schedule and sends them
+        A digest renders tiles from <Link to="/dashboard">Home</Link> on a schedule and sends them
         through a <Link to="/destinations">destination</Link>, e.g. a webhook to ntfy or a chat, or
-        an action that creates a to-do. Each send is a run in the <Link to="/runs">job log</Link>.
+        an action that creates a to-do. Each send shows in the <Link to="/runs">send log</Link>.
       </p>
 
       {digests.length === 0 ? (

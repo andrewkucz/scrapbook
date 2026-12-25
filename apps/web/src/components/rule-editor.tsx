@@ -284,8 +284,8 @@ function OutcomeField({
       <CardHeader>
         <CardTitle>Outcome</CardTitle>
         <CardDescription>
-          <strong>Route to</strong> applies one route and stops. <strong>Narrow to</strong> keeps
-          only these candidates (a group means all its leaves); later rules, then the LLM or you,
+          <strong>File as</strong> picks one category and stops. <strong>Narrow to</strong> keeps
+          only these candidates (a group means all its leaves); later rules, then the AI or you,
           choose among them.
         </CardDescription>
       </CardHeader>
@@ -301,23 +301,25 @@ function OutcomeField({
               variant={kind === k ? "default" : "outline"}
               onClick={() => onKind(k)}
             >
-              {k === "route" ? "Route to" : "Narrow to"}
+              {k === "route" ? "File as" : "Narrow to"}
             </Button>
           ))}
         </div>
         {routes.length === 0 ? (
           <p className="text-muted-foreground text-xs">
-            No routes yet. <Link to="/routes">Add routes</Link> first.
+            No categories yet. <Link to="/routes">Add categories</Link> first.
           </p>
         ) : kind === "route" ? (
           <NativeSelect
-            aria-label="Route"
+            aria-label="Category"
             className="w-full"
             value={routeId}
             onChange={(e) => onRouteId(e.target.value)}
           >
-            <NativeSelectOption value="">Pick a route…</NativeSelectOption>
-            {missing && <NativeSelectOption value={routeId}>(not a leaf route)</NativeSelectOption>}
+            <NativeSelectOption value="">Pick a category…</NativeSelectOption>
+            {missing && (
+              <NativeSelectOption value={routeId}>(not a leaf category)</NativeSelectOption>
+            )}
             {leaves.map((r) => (
               <NativeSelectOption key={r.id} value={r.id}>
                 {routePathLabel(r)}
@@ -426,7 +428,7 @@ export function RuleTestPanel({
   const routeById = new Map(routes.map((r) => [r.id, r]));
   const label = (id: string) => {
     const r = routeById.get(id);
-    return r ? routePathLabel(r) : "(unknown route)";
+    return r ? routePathLabel(r) : "(unknown category)";
   };
 
   return (
@@ -509,7 +511,7 @@ export function RuleTestPanel({
               <span className="text-muted-foreground">The saved rules would</span>
               {data.result.outcome.routeId ? (
                 <span>
-                  route to <strong>{label(data.result.outcome.routeId)}</strong>
+                  file as <strong>{label(data.result.outcome.routeId)}</strong>
                   {data.result.outcome.ruleId && (
                     <>
                       {" "}

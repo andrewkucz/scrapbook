@@ -32,9 +32,7 @@ function NewExporter() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">
-          New exporter{template ? `: ${template.name}` : ""}
-        </h1>
+        <h1 className="text-2xl font-semibold">New export{template ? `: ${template.name}` : ""}</h1>
         {chosen && (
           <Link
             to="/exporters/new"

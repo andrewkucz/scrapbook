@@ -20,7 +20,7 @@ type Column = "destination" | "target";
 export function RunsTable({
   runs,
   hide = [],
-  empty = "No runs yet.",
+  empty = "No sends yet.",
 }: {
   runs: Run[] | undefined;
   hide?: Column[];
@@ -38,7 +38,7 @@ export function RunsTable({
           <TableHead>Status</TableHead>
           {show("destination") && <TableHead>Destination</TableHead>}
           {show("target") && <TableHead>Target</TableHead>}
-          <TableHead title="What started the run besides a person">Via</TableHead>
+          <TableHead title="What started the send besides a person">Via</TableHead>
           <TableHead className="text-right">Attempts</TableHead>
           <TableHead>Created</TableHead>
           <TableHead className="text-right">Duration</TableHead>

@@ -7,7 +7,7 @@ You are building **scrapbook**: a self-hosted, single-user (for now) data and in
 1. [overview.md](overview.md): what the hub is, principles, external systems
 2. [stack.md](stack.md): technology per layer, the custom core, what's ruled out
 3. [roadmap.md](roadmap.md): the phases you'll build
-4. [glossary.md](glossary.md): use these terms in code
+4. [glossary.md](glossary.md): use these terms in code (the UI uses the plainer names in its second column)
 5. The ADRs below, especially [0004](decisions/0004-storage-postgres-with-metadata-layer.md) (data model), [0009](decisions/0009-connector-contract.md) (connectors), [0010](decisions/0010-classification-first-class.md) (classifier) and [0013](decisions/0013-monorepo-orpc-expo.md) (repo layout)
 6. [use-cases.md](use-cases.md): flows the design must eventually support
 
@@ -113,42 +113,43 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 
 ## Decisions
 
-| ADR                                                            | Decision                                                                                   |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [0002](decisions/0002-ai-is-optional.md)                       | AI is optional; deterministic core                                                         |
-| [0003](decisions/0003-own-the-core-integrate-the-leaves.md)    | Own the core and the data; integrate the leaves                                            |
-| [0004](decisions/0004-storage-postgres-with-metadata-layer.md) | Data model: typed kernel + field kinds in code, domain types as data (Postgres JSONB)      |
-| [0005](decisions/0005-mvp-url-inbox.md)                        | MVP core loop: URL inbox → classify → triage → route                                       |
-| [0006](decisions/0006-runtime-vps-postgres-pgboss.md)          | Runtime: Postgres + pg-boss, Docker Compose on a VPS via Dokploy                           |
-| [0007](decisions/0007-workspaces.md)                           | Workspaces are the top-level boundary                                                      |
-| [0008](decisions/0008-agent-positioning-system-of-record.md)   | The hub is a system of record that agents can use                                          |
-| [0009](decisions/0009-connector-contract.md)                   | Connectors implement our own `ActionProvider` contract                                     |
-| [0010](decisions/0010-classification-first-class.md)           | Classifier: rules → signals → LLM (route labels only)                                      |
-| [0011](decisions/0011-libraries-not-platforms.md)              | Libraries, not platforms                                                                   |
-| [0012](decisions/0012-tanstack-start-better-auth-arctic.md)    | TanStack Start; Better Auth for identity, Arctic for connected accounts                    |
-| [0013](decisions/0013-monorepo-orpc-expo.md)                   | Monorepo: web + oRPC API, iOS Expo app, Vite+                                              |
-| [0014](decisions/0014-request-context.md)                      | Request context: caller (session or API key) and workspace (`x-workspace-id`)              |
-| [0015](decisions/0015-deployment-access-scrapeloom.md)         | Production URL, iOS bundle id, invite-only sign-up, ScrapeLoom via local link              |
-| [0016](decisions/0016-types-lite-implementation.md)            | Types lite: field ids and keys, traits, links, type-change jobs, per-type SQL views        |
-| [0017](decisions/0017-connectors-destinations-runs.md)         | Connectors, accounts (incl. OAuth), destinations and the run log as built                  |
-| [0018](decisions/0018-inbox-rules-classifier.md)               | Inbox capture, normalization, signals, rules, the LLM step and triage as built             |
-| [0019](decisions/0019-learning-loop.md)                        | Learning loop: rule suggestions, "seen before", classifier evals                           |
-| [0020](decisions/0020-outbound-automation.md)                  | Outbound automation: webhook connectors, triggers, copy as curl                            |
-| [0021](decisions/0021-view-kinds.md)                           | View kinds: saved views bound to fields by kind; geo and rank fields                       |
-| [0022](decisions/0022-agent-access-mcp.md)                     | Agent access: workspace tokens, read-only MCP server, proposals in triage                  |
-| [0023](decisions/0023-importers-exporters-workspace-export.md) | Importers (re-runnable CSV), exporters (back-sync CSVs), workspace exports                 |
-| [0024](decisions/0024-enrichers.md)                            | Enrichers: HTTP search/lookup or ScrapeLoom presets, reviewed changes                      |
-| [0025](decisions/0025-dashboard-tiles-and-trait-diffs.md)      | Dashboard tiles (query + template) and reviewed trait update diffs                         |
-| [0026](decisions/0026-workspace-restore.md)                    | Restore a workspace export as a new workspace (fresh ids, accounts left behind)            |
-| [0027](decisions/0027-auto-enrichment-on-capture.md)           | Auto enrichment on capture: `single` / `first` picks, empty fields only, never blocks      |
-| [0028](decisions/0028-email-intake.md)                         | Email intake via a relay webhook; `purpose[+workspace]@` is the routing hint               |
-| [0029](decisions/0029-json-and-api-importers.md)               | JSON and API importer sources: rows by JSONata, account credentials, hourly/daily schedule |
-| [0030](decisions/0030-type-library.md)                         | Type library: ready-made types as seed data, copied into a workspace with their views      |
-| [0031](decisions/0031-in-app-feedback.md)                      | In-app feedback: a floating button files GitHub issues with page and element context       |
-| [0032](decisions/0032-local-bridge.md)                         | The bridge: a local Playwright browser that dials out to the hub; closed command set       |
-| [0033](decisions/0033-sites-sign-in-sessions.md)               | Sites: versioned sign-in definitions, login accounts, sessions as a credential             |
-| [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | AI drafts site sign-ins (amends 0002): tool-less, secret-free, tested before use           |
-| [0035](decisions/0035-site-capabilities.md)                    | _Proposed:_ site capabilities as versioned actions (HTTP first, browser fallback)          |
+| ADR                                                            | Decision                                                                                     |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [0002](decisions/0002-ai-is-optional.md)                       | AI is optional; deterministic core                                                           |
+| [0003](decisions/0003-own-the-core-integrate-the-leaves.md)    | Own the core and the data; integrate the leaves                                              |
+| [0004](decisions/0004-storage-postgres-with-metadata-layer.md) | Data model: typed kernel + field kinds in code, domain types as data (Postgres JSONB)        |
+| [0005](decisions/0005-mvp-url-inbox.md)                        | MVP core loop: URL inbox → classify → triage → route                                         |
+| [0006](decisions/0006-runtime-vps-postgres-pgboss.md)          | Runtime: Postgres + pg-boss, Docker Compose on a VPS via Dokploy                             |
+| [0007](decisions/0007-workspaces.md)                           | Workspaces are the top-level boundary                                                        |
+| [0008](decisions/0008-agent-positioning-system-of-record.md)   | The hub is a system of record that agents can use                                            |
+| [0009](decisions/0009-connector-contract.md)                   | Connectors implement our own `ActionProvider` contract                                       |
+| [0010](decisions/0010-classification-first-class.md)           | Classifier: rules → signals → LLM (route labels only)                                        |
+| [0011](decisions/0011-libraries-not-platforms.md)              | Libraries, not platforms                                                                     |
+| [0012](decisions/0012-tanstack-start-better-auth-arctic.md)    | TanStack Start; Better Auth for identity, Arctic for connected accounts                      |
+| [0013](decisions/0013-monorepo-orpc-expo.md)                   | Monorepo: web + oRPC API, iOS Expo app, Vite+                                                |
+| [0014](decisions/0014-request-context.md)                      | Request context: caller (session or API key) and workspace (`x-workspace-id`)                |
+| [0015](decisions/0015-deployment-access-scrapeloom.md)         | Production URL, iOS bundle id, invite-only sign-up, ScrapeLoom via local link                |
+| [0016](decisions/0016-types-lite-implementation.md)            | Types lite: field ids and keys, traits, links, type-change jobs, per-type SQL views          |
+| [0017](decisions/0017-connectors-destinations-runs.md)         | Connectors, accounts (incl. OAuth), destinations and the run log as built                    |
+| [0018](decisions/0018-inbox-rules-classifier.md)               | Inbox capture, normalization, signals, rules, the LLM step and triage as built               |
+| [0019](decisions/0019-learning-loop.md)                        | Learning loop: rule suggestions, "seen before", classifier evals                             |
+| [0020](decisions/0020-outbound-automation.md)                  | Outbound automation: webhook connectors, triggers, copy as curl                              |
+| [0021](decisions/0021-view-kinds.md)                           | View kinds: saved views bound to fields by kind; geo and rank fields                         |
+| [0022](decisions/0022-agent-access-mcp.md)                     | Agent access: workspace tokens, read-only MCP server, proposals in triage                    |
+| [0023](decisions/0023-importers-exporters-workspace-export.md) | Importers (re-runnable CSV), exporters (back-sync CSVs), workspace exports                   |
+| [0024](decisions/0024-enrichers.md)                            | Enrichers: HTTP search/lookup or ScrapeLoom presets, reviewed changes                        |
+| [0025](decisions/0025-dashboard-tiles-and-trait-diffs.md)      | Dashboard tiles (query + template) and reviewed trait update diffs                           |
+| [0026](decisions/0026-workspace-restore.md)                    | Restore a workspace export as a new workspace (fresh ids, accounts left behind)              |
+| [0027](decisions/0027-auto-enrichment-on-capture.md)           | Auto enrichment on capture: `single` / `first` picks, empty fields only, never blocks        |
+| [0028](decisions/0028-email-intake.md)                         | Email intake via a relay webhook; `purpose[+workspace]@` is the routing hint                 |
+| [0029](decisions/0029-json-and-api-importers.md)               | JSON and API importer sources: rows by JSONata, account credentials, hourly/daily schedule   |
+| [0030](decisions/0030-type-library.md)                         | Type library: ready-made types as seed data, copied into a workspace with their views        |
+| [0031](decisions/0031-in-app-feedback.md)                      | In-app feedback: a floating button files GitHub issues with page and element context         |
+| [0032](decisions/0032-local-bridge.md)                         | The bridge: a local Playwright browser that dials out to the hub; closed command set         |
+| [0033](decisions/0033-sites-sign-in-sessions.md)               | Sites: versioned sign-in definitions, login accounts, sessions as a credential               |
+| [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | AI drafts site sign-ins (amends 0002): tool-less, secret-free, tested before use             |
+| [0035](decisions/0035-site-capabilities.md)                    | _Proposed:_ site capabilities as versioned actions (HTTP first, browser fallback)            |
+| [0036](decisions/0036-navigation-and-in-app-help.md)           | Sidebar by data flow (10 sections with tabs), plain UI names, in-app help with real examples |
 
 ## Docs conventions
 

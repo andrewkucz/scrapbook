@@ -70,7 +70,7 @@ export function parseConfig(kind: Kind, text: string): ConfigParse {
   if (kind === "http") {
     const c = parsed.data as z.infer<typeof httpEnricherConfigSchema>;
     if (!c.search && !c.lookup) {
-      return { ok: false, error: "An HTTP enricher needs a search, a lookup, or both." };
+      return { ok: false, error: "An HTTP lookup needs a search, a fetch by id, or both." };
     }
   }
   return { ok: true, value: value as Record<string, unknown> };

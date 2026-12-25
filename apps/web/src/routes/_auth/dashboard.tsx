@@ -24,6 +24,7 @@ import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DashboardTile } from "@/components/dashboard-tile";
+import { GettingStarted } from "@/components/getting-started";
 import { TileEditorDialog } from "@/components/tile-editor";
 import { type Starter, type TileInput, moveTile, starterTiles } from "@/lib/dashboard";
 import { errorMessage } from "@/lib/errors";
@@ -95,7 +96,7 @@ function Dashboard() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">{current?.name ?? "Dashboard"}</h1>
+        <h1 className="text-2xl font-semibold">{current?.name ?? "Home"}</h1>
         <span className="ml-auto flex gap-2">
           <Link to="/digests" className={buttonVariants({ variant: "outline" })}>
             <Mail /> Digests
@@ -123,6 +124,8 @@ function Dashboard() {
           </DropdownMenu>
         </span>
       </div>
+
+      <GettingStarted />
 
       {rendered.error ? (
         <p className="text-destructive text-sm">{errorMessage(rendered.error)}</p>
@@ -195,7 +198,7 @@ function Starters({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Start your dashboard</CardTitle>
+        <CardTitle>Start your home page</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3">
         <p className="text-muted-foreground text-sm">

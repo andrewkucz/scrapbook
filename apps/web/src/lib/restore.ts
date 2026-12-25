@@ -11,7 +11,7 @@ export const RESTORE_ACCEPT = ".zip,.json,application/zip,application/json";
 /** Why a picked file can't be restored, or null when it's fine to send. */
 export function restoreFileProblem(file: { name: string; size: number }): string | null {
   if (!/\.(zip|json)$/i.test(file.name)) {
-    return `${file.name} isn't a .zip export or a workspace.json.`;
+    return `${file.name} isn't a .zip backup or a workspace.json.`;
   }
   if (file.size === 0) return `${file.name} is empty.`;
   if (file.size > MAX_RESTORE_BYTES) {

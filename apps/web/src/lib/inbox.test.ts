@@ -201,7 +201,7 @@ describe("rules", () => {
     expect(ruleOutcomeLabel({ kind: "narrow", routeIds: [a.id, g.id] }, byId)).toBe(
       "narrow to A, G",
     );
-    expect(ruleOutcomeLabel({ kind: "route", routeId: id() }, byId)).toBe("(deleted route)");
+    expect(ruleOutcomeLabel({ kind: "route", routeId: id() }, byId)).toBe("(deleted category)");
   });
 
   const helper = (hid: string) => CONDITION_HELPERS.find((h) => h.id === hid)!;

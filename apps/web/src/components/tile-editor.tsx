@@ -56,8 +56,8 @@ export function TileEditorDialog({
         <DialogHeader>
           <DialogTitle>{tile ? `Edit ${tile.name}` : "Add a tile"}</DialogTitle>
           <DialogDescription>
-            A tile is a query over one type plus an optional line template, worked out each time the
-            dashboard loads.
+            A tile is a query over one type plus an optional line template, worked out each time
+            Home loads.
           </DialogDescription>
         </DialogHeader>
         {open && (
@@ -208,7 +208,7 @@ function TileForm({
               onChange={(e) => set({ days: e.target.value })}
             />
             <p className="text-muted-foreground text-xs">
-              The window for "routed by rule, model or hand".
+              The window for "filed by rule, AI or hand".
             </p>
           </div>
         ) : (

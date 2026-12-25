@@ -58,7 +58,7 @@ function RunPage() {
   return (
     <div className="mx-auto grid w-full max-w-4xl content-start gap-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Run</h1>
+        <h1 className="text-2xl font-semibold">Send</h1>
         <RunStatusBadge status={run.status} />
         <span className="text-muted-foreground text-sm">
           {run.destinationName ?? shortActionId(run.actionId)}

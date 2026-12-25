@@ -42,7 +42,7 @@ function NewEnricher() {
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">New enricher{preset ? `: ${preset.name}` : ""}</h1>
+        <h1 className="text-2xl font-semibold">New lookup{preset ? `: ${preset.name}` : ""}</h1>
         {chosen && (
           <Link
             to="/enrichers/new"
@@ -94,7 +94,7 @@ function NewEnricher() {
                     Custom HTTP <Badge variant="secondary">http</Badge>
                   </CardTitle>
                   <CardDescription>
-                    Any JSON API with a search endpoint, a lookup by id, or both.
+                    Any JSON API with a search endpoint, a fetch by id, or both.
                   </CardDescription>
                 </CardHeader>
               </Card>

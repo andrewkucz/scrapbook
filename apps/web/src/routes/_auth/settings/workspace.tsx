@@ -76,7 +76,7 @@ function WorkspaceSettings({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Workspace settings</h1>
         <Link to="/settings/export" className="text-muted-foreground text-sm underline">
-          Export and backup schedule
+          Backups
         </Link>
       </div>
       <Card>
@@ -114,24 +114,24 @@ function WorkspaceSettings({
               <legend className="px-1 text-sm font-medium">AI</legend>
               {ai.configured ? (
                 <p className="text-muted-foreground text-xs">
-                  The LLM is available on this server. The classifier uses{" "}
+                  AI is available on this server. The classifier uses{" "}
                   <code className="text-foreground">{ai.model}</code>: it only sees the candidate
-                  routes left after rules, and only outputs a route. Site sign-in drafts use{" "}
-                  <code className="text-foreground">{ai.sitesModel}</code>.
+                  categories left after rules, and only outputs a category. Website sign-in drafts
+                  use <code className="text-foreground">{ai.sitesModel}</code>.
                 </p>
               ) : (
                 <p className="text-xs text-amber-600 dark:text-amber-500">
-                  The LLM step isn't available on this server: <code>OPENROUTER_API_KEY</code> isn't
+                  The AI step isn't available on this server: <code>OPENROUTER_API_KEY</code> isn't
                   set. Items no rule decides always go to triage, whatever these settings say.
                 </p>
               )}
               <Label className="flex items-start gap-2 font-normal">
                 <Switch checked={aiEnabled} onCheckedChange={setAiEnabled} />
                 <span className="grid gap-0.5">
-                  <span className="font-medium">Use the LLM for ambiguous items</span>
+                  <span className="font-medium">Use AI for ambiguous items</span>
                   <span className="text-muted-foreground text-xs">
-                    With AI off, items that rules don't decide go straight to triage, and sites only
-                    get detection's drafts. Rules always apply either way.
+                    With AI off, items that rules don't decide go straight to triage, and websites
+                    only get detection's drafts. Rules always apply either way.
                   </span>
                 </span>
               </Label>
@@ -165,11 +165,11 @@ function WorkspaceSettings({
                   />
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  LLM picks with at least this confidence apply without triage; below it, the item
-                  waits in triage with the pick pre-selected. Default {DEFAULT_THRESHOLD}. Routes
-                  can override it. Tune it against the{" "}
+                  AI picks with at least this confidence apply without triage; below it, the item
+                  waits in triage with the pick pre-selected. Default {DEFAULT_THRESHOLD}.
+                  Categories can override it. Tune it against the{" "}
                   <Link to="/decisions" className="underline">
-                    decision log
+                    sorting history
                   </Link>
                   .
                 </p>

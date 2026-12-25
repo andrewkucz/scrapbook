@@ -200,7 +200,7 @@ export function ImporterEditor({
       await queryClient.invalidateQueries({ queryKey: orpc.importers.key() });
       toast.success(
         importer
-          ? "Importer saved"
+          ? "Import saved"
           : run
             ? `Created ${saved.name}; importing…`
             : `Created ${saved.name}`,
@@ -451,7 +451,7 @@ export function ImporterEditor({
               </Label>
             )}
             <Button type="submit" disabled={!canSave}>
-              {importer ? "Save" : runNow && canRunNow ? "Create and import" : "Create importer"}
+              {importer ? "Save" : runNow && canRunNow ? "Create and import" : "Create import"}
             </Button>
           </div>
         </>
@@ -548,7 +548,7 @@ function ApiSourceFields({
         </div>
         <p className="text-muted-foreground text-xs">
           Its key is sent with the request (API key, bearer token or basic auth). Keys are stored
-          encrypted, never in the importer.
+          encrypted, never in the import.
         </p>
       </div>
 

@@ -120,11 +120,11 @@ export function evalMetrics(
   };
 }
 
-/** A route's label for eval tables: "Group › Route", "—" when none, or "(deleted route)". */
+/** A route's label for eval tables: "Group › Route", "—" when none, or "(deleted category)". */
 export function evalRouteLabel(id: string | null, routeById: Map<string, Route>): string {
   if (!id) return "—";
   const r = routeById.get(id);
-  return r ? routePathLabel(r) : "(deleted route)";
+  return r ? routePathLabel(r) : "(deleted category)";
 }
 
 /** Per-route rows, the most-used routes first. */

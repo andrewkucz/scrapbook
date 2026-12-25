@@ -112,7 +112,7 @@ export function ExporterEditor({
     onSuccess: async (saved) => {
       queryClient.setQueryData(orpc.exporters.get.queryKey({ input: { id: saved.id } }), saved);
       await queryClient.invalidateQueries({ queryKey: orpc.exporters.key() });
-      toast.success(exporter ? "Exporter saved" : `Created ${saved.name}`);
+      toast.success(exporter ? "Export saved" : `Created ${saved.name}`);
       if (!exporter) {
         await navigate({ to: "/exporters/$exporterId", params: { exporterId: saved.id } });
       }
@@ -218,7 +218,7 @@ export function ExporterEditor({
             </Link>
           )}
           <Button type="submit" disabled={!canSave}>
-            {exporter ? "Save" : "Create exporter"}
+            {exporter ? "Save" : "Create export"}
           </Button>
         </div>
       </div>
