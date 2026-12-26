@@ -20,6 +20,7 @@ import {
   type CommandOp,
   type CommandResults,
   type HubMessage,
+  PROTOCOL_2_OPS,
   parseBridgeMessage,
 } from "@scrapbook/sites/protocol";
 import { desc, eq } from "drizzle-orm";
@@ -36,6 +37,7 @@ function helloOf(value: unknown): BridgeToken["lastHello"] {
   const v = value as Record<string, unknown>;
   const text = (x: unknown) => (typeof x === "string" ? x : "");
   return {
+    protocol: typeof v.protocol === "number" ? v.protocol : null,
     version: text(v.version),
     browser: text(v.browser),
     platform: text(v.platform),
@@ -122,6 +124,7 @@ export async function recordBridgeHello(
   await new WorkspaceScope(db, identity.workspaceId).update(schema.bridgeTokens, identity.tokenId, {
     lastConnectedAt: new Date(),
     lastHello: {
+      protocol: hello.protocol,
       version: hello.version,
       browser: hello.browser,
       platform: hello.platform,
@@ -208,6 +211,14 @@ export class BridgeConnection {
   command<O extends CommandOp>(cmd: CommandOf<O>, timeoutMs?: number): Promise<CommandResults[O]> {
     if (this.closed) {
       return Promise.reject(new BridgeError("The bridge disconnected", "closed"));
+    }
+    if (PROTOCOL_2_OPS.has(cmd.op) && (this.hello?.protocol ?? 1) < 2) {
+      return Promise.reject(
+        new BridgeError(
+          "The connected bridge is too old for website capabilities: restart it with npx scrapbridge@latest",
+          "invalid",
+        ),
+      );
     }
     const id = `c${++this.seq}`;
     const waitMs =
@@ -340,6 +351,7 @@ export class BridgeRegistry {
       connectedAt: conn.connectedAt.toISOString(),
       hello: conn.hello
         ? {
+            protocol: conn.hello.protocol,
             version: conn.hello.version,
             browser: conn.hello.browser,
             platform: conn.hello.platform,

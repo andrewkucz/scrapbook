@@ -45,7 +45,32 @@ export const scrapeloomEnricherConfigSchema = z.object({
   urlField: z.string().max(60).optional(),
 });
 
-export const enricherKindSchema = z.enum(["http", "scrapeloom"]);
+/** A site capability (ADR 0035) by key; `input` is JSONata giving its input. */
+const capabilityCall = z.object({
+  capability: z.string().min(1).max(80),
+  input: z.string().min(1).max(5_000),
+});
+
+/**
+ * `site`: a website's read capabilities run with the enricher's login account. The provider is
+ * the site's key.
+ */
+export const siteEnricherConfigSchema = z.object({
+  /** `input` over `{query, record}`. */
+  search: capabilityCall
+    .extend({
+      /** JSONata over the capability's output → the list of results. */
+      results: z.string().min(1).max(2_000),
+      /** JSONata over one result → `{id, title, subtitle?, image?, url?}`. */
+      candidate: z.string().min(1).max(5_000),
+    })
+    .optional(),
+  /** `input` over `{id, candidate}`. */
+  lookup: capabilityCall.extend({ result: z.string().max(2_000).optional() }).optional(),
+  linkTemplate: z.string().max(2_000).optional(),
+});
+
+export const enricherKindSchema = z.enum(["http", "scrapeloom", "site"]);
 
 /**
  * Runs on capture (ADR 0027). `single`: apply only when the search finds exactly one

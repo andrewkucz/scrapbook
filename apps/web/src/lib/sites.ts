@@ -134,3 +134,43 @@ export function exampleDefinition(startUrl: string): string {
     2,
   );
 }
+
+/** A starter capability for the editor: a JSON search request. */
+export function exampleCapability(startUrl: string): string {
+  let origin = "https://example.com";
+  try {
+    origin = new URL(startUrl).origin;
+  } catch {
+    // Keep the example origin.
+  }
+  return JSON.stringify(
+    {
+      version: 1,
+      key: "items.search",
+      name: "Search",
+      description: "Searches the site and returns the results",
+      effect: "read",
+      input: {
+        type: "object",
+        properties: { query: { type: "string" }, page: { type: "integer", default: 1 } },
+        required: ["query"],
+      },
+      output: {
+        type: "array",
+        items: { type: "object", properties: { id: {}, title: { type: "string" } } },
+      },
+      execution: {
+        kind: "http",
+        request: {
+          method: "GET",
+          url: `${origin}/api/search`,
+          query: { q: "{{input.query}}", page: "{{input.page}}" },
+          headers: { accept: "application/json" },
+        },
+        response: { status: [200], output: "body.results" },
+      },
+    },
+    null,
+    2,
+  );
+}

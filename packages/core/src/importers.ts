@@ -28,20 +28,32 @@ import {
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { AccountCredentialResolver } from "./accounts";
+import type { BridgeRegistry } from "./bridges";
 import { parseCsv } from "./csv";
 import { NotFoundError, ValidationError } from "./errors";
 import { type JobRuntime, defineJob } from "./jobs";
 import { createRecord, updateRecord } from "./records";
 import { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
+import { activeCapabilities, runSiteCapability } from "./site-capabilities";
+import { siteForProvider } from "./site-sessions";
 
 export const IMPORT_JOB = "importers.run";
 export const SCHEDULED_IMPORTS_JOB = "importers.scheduled";
 const MAX_FETCH_BYTES = 5_000_000;
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
-/** API importers need the credentials box and (in tests) a fake fetch. */
-export type ImportDeps = { jobs?: JobRuntime; box?: SecretBox; fetch?: FetchFn };
+/**
+ * API and site importers need the credentials box and (in tests) a fake fetch; site importers
+ * of browser capabilities also need the bridge.
+ */
+export type ImportDeps = {
+  jobs?: JobRuntime;
+  box?: SecretBox;
+  fetch?: FetchFn;
+  bridges?: BridgeRegistry | null;
+  paceMs?: number;
+};
 const MAX_ROWS = 20_000;
 const MAX_ERRORS = 50;
 
@@ -91,7 +103,7 @@ async function toImporters(scope: WorkspaceScope, rows: ImporterRow[]): Promise<
       name: r.name,
       typeId: r.typeId,
       typeName: types.find((t) => t.id === r.typeId)?.name ?? null,
-      format: (["csv", "json", "api"] as const).find((f) => f === r.format) ?? "csv",
+      format: (["csv", "json", "api", "site"] as const).find((f) => f === r.format) ?? "csv",
       mapping: r.mapping,
       matchField: r.matchField,
       rows: r.rowsPath,
@@ -122,8 +134,17 @@ export async function getImporter(scope: WorkspaceScope, id: string): Promise<Im
   return i!;
 }
 
-type ImportFormat = "csv" | "json" | "api";
-type ImportSource = { url: string; headers?: Record<string, string> };
+type ImportFormat = "csv" | "json" | "api" | "site";
+type ImportSource = {
+  url?: string;
+  headers?: Record<string, string>;
+  site?: string;
+  capability?: string;
+  input?: Record<string, unknown>;
+};
+
+/** Formats fetched on each run (and so schedulable). */
+const REMOTE = new Set(["api", "site"]);
 type ImporterConfig = {
   typeId: string;
   mapping: string;
@@ -168,6 +189,7 @@ async function checkConfig(scope: WorkspaceScope, input: ImporterConfig): Promis
       { field: "source.url", message: "Required" },
     ]);
   }
+  if (input.format === "site") await checkSiteSource(scope, input);
   if (input.accountId && !(await scope.findById(schema.accounts, input.accountId))) {
     throw new ValidationError("Account not found", [{ field: "accountId", message: "Not found" }]);
   }
@@ -182,9 +204,45 @@ async function checkConfig(scope: WorkspaceScope, input: ImporterConfig): Promis
   return fields;
 }
 
+/** A site importer runs an active read capability with one of the site's login accounts. */
+async function checkSiteSource(scope: WorkspaceScope, input: ImporterConfig) {
+  const { site: provider, capability } = input.source ?? {};
+  if (!provider || !capability) {
+    throw new ValidationError("Pick the website and the capability to import from", [
+      { field: "source.capability", message: "Required" },
+    ]);
+  }
+  const site = await siteForProvider(scope, provider);
+  if (!site) {
+    throw new ValidationError(`No website uses the key "${provider}"`, [
+      { field: "source.site", message: "Not found" },
+    ]);
+  }
+  const found = (await activeCapabilities(scope, site)).find((c) => c.def.key === capability);
+  if (!found) {
+    throw new ValidationError(`${site.name} has no active capability "${capability}"`, [
+      { field: "source.capability", message: "Test and activate it first" },
+    ]);
+  }
+  if (found.def.effect !== "read") {
+    throw new ValidationError(
+      `"${found.def.name}" changes data; importers only run read capabilities`,
+      [{ field: "source.capability", message: "Not a read capability" }],
+    );
+  }
+  if (input.accountId) {
+    const account = await scope.findById(schema.accounts, input.accountId);
+    if (account && account.provider !== site.provider) {
+      throw new ValidationError(`Account "${account.label}" isn't a ${site.name} account`, [
+        { field: "accountId", message: "Wrong website" },
+      ]);
+    }
+  }
+}
+
 function configValues(input: ImporterConfig & { name: string }) {
   const format = input.format ?? "csv";
-  const api = format === "api";
+  const api = REMOTE.has(format);
   return {
     name: input.name.trim(),
     typeId: input.typeId,
@@ -274,7 +332,7 @@ async function readRows(
   config: { format?: string | null; rows?: string | null; rowsPath?: string | null },
   text: string,
 ): Promise<Rows> {
-  if (config.format === "json" || config.format === "api") {
+  if (config.format === "json" || config.format === "api" || config.format === "site") {
     return jsonRows(text, config.rows ?? config.rowsPath);
   }
   const table = parseCsv(text);
@@ -349,8 +407,40 @@ async function sourceText(
   deps: ImportDeps,
 ): Promise<string> {
   if (input.format === "api" && !input.file) return fetchImportSource(scope, input, deps);
+  if (input.format === "site" && !input.file) return siteSourceText(scope, input, deps);
   if (!input.file) throw new ValidationError("Choose a file to import");
   return input.file;
+}
+
+/** Runs a site importer's capability; its output (pages concatenated) is the document. */
+async function siteSourceText(
+  scope: WorkspaceScope,
+  input: SourceConfig,
+  deps: ImportDeps,
+): Promise<string> {
+  const { site, capability } = input.source ?? {};
+  if (!site || !capability) throw new ValidationError("Pick the website and the capability");
+  if (!deps.box) throw new ValidationError("Credentials aren't available here");
+  const output = await runSiteCapability(
+    scope,
+    {
+      provider: site,
+      key: capability,
+      accountId: input.accountId,
+      input: input.source?.input ?? {},
+      effects: ["read"],
+    },
+    { box: deps.box, bridges: deps.bridges, fetch: deps.fetch, paceMs: deps.paceMs },
+  );
+  return JSON.stringify(output ?? null);
+}
+
+/** What a run of a remote importer says it read. */
+function sourceLabel(importer: { format: string; source?: ImportSource | null }): string | null {
+  if (importer.format === "site") {
+    return importer.source?.site ? `${importer.source.site} · ${importer.source.capability}` : null;
+  }
+  return importer.source?.url ?? null;
 }
 
 const norm = (s: string) => toKey(s, "");
@@ -552,7 +642,7 @@ export async function startImport(
   const run = await scope.insert(schema.importRuns, {
     importerId: importer.id,
     filename:
-      input.filename ?? (importer.format === "api" && !input.file ? importer.source!.url : null),
+      input.filename ?? (REMOTE.has(importer.format) && !input.file ? sourceLabel(importer) : null),
     total: table.rows.length,
     input: text,
   });
@@ -671,7 +761,9 @@ export async function runScheduledImports(
   const due = await db
     .select()
     .from(schema.importers)
-    .where(and(eq(schema.importers.format, "api"), ne(schema.importers.schedule, "off")));
+    .where(
+      and(inArray(schema.importers.format, ["api", "site"]), ne(schema.importers.schedule, "off")),
+    );
   let started = 0;
   let failed = 0;
   for (const importer of due) {
@@ -689,7 +781,7 @@ export async function runScheduledImports(
       // Recorded as a failed run so the importer page shows why.
       await scope.insert(schema.importRuns, {
         importerId: importer.id,
-        filename: importer.source?.url ?? null,
+        filename: sourceLabel(importer),
         status: "failed",
         error: (e as Error).message,
         createdAt: now,

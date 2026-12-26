@@ -3,7 +3,7 @@
  * `ActionProvider`; credentials always come from our `accounts` table via `CredentialResolver`.
  * Implementations: `openapi` (./openapi). Mappings between shapes are JSONata (./mapping).
  */
-import type { StorageCookie } from "@scrapbook/sites/snapshot";
+import type { StorageCookie, StorageState } from "@scrapbook/sites/snapshot";
 
 export type ConnectorKind =
   | "openapi"
@@ -47,6 +47,16 @@ export type SessionCredential = {
   userAgent?: string;
   /** "Copy as curl": a placeholder instead of the matched cookies. */
   cookieHeader?: string;
+  /**
+   * In-process only, never serialized: what site capabilities (ADR 0035) need besides the
+   * cookies. `state` restores the session in the bridge's browser; `rotate` keeps cookies the
+   * site changed; `expired` marks the session expired after a 401 or a redirect off the site.
+   */
+  session?: {
+    state?: { storageState: StorageState; userAgent: string | null };
+    rotate?(cookies: StorageCookie[]): Promise<void>;
+    expired?(reason: string): Promise<void>;
+  };
 };
 
 export interface CredentialResolver {
@@ -116,5 +126,6 @@ export interface Source {
 export * from "./http";
 export * from "./mapping";
 export * from "./openapi";
+export * from "./site-capability";
 export * from "./validate";
 export * from "./webhook";

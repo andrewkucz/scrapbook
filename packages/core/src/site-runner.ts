@@ -34,6 +34,7 @@ import {
 import { hostInDomains } from "@scrapbook/sites/domains";
 import { outlineSnapshot, stripUrl } from "@scrapbook/sites/outline";
 import { BridgeError, type CommandOf, type CommandOp } from "@scrapbook/sites/protocol";
+import { type Capture, detectCandidates, redactCapture } from "@scrapbook/sites/capture";
 import { type PageSnapshot, storageStateSchema } from "@scrapbook/sites/snapshot";
 import { totp } from "@scrapbook/sites/totp";
 import type { BridgeTry, SiteAuthVersion } from "@scrapbook/contract";
@@ -42,11 +43,13 @@ import { and, desc, eq } from "drizzle-orm";
 
 import { type LoginCredential, openLoginCredential } from "./accounts";
 import type { BridgeConnection, BridgeRegistry } from "./bridges";
+import { capabilityAiUnavailable, proposeFromRecording } from "./capability-proposer";
 import type { LlmConfig } from "./classifier";
 import { NotFoundError, ValidationError } from "./errors";
 import { defineJob } from "./jobs";
 import type { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
+import { saveCapabilityVersion } from "./site-capabilities";
 import {
   type CheckOutcome,
   type SessionState,
@@ -159,6 +162,7 @@ export async function runSiteRun(
     const site = await requireSite(scope, row.connectorId);
     bridge = deps.bridges.require(scope.workspaceId);
     if (row.kind === "inspect") await inspect(scope, rec, bridge, session, site, deps);
+    else if (row.kind === "record") await recordTask(scope, rec, bridge, session, site, deps);
     else await signIn(scope, rec, bridge, session, site, deps);
   } catch (e) {
     if (e instanceof Cancelled) await rec.finish("cancelled", "Cancelled");
@@ -323,6 +327,167 @@ async function inspect(
     }
   }
   await rec.observe("versions", created);
+  await rec.finish("succeeded");
+}
+
+// ---------- Record a task (capabilities, ADR 0035) ----------
+
+const MAX_STORED_BODY = 20_000;
+
+/** What a recording keeps: bodies cut short, at most the last 150 exchanges. */
+function storedCapture(capture: Capture): Capture {
+  const cut = (b: string | null) =>
+    b && b.length > MAX_STORED_BODY ? b.slice(0, MAX_STORED_BODY) : b;
+  return {
+    actions: capture.actions.slice(-200),
+    exchanges: capture.exchanges.slice(-150).map((e) => ({
+      ...e,
+      requestBody: cut(e.requestBody),
+      responseBody: cut(e.responseBody),
+      truncated: e.truncated || (e.responseBody?.length ?? 0) > MAX_STORED_BODY,
+    })),
+  };
+}
+
+/**
+ * Opens the site signed in (when an account is given), records while the person does a task
+ * once, then detects candidates in the capture and saves drafts: one per candidate from
+ * detection, and the AI proposer's. Nothing becomes active until a test passes.
+ */
+async function recordTask(
+  scope: WorkspaceScope,
+  rec: RunRecorder,
+  bridge: BridgeConnection,
+  session: string,
+  site: typeof schema.connectors.$inferSelect,
+  deps: SiteRunDeps,
+) {
+  const row = rec.row;
+  const { startUrl, domains } = siteConfigOf(site);
+  const url = (typeof row.observations.url === "string" && row.observations.url) || startUrl;
+  let state: SessionState | null = null;
+  let sessionId: string | null = null;
+  if (row.accountId) {
+    const existing = await sessionRowFor(scope, row.accountId);
+    if (!existing) throw new ValidationError("The account has no session; sign it in first");
+    state = deps.box.open<SessionState>(existing.state);
+    sessionId = existing.id;
+  }
+  await bridge.command({
+    op: "open",
+    session,
+    domains,
+    storageState: state?.storageState ?? null,
+    userAgent: state?.userAgent ?? null,
+  });
+  await bridge.command({ op: "record", session, on: true });
+  await rec.note(`Recording on ${stripUrl(url)}${row.accountId ? " (signed in)" : ""}`);
+  await bridge.command({ op: "navigate", session, url });
+  await rec.screenshot(bridge, session);
+
+  const waitingFor = "Do the task once in the browser window, then press Done";
+  await rec.patch({ status: "waiting", waitingFor, control: null });
+  await rec.note(`Waiting for you: ${waitingFor}`);
+  await bridge.command({ op: "focus", session }).catch(() => {});
+  const pollMs = deps.pollMs ?? 2000;
+  const deadline = Date.now() + (deps.waitMs ?? 20 * 60_000);
+  let polls = 0;
+  for (;;) {
+    const control = await rec.control();
+    if (control === "cancel") throw new Cancelled();
+    if (control === "confirm") break;
+    if (Date.now() > deadline) throw new Error("Timed out waiting for the task");
+    if (++polls % 3 === 0) await rec.screenshot(bridge, session);
+    await sleep(pollMs);
+  }
+  await rec.patch({ status: "running", waitingFor: null, control: null });
+  await rec.screenshot(bridge, session);
+
+  const { capture: raw } = await bridge.command({ op: "capture", session });
+  const captured = await bridge.command({ op: "storageState", session }).catch(() => null);
+  // Redacted on the bridge already; again here with every cookie value the session has.
+  const secrets = [
+    ...(state?.storageState.cookies ?? []).map((c) => c.value),
+    ...(captured?.state.cookies ?? []).map((c) => c.value),
+  ];
+  const capture = storedCapture(redactCapture(raw, secrets));
+  if (sessionId && state && captured) {
+    // The recording kept the session alive: store what the site rotated.
+    await scope.update(schema.siteSessions, sessionId, {
+      state: deps.box.seal({ ...state, storageState: captured.state }),
+    });
+  }
+  await rec.observe("capture", capture);
+  await rec.note(
+    `Captured ${capture.actions.length} actions and ${capture.exchanges.length} requests`,
+  );
+
+  const candidates = detectCandidates(capture, domains);
+  const found: {
+    label: string;
+    kind: string;
+    key: string;
+    version: number | null;
+    effect: string;
+    error: string | null;
+  }[] = [];
+  for (const c of candidates) {
+    try {
+      const v = await saveCapabilityVersion(scope, site.id, {
+        definition: c.draft,
+        source: "detected",
+        note: `Detected: ${c.label}`,
+      });
+      found.push({
+        label: c.label,
+        kind: c.kind,
+        key: v.key,
+        version: v.version,
+        effect: c.effect,
+        error: null,
+      });
+      await rec.note(`Drafted ${v.key} v${v.version} from ${c.label}`);
+    } catch (e) {
+      found.push({
+        label: c.label,
+        kind: c.kind,
+        key: c.draft.key,
+        version: null,
+        effect: c.effect,
+        error: errorText(e),
+      });
+      await rec.note(`${c.label} couldn't be drafted: ${errorText(e)}`, "warn");
+    }
+  }
+  if (!candidates.length) {
+    await rec.note(
+      "Detection found no same-site JSON, GraphQL or form request; a browser workflow may fit (Ask AI, or write one)",
+      "warn",
+    );
+  }
+  await rec.observe("candidates", found);
+
+  if (row.observations.useAi !== false) {
+    const why = await capabilityAiUnavailable(scope, deps.llm);
+    if (why) {
+      await rec.note(why, "warn");
+    } else {
+      await rec.note("Asking the AI proposer for drafts");
+      try {
+        const out = await proposeFromRecording(scope, site, { capture, candidates }, deps.llm!);
+        if (out.error) await rec.note(`The AI proposer failed: ${out.error}`, "warn");
+        for (const v of out.saved)
+          await rec.note(`Saved AI draft ${v.key} v${v.version}: ${v.note ?? ""}`);
+        for (const r of out.refused) await rec.note(`An AI draft was refused: ${r}`, "warn");
+        await rec.observe(
+          "aiDrafts",
+          out.saved.map((v) => ({ key: v.key, version: v.version, note: v.note })),
+        );
+      } catch (e) {
+        await rec.note(`The AI proposer failed: ${errorText(e)}`, "warn");
+      }
+    }
+  }
   await rec.finish("succeeded");
 }
 

@@ -27,11 +27,20 @@ export const importRunSchema = z.object({
 });
 export type ImportRun = z.infer<typeof importRunSchema>;
 
-export const importFormatSchema = z.enum(["csv", "json", "api"]);
+export const importFormatSchema = z.enum(["csv", "json", "api", "site"]);
 export const importScheduleSchema = z.enum(["off", "hourly", "daily"]);
 export const importSourceSchema = z.object({
-  url: z.url({ protocol: /^https?$/ }).max(2_000),
+  /** `api`: the URL fetched on each run. */
+  url: z
+    .url({ protocol: /^https?$/ })
+    .max(2_000)
+    .optional(),
   headers: z.record(z.string(), z.string().max(2_000)).optional(),
+  /** `site` (ADR 0035): the website's key and the read capability run on each run. */
+  site: z.string().min(1).max(60).optional(),
+  capability: z.string().min(1).max(80).optional(),
+  /** The capability's input. */
+  input: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const importerSchema = z.object({
@@ -39,7 +48,10 @@ export const importerSchema = z.object({
   name: z.string(),
   typeId: z.uuid(),
   typeName: z.string().nullable(),
-  /** `csv` and `json` import an uploaded file; `api` fetches `source.url` on each run. */
+  /**
+   * `csv` and `json` import an uploaded file; `api` fetches `source.url` on each run; `site`
+   * runs a website's read capability (`source.site`, `source.capability`) with the account.
+   */
   format: importFormatSchema,
   /**
    * JSON and API: JSONata selecting the rows (an array of objects) from the document, e.g.

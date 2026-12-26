@@ -1,0 +1,690 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c83231f7-16c3-4b97-9708-6286026b5857",
+  "prevIds": [
+    "69507333-c55b-461d-94eb-a16096e422b4"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_capability_versions"
+      ],
+      "writes": [
+        "s|tbl|public.site_capability_versions",
+        "n|tbl|public.site_capability_versions",
+        "e|tbl|public.site_capability_versions",
+        "n|rel|public.site_capability_versions",
+        "n|type|public.site_capability_versions",
+        "n|rel|public.site_capability_versions_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "site_runs",
+        "capability_version_id"
+      ],
+      "writes": [
+        "s|col|public.site_runs.capability_version_id",
+        "n|col|public.site_runs.capability_version_id",
+        "e|col|public.site_runs.capability_version_id"
+      ],
+      "reads": [
+        "n|tbl|public.site_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "site_capability_versions",
+        "site_capability_versions_key_version_uq"
+      ],
+      "writes": [
+        "s|idx|public.site_capability_versions_key_version_uq",
+        "n|idx|public.site_capability_versions_key_version_uq",
+        "e|idx|public.site_capability_versions_key_version_uq",
+        "n|rel|public.site_capability_versions_key_version_uq"
+      ],
+      "reads": [
+        "n|tbl|public.site_capability_versions",
+        "n|sch|public",
+        "n|col|public.site_capability_versions.connector_id",
+        "n|col|public.site_capability_versions.key",
+        "n|col|public.site_capability_versions.version"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "site_capability_versions",
+        "site_capability_versions_active_uq"
+      ],
+      "writes": [
+        "s|idx|public.site_capability_versions_active_uq",
+        "n|idx|public.site_capability_versions_active_uq",
+        "e|idx|public.site_capability_versions_active_uq",
+        "n|rel|public.site_capability_versions_active_uq"
+      ],
+      "reads": [
+        "n|tbl|public.site_capability_versions",
+        "n|sch|public",
+        "n|col|public.site_capability_versions.connector_id",
+        "n|col|public.site_capability_versions.key"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_capability_versions"
+      ],
+      "writes": [
+        "s|fk|public.site_capability_versions.site_capability_versions_workspace_id_workspaces_id_fkey",
+        "n|fk|public.site_capability_versions.site_capability_versions_workspace_id_workspaces_id_fkey",
+        "e|fk|public.site_capability_versions.site_capability_versions_workspace_id_workspaces_id_fkey",
+        "n|con|public.site_capability_versions.site_capability_versions_workspace_id_workspaces_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.site_capability_versions",
+        "n|sch|public",
+        "n|tbl|public.workspaces",
+        "n|sch|public",
+        "n|col|public.site_capability_versions.workspace_id",
+        "n|col|public.workspaces.id",
+        "e|uniqueness|public.workspaces.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_capability_versions"
+      ],
+      "writes": [
+        "s|fk|public.site_capability_versions.site_capability_versions_connector_id_connectors_id_fkey",
+        "n|fk|public.site_capability_versions.site_capability_versions_connector_id_connectors_id_fkey",
+        "e|fk|public.site_capability_versions.site_capability_versions_connector_id_connectors_id_fkey",
+        "n|con|public.site_capability_versions.site_capability_versions_connector_id_connectors_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.site_capability_versions",
+        "n|sch|public",
+        "n|tbl|public.connectors",
+        "n|sch|public",
+        "n|col|public.site_capability_versions.connector_id",
+        "n|col|public.connectors.id",
+        "e|uniqueness|public.connectors.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_capability_versions"
+      ],
+      "writes": [
+        "s|fk|public.site_capability_versions.site_capability_versions_ai_call_id_ai_calls_id_fkey",
+        "n|fk|public.site_capability_versions.site_capability_versions_ai_call_id_ai_calls_id_fkey",
+        "e|fk|public.site_capability_versions.site_capability_versions_ai_call_id_ai_calls_id_fkey",
+        "n|con|public.site_capability_versions.site_capability_versions_ai_call_id_ai_calls_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.site_capability_versions",
+        "n|sch|public",
+        "n|tbl|public.ai_calls",
+        "n|sch|public",
+        "n|col|public.site_capability_versions.ai_call_id",
+        "n|col|public.ai_calls.id",
+        "e|uniqueness|public.ai_calls.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_runs"
+      ],
+      "writes": [
+        "s|fk|public.site_runs.site_runs_umjpedNhZIeR_fkey",
+        "n|fk|public.site_runs.site_runs_umjpedNhZIeR_fkey",
+        "e|fk|public.site_runs.site_runs_umjpedNhZIeR_fkey",
+        "n|con|public.site_runs.site_runs_umjpedNhZIeR_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.site_runs",
+        "n|sch|public",
+        "n|tbl|public.site_capability_versions",
+        "n|sch|public",
+        "n|col|public.site_runs.capability_version_id",
+        "n|col|public.site_capability_versions.id",
+        "e|uniqueness|public.site_capability_versions.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "site_capability_versions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "workspace_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "connector_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'draft'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "definition",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'manual'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "note",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "ai_call_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "tested_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "test_run_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "health",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'ok'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "health_error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "health_shape",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "health_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "last_run_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "last_ok_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_runs",
+        "name": "capability_version_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "site_capability_versions_key_version_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connector_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "version",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "site_capability_versions_active_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connector_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"status\" = 'active'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "site_capability_versions_workspace_id_workspaces_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspace_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "workspaces",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "site_capability_versions_connector_id_connectors_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connector_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "connectors",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "site_capability_versions_ai_call_id_ai_calls_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "ai_call_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ai_calls",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_runs",
+        "name": "site_runs_umjpedNhZIeR_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "capability_version_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "site_capability_versions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "site_capability_versions",
+        "name": "site_capability_versions_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

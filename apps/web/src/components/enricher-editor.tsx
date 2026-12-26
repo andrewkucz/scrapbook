@@ -111,7 +111,7 @@ export function EnricherEditor({
         config: config.value,
         typeId,
         refField: refField || null,
-        query: kind === "http" ? query.trim() || null : null,
+        query: kind === "scrapeloom" ? null : query.trim() || null,
         mapping,
         accountId: accountId || null,
         overwrite,
@@ -189,22 +189,35 @@ export function EnricherEditor({
           <p className="text-muted-foreground text-xs">Offered on records of this type.</p>
         </div>
         <div className="grid content-start gap-1">
-          <Label htmlFor="enricher-provider">Provider key</Label>
-          <Input
-            id="enricher-provider"
-            className="font-mono"
-            value={provider}
-            aria-invalid={!!providerError || undefined}
-            onChange={(e) => {
-              setProvider(e.target.value.trim());
-              setAccountId("");
-            }}
-            placeholder="e.g. my_api"
-          />
+          <Label htmlFor="enricher-provider">{kind === "site" ? "Website" : "Provider key"}</Label>
+          {kind === "site" ? (
+            <SitePicker
+              value={provider}
+              onChange={(p) => {
+                setProvider(p);
+                setAccountId("");
+              }}
+            />
+          ) : (
+            <Input
+              id="enricher-provider"
+              className="font-mono"
+              value={provider}
+              aria-invalid={!!providerError || undefined}
+              onChange={(e) => {
+                setProvider(e.target.value.trim());
+                setAccountId("");
+              }}
+              placeholder="e.g. my_api"
+            />
+          )}
           <p
             className={providerError ? "text-destructive text-xs" : "text-muted-foreground text-xs"}
           >
-            {providerError ?? "Names the external refs it stores and the accounts it can use."}
+            {providerError ??
+              (kind === "site"
+                ? "Its key names the external refs it stores; its active read capabilities run."
+                : "Names the external refs it stores and the accounts it can use.")}
           </p>
         </div>
         <div className="grid content-start gap-1">
@@ -223,6 +236,7 @@ export function EnricherEditor({
             <NativeSelectOption value="scrapeloom">
               ScrapeLoom on the record's URL
             </NativeSelectOption>
+            <NativeSelectOption value="site">A website's capabilities</NativeSelectOption>
           </NativeSelect>
           <p className="text-muted-foreground text-xs">Changing it resets the config.</p>
         </div>
@@ -267,30 +281,34 @@ export function EnricherEditor({
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!provider || !!providerError}
-              onClick={() => setAddingKey(true)}
-            >
-              <KeyRound /> Add key
-            </Button>
+            {kind !== "site" && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!provider || !!providerError}
+                onClick={() => setAddingKey(true)}
+              >
+                <KeyRound /> Add key
+              </Button>
+            )}
           </div>
           <p className="text-muted-foreground text-xs">
-            {credential?.help ??
-              (provider ? (
-                <>
-                  Accounts for <code>{provider}</code>. Keys are stored encrypted, never in the
-                  config.
-                </>
-              ) : (
-                "Set a provider key first."
-              ))}
+            {kind === "site"
+              ? "A login account of the website; its session is used."
+              : (credential?.help ??
+                (provider ? (
+                  <>
+                    Accounts for <code>{provider}</code>. Keys are stored encrypted, never in the
+                    config.
+                  </>
+                ) : (
+                  "Set a provider key first."
+                )))}
           </p>
         </div>
       </div>
 
-      {kind === "http" && (
+      {kind !== "scrapeloom" && (
         <div className="grid gap-1">
           <Label htmlFor="enricher-query">Query</Label>
           <Input
@@ -351,7 +369,7 @@ export function EnricherEditor({
             onChange={(e) => setConfigText(e.target.value)}
           />
           {config.ok ? (
-            <ConfigHelp kind={kind} definitions={presets.data?.definitions} />
+            <ConfigHelp kind={kind} provider={provider} definitions={presets.data?.definitions} />
           ) : (
             <p className="text-destructive text-xs">{config.error}</p>
           )}
@@ -437,11 +455,14 @@ export function EnricherEditor({
 
 function ConfigHelp({
   kind,
+  provider,
   definitions,
 }: {
   kind: Kind;
+  provider: string;
   definitions: { name: string; description: string }[] | undefined;
 }) {
+  if (kind === "site") return <SiteConfigHelp provider={provider} />;
   if (kind === "scrapeloom") {
     return (
       <div className="text-muted-foreground grid gap-1 text-xs">
@@ -508,5 +529,64 @@ export function EnricherTestPanel({ enricher }: { enricher: Enricher }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Picks a website (by its key) with active capabilities, for a `site` enricher. */
+function SitePicker({ value, onChange }: { value: string; onChange: (provider: string) => void }) {
+  const sites = useQuery(orpc.sites.list.queryOptions({ input: {} }));
+  const usable = sites.data?.filter((s) => s.capabilities.active > 0 || s.provider === value) ?? [];
+  return (
+    <NativeSelect
+      id="enricher-provider"
+      className="w-full"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <NativeSelectOption value="">Pick a website…</NativeSelectOption>
+      {usable.map((s) => (
+        <NativeSelectOption key={s.id} value={s.provider}>
+          {s.name} ({s.provider})
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
+}
+
+/** The site config's shape, and the website's read capabilities to use in it. */
+function SiteConfigHelp({ provider }: { provider: string }) {
+  const sites = useQuery(orpc.sites.list.queryOptions({ input: {} }));
+  const site = sites.data?.find((s) => s.provider === provider);
+  const capabilities = useQuery({
+    ...orpc.sites.capabilities.queryOptions({ input: { id: site?.id ?? "" } }),
+    enabled: !!site,
+  });
+  const reads = (capabilities.data ?? []).filter((c) => c.active && c.effect === "read");
+  return (
+    <div className="text-muted-foreground grid gap-1 text-xs">
+      <p>
+        <code>search</code> {"{capability, input, results, candidate}"} runs a capability with{" "}
+        <code>input</code> (JSONata over <code>query</code> and <code>record</code>), then{" "}
+        <code>results</code> picks the list from its output and <code>candidate</code> turns each
+        into <code>{"{id, title, subtitle, image, url}"}</code>. <code>lookup</code>{" "}
+        {"{capability, input, result}"} fetches the full payload for a picked <code>id</code>;{" "}
+        <code>linkTemplate</code> builds the stored ref's link.
+      </p>
+      {reads.length > 0 && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+          {reads.map((c) => (
+            <div key={c.key} className="contents">
+              <dt>
+                <code className="text-foreground">{c.key}</code>
+              </dt>
+              <dd>{c.description ?? c.name}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {site && capabilities.data && reads.length === 0 && (
+        <p>{site.name} has no active read capability yet.</p>
+      )}
+    </div>
   );
 }

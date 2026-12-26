@@ -1,6 +1,6 @@
 # 0035 — Site capabilities
 
-Proposed (Part 2 of the website integration plan; Phase 17). Builds on [0032](0032-local-bridge.md), [0033](0033-sites-sign-in-sessions.md) and [0034](0034-ai-drafts-site-sign-ins.md).
+Accepted, as built (Part 2 of the website integration plan; Phase 17). Builds on [0032](0032-local-bridge.md), [0033](0033-sites-sign-in-sessions.md) and [0034](0034-ai-drafts-site-sign-ins.md).
 
 ## Decision
 
@@ -40,13 +40,45 @@ Proposed (Part 2 of the website integration plan; Phase 17). Builds on [0032](00
   - No CAPTCHA solving.
   - Writes happen only where the owner wired them up (a destination or trigger) or approved them (triage).
 
-## Build order
+## As built
 
-1. **17a: HTTP capabilities.** The model and versions, `http` execution with prelude and pagination, the `ActionProvider`, the importer source, manual JSON, fixtures. Done when a hand-written read capability on a signed-in site feeds a scheduled importer, and a write capability works as a destination.
-2. **17b: Discovery.** Recording, detection and AI proposals. Done when doing a task once in the bridge's window yields a draft that passes its test.
-3. **17c: Browser capabilities.** Protocol v2 (`select`, `extract`) and the enricher kind. Done when a site without an API can be read into records.
-4. **17d: Drift.** Health, degraded state and AI repair.
-5. **Later:** a headless bridge on the server; silent re-sign-in for accounts with a password when no challenge appears.
+- **Where it lives:**
+  - The definition schema, templates and effect rules are in `@scrapbook/sites/capability`; capture redaction, shapes and detection in `@scrapbook/sites/capture`.
+  - `http` execution and fixture replay are in `@scrapbook/connectors/site-capability`; versions, the provider, tests and drift in `@scrapbook/core` (`site-capabilities.ts`); the proposer in `capability-proposer.ts`.
+- **Definitions:**
+  - URLs start with a literal origin on the site's domains; templates fill only the path, query, headers and fill values, URL-encoded.
+  - A `DELETE` must be `destructive`, a `GET` has no body, and a browser workflow needs an `extract` step.
+  - Fixtures live in the definition, at most 5; a test keeps the newest 3. Saving refuses a definition whose fixtures no longer replay.
+  - The owner may call a `POST` a read (sites search with POST). AI drafts are raised to the effect their request implies: GET and GraphQL queries read, DELETE is destructive, other methods write.
+- **Running:**
+  - Requests follow redirects themselves and never leave the domains; leaving them is a session failure.
+  - A 401 marks the session expired. 408, 429 and 5xx are retryable.
+  - Requests are paced to one a second per site, in process.
+  - Rotated cookies are re-sealed into the session from importers, enrichers, destinations and tests alike: the `session` credential carries the hooks.
+- **Bridge protocol 2:**
+  - Adds `select`, `extract`, `record` and `capture`; the hello carries `protocol`.
+  - v1 bridges keep working for sign-ins. v2 commands sent to them fail with "restart it with npx scrapbridge@latest".
+  - `extract` resolves links to absolute URLs and never reads field values.
+- **Recording:**
+  - The bridge keeps same-site fetch, XHR and document exchanges (text bodies up to 64 KB, at most 300), and clicks, changes and Enter as targets. Password, one-time-code and hidden values are masked.
+  - The hub redacts again with every cookie value of the session, and keeps the last 150 exchanges with bodies cut to 20 KB.
+  - Detection drafts up to 8 candidates, reads first. Recorded query and body values become input defaults, and id-like path segments become inputs.
+- **The AI:**
+  - Answers the open question on capture bodies: the model sees shapes plus at most 2 sample values per field, each shortened to 24 characters. Keys that look like secrets never show a value.
+  - It drafts at most 3 capabilities from a recording and 1 repair. A repair keeps the key and sees the failing shape, the shape when it worked, and the last test's log.
+- **Tests:**
+  - A test is a site run of kind `test`.
+  - Answers the open question on writes: a write is tested only by a run the owner confirms, with input they choose. There's no dry run.
+  - A passing test marks the version tested and activates it when its key has no active version.
+- **Drift:**
+  - A version is marked degraded only if it worked before (`lastOkAt` or a passing test).
+  - Drift is a bad output, a failed prelude or step, or a status other than 401, 403, 408, 429 and 5xx: sign-ins, bot walls, rate limits and outages aren't drift.
+  - The next run that works clears it.
+- **Not built:**
+  - `download` steps.
+  - The headless bridge on the server (the open question stays answered as "later": browser capabilities need the owner's bridge).
+  - Silent re-sign-in.
+  - MCP tools that run read capabilities directly: agents reach capabilities only through destinations, as proposals.
 
 ## Why
 
@@ -55,4 +87,6 @@ Proposed (Part 2 of the website integration plan; Phase 17). Builds on [0032](00
 
 ## Revisit when
 
-- The open questions on capture bodies and server-side browsers ([open-questions.md](../open-questions.md)) are answered.
+- Browser capabilities need to run without the owner's computer (a headless bridge on the server).
+- A site offers a sandbox or dry run worth using for write tests.
+- Agents need to run read capabilities directly, not only through destinations.

@@ -56,12 +56,16 @@ function createServices() {
   // The inbox job queues destination sends, so it needs the runtime it runs in.
   const inboxDeps: InboxDeps = { box, llm };
   // Auto enrichment and digests queue sends, so they also get the runtime.
-  const enrichJobDeps: { box: SecretBox; jobs?: JobRuntime } = { box };
   // Connected bridges (ADR 0032): sign-in jobs and API calls find them here.
   const bridges = new BridgeRegistry();
+  // Browser capabilities (ADR 0035) run in the bridge, wherever they're used.
+  const enrichJobDeps: { box: SecretBox; jobs?: JobRuntime; bridges: BridgeRegistry } = {
+    box,
+    bridges,
+  };
   const kernelJobs = [
     typeMigrationJob(scopeFor),
-    destinationSendJob(scopeFor, { box }),
+    destinationSendJob(scopeFor, { box, bridges }),
     accountRefreshJob(db, box),
     inboxProcessJob(scopeFor, inboxDeps),
     evalJob(scopeFor, { llm }),

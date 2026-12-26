@@ -129,7 +129,7 @@ function ImporterPage() {
         </Alert>
       )}
 
-      {importer.format === "api" ? (
+      {importer.format === "api" || importer.format === "site" ? (
         <ApiSourceCard importer={importer} busy={pending} />
       ) : (
         <RunWithFile importerId={importerId} format={importer.format} busy={pending} />
@@ -186,8 +186,21 @@ function ApiSourceCard({ importer, busy }: { importer: Importer; busy: boolean }
       <CardHeader>
         <CardTitle>Source</CardTitle>
         <CardDescription className="break-all">
-          GET{" "}
-          {url ? (
+          {importer.format === "site" ? (
+            <>
+              Website <code>{importer.source?.site}</code> · capability{" "}
+              <code>{importer.source?.capability}</code>
+              {importer.source?.input && Object.keys(importer.source.input).length > 0 && (
+                <>
+                  {" "}
+                  · input <code>{JSON.stringify(importer.source.input)}</code>
+                </>
+              )}
+            </>
+          ) : (
+            <>GET </>
+          )}
+          {importer.format === "site" ? null : url ? (
             <a href={url} target="_blank" rel="noreferrer" className="font-mono hover:underline">
               {url}
             </a>

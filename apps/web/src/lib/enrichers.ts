@@ -8,6 +8,7 @@ import {
   type enrichPresetSchema,
   httpEnricherConfigSchema,
   scrapeloomEnricherConfigSchema,
+  siteEnricherConfigSchema,
 } from "@scrapbook/contract";
 import type { FieldDef } from "@scrapbook/fields/defs";
 import type { z } from "zod";
@@ -27,6 +28,16 @@ export function providerProblem(provider: string): string | null {
 
 /** A starting config for a custom enricher of `kind`. */
 export function configTemplate(kind: Kind): Record<string, unknown> {
+  if (kind === "site") {
+    return {
+      search: {
+        capability: "items.search",
+        input: '{"query": query}',
+        results: "$",
+        candidate: '{"id": id, "title": title, "url": url}',
+      },
+    };
+  }
   return kind === "http"
     ? {
         search: {
@@ -60,7 +71,12 @@ export function parseConfig(kind: Kind, text: string): ConfigParse {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { ok: false, error: "The config must be a JSON object." };
   }
-  const schema = kind === "http" ? httpEnricherConfigSchema : scrapeloomEnricherConfigSchema;
+  const schema =
+    kind === "http"
+      ? httpEnricherConfigSchema
+      : kind === "site"
+        ? siteEnricherConfigSchema
+        : scrapeloomEnricherConfigSchema;
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
@@ -71,6 +87,12 @@ export function parseConfig(kind: Kind, text: string): ConfigParse {
     const c = parsed.data as z.infer<typeof httpEnricherConfigSchema>;
     if (!c.search && !c.lookup) {
       return { ok: false, error: "An HTTP lookup needs a search, a fetch by id, or both." };
+    }
+  }
+  if (kind === "site") {
+    const c = parsed.data as z.infer<typeof siteEnricherConfigSchema>;
+    if (!c.search && !c.lookup) {
+      return { ok: false, error: "A website lookup needs a search, a lookup by id, or both." };
     }
   }
   return { ok: true, value: value as Record<string, unknown> };

@@ -13,6 +13,7 @@
     "@scrapbook/sites": "workspace:*",
     "ajv": "catalog:",
     "ajv-formats": "catalog:",
+    "cheerio": "catalog:",
     "jsonata": "catalog:",
     "zod": "catalog:"
   },

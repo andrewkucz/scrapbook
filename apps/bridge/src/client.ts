@@ -60,6 +60,14 @@ export function describeCommand(cmd: Command): string {
       return `${cmd.session}: wait (${cmd.timeoutMs}ms)`;
     case "storageState":
       return `${cmd.session}: hand the session to the hub`;
+    case "select":
+      return `${cmd.session}: choose an option in ${describeTarget(cmd.target)}`;
+    case "extract":
+      return `${cmd.session}: read ${cmd.fields.map((f) => f.name).join(", ")}${cmd.container ? ` from each ${cmd.container}` : ""}`;
+    case "record":
+      return `${cmd.session}: ${cmd.on ? "start recording the task (requests and your clicks)" : "stop recording"}`;
+    case "capture":
+      return `${cmd.session}: hand the recording to the hub (redacted)`;
     case "list":
       return "list sessions";
     default:

@@ -192,7 +192,9 @@ export async function getWorkspaceMap(
         ? "idle"
         : s.sessions.error > 0
           ? "failing"
-          : s.sessions.expired > 0 || s.sessions.authenticated < s.accountCount
+          : s.sessions.expired > 0 ||
+              s.sessions.authenticated < s.accountCount ||
+              s.capabilities.degraded > 0
             ? "degraded"
             : "ok";
     add(
@@ -209,9 +211,11 @@ export async function getWorkspaceMap(
             ? plural(s.sessions.error, "session") + " failed to sign in"
             : s.sessions.expired > 0
               ? plural(s.sessions.expired, "session") + " expired"
-              : !s.activeVersion
-                ? "No active sign-in definition"
-                : null,
+              : s.capabilities.degraded > 0
+                ? `${plural(s.capabilities.degraded, "capability", "capabilities")} stopped working the way they did`
+                : !s.activeVersion
+                  ? "No active sign-in definition"
+                  : null,
         facts: [
           { label: "Login accounts", value: s.accountCount },
           { label: "Signed in", value: s.sessions.authenticated },
@@ -219,6 +223,7 @@ export async function getWorkspaceMap(
             label: "Sign-in version",
             value: s.activeVersion ? `v${s.activeVersion.version}` : "—",
           },
+          { label: "Capabilities", value: s.capabilities.active },
         ],
         lastActivityAt: s.lastRun?.finishedAt ?? s.lastRun?.createdAt ?? null,
       }),
@@ -462,8 +467,8 @@ export async function getWorkspaceMap(
         entityId: im.id,
         label: im.name,
         detail:
-          im.format === "api"
-            ? `API${im.schedule !== "off" ? ` · ${im.schedule}` : ""}`
+          im.format === "api" || im.format === "site"
+            ? `${im.format === "api" ? "API" : `Website · ${im.source?.capability ?? ""}`}${im.schedule !== "off" ? ` · ${im.schedule}` : ""}`
             : im.format.toUpperCase(),
         health: !run
           ? "idle"

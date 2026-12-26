@@ -13,6 +13,8 @@ import { accountSchema } from "./integrations";
 // ---------- Bridge ----------
 
 const helloSchema = z.object({
+  /** Bridge protocol; 1 can sign in, 2 also records tasks and runs browser capabilities. */
+  protocol: z.number().int().nullable().optional(),
   version: z.string(),
   browser: z.string(),
   platform: z.string(),
@@ -144,7 +146,8 @@ export type SiteAccount = z.infer<typeof siteAccountSchema>;
 
 export const siteRunSummarySchema = z.object({
   id: z.uuid(),
-  kind: z.enum(["inspect", "login"]),
+  /** `record`: the person does a task once and capabilities are drafted from it. `test`: a capability's test run. */
+  kind: z.enum(["inspect", "login", "record", "test"]),
   mode: z.enum(["auto", "manual"]).nullable(),
   status: z.enum(["queued", "running", "waiting", "succeeded", "failed", "cancelled"]),
   waitingFor: z.string().nullable(),
@@ -160,6 +163,7 @@ export type SiteRunSummary = z.infer<typeof siteRunSummarySchema>;
 export const siteRunSchema = siteRunSummarySchema.extend({
   connectorId: z.uuid(),
   authVersionId: z.uuid().nullable(),
+  capabilityVersionId: z.uuid().nullable(),
   log: z.array(
     z.object({ at: z.string(), level: z.enum(["info", "warn", "error"]), message: z.string() }),
   ),
@@ -188,9 +192,65 @@ export const siteSchema = z.object({
     error: z.number().int(),
   }),
   lastRun: siteRunSummarySchema.nullable(),
+  /** Capabilities with an active version, and how many of those are degraded (drift). */
+  capabilities: z.object({ active: z.number().int(), degraded: z.number().int() }),
   updatedAt: z.iso.datetime(),
 });
 export type Site = z.infer<typeof siteSchema>;
+
+// ---------- Capabilities (ADR 0035) ----------
+
+export const capabilityHealthSchema = z.enum(["ok", "degraded"]);
+
+export const siteCapabilityVersionSchema = z.object({
+  id: z.uuid(),
+  key: z.string(),
+  version: z.number().int(),
+  status: z.enum(["draft", "tested", "active", "retired"]),
+  source: z.enum(["manual", "detected", "ai", "import"]),
+  /** The `CapabilityDefinition` (`@scrapbook/sites/capability`), fixtures included. */
+  definition: z.record(z.string(), z.unknown()),
+  note: z.string().nullable(),
+  aiCallId: z.uuid().nullable(),
+  testedAt: z.iso.datetime().nullable(),
+  testRunId: z.uuid().nullable(),
+  health: capabilityHealthSchema,
+  /** Why it's degraded: the output stopped matching its schema, or a status that worked fails. */
+  healthError: z.string().nullable(),
+  /** The failing response's shape (types only). */
+  healthShape: z.unknown().nullable(),
+  healthAt: z.iso.datetime().nullable(),
+  lastRunAt: z.iso.datetime().nullable(),
+  lastOkAt: z.iso.datetime().nullable(),
+  /** Problems (schema, domains, fixtures that no longer replay). A version with issues can't run. */
+  issues: z.array(issueSchema),
+  createdAt: z.iso.datetime(),
+});
+export type SiteCapabilityVersion = z.infer<typeof siteCapabilityVersionSchema>;
+
+/** One key of a site, with its versions (newest first). */
+export const siteCapabilitySchema = z.object({
+  key: z.string(),
+  /** `site:<provider>:<key>`: how destinations, importers and agents refer to it. */
+  actionId: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  effect: z.enum(["read", "write", "destructive"]),
+  kind: z.enum(["http", "browser"]),
+  active: siteCapabilityVersionSchema.nullable(),
+  versions: z.array(siteCapabilityVersionSchema),
+});
+export type SiteCapability = z.infer<typeof siteCapabilitySchema>;
+
+/** A candidate found in a recorded task, and the draft saved for it. */
+export const recordedCandidateSchema = z.object({
+  label: z.string(),
+  kind: z.enum(["json", "graphql", "form"]),
+  key: z.string(),
+  version: z.number().int().nullable(),
+  effect: z.enum(["read", "write", "destructive"]),
+  error: z.string().nullable(),
+});
 
 const domainList = z.array(z.string().min(1).max(253)).min(1).max(10);
 
@@ -377,6 +437,135 @@ const sites = {
     })
     .input(z.object({ runId: z.uuid() }))
     .output(siteRunSchema),
+  capabilities: oc
+    .route({
+      method: "GET",
+      path: "/sites/{id}/capabilities",
+      tags: ["sites"],
+      summary: "A site's capabilities and their versions",
+    })
+    .input(z.object({ id: z.uuid() }))
+    .output(z.array(siteCapabilitySchema)),
+  /**
+   * Saves a capability definition as the next draft of its key. Invalid ones are refused with
+   * their issues; recorded fixtures must still replay.
+   */
+  saveCapability: oc
+    .route({
+      method: "POST",
+      path: "/sites/{id}/capabilities",
+      tags: ["sites"],
+      summary: "Save a capability as a draft",
+    })
+    .input(
+      z.object({
+        id: z.uuid(),
+        definition: z.record(z.string(), z.unknown()),
+        note: z.string().max(500).nullish(),
+      }),
+    )
+    .output(siteCapabilityVersionSchema),
+  /** Only tested versions, unless `force`; the key's previous active version is retired. */
+  activateCapability: oc
+    .route({
+      method: "POST",
+      path: "/sites/{id}/capabilities/versions/{versionId}/activate",
+      tags: ["sites"],
+      summary: "Activate a capability version",
+    })
+    .input(z.object({ id: z.uuid(), versionId: z.uuid(), force: z.boolean().optional() }))
+    .output(siteCapabilityVersionSchema),
+  /** Retires the active version: the action disappears until another version is activated. */
+  retireCapability: oc
+    .route({
+      method: "POST",
+      path: "/sites/{id}/capabilities/versions/{versionId}/retire",
+      tags: ["sites"],
+      summary: "Retire a capability version",
+    })
+    .input(z.object({ id: z.uuid(), versionId: z.uuid() }))
+    .output(siteCapabilityVersionSchema),
+  deleteCapability: oc
+    .route({
+      method: "DELETE",
+      path: "/sites/{id}/capabilities/versions/{versionId}",
+      tags: ["sites"],
+      summary: "Delete a capability version (not the active one)",
+    })
+    .input(z.object({ id: z.uuid(), versionId: z.uuid() }))
+    .output(z.object({ ok: z.boolean() })),
+  /**
+   * Runs a version live with an account. A read that succeeds and fits its schema becomes
+   * tested, and its redacted response a fixture. Writes run only with `confirm: true`: they
+   * change real data.
+   */
+  testCapability: oc
+    .route({
+      method: "POST",
+      path: "/sites/{id}/capabilities/versions/{versionId}/test",
+      tags: ["sites"],
+      summary: "Test a capability version",
+    })
+    .input(
+      z.object({
+        id: z.uuid(),
+        versionId: z.uuid(),
+        accountId: z.uuid().nullish(),
+        input: z.record(z.string(), z.unknown()).default({}),
+        confirm: z.boolean().optional(),
+      }),
+    )
+    .output(siteRunSchema),
+  /** "Copy as curl" for an `http` version, with session and prelude placeholders. */
+  capabilityCurl: oc
+    .route({
+      method: "POST",
+      path: "/sites/{id}/capabilities/versions/{versionId}/curl",
+      tags: ["sites"],
+      summary: "A capability's request as curl",
+    })
+    .input(
+      z.object({
+        id: z.uuid(),
+        versionId: z.uuid(),
+        input: z.record(z.string(), z.unknown()).default({}),
+      }),
+    )
+    .output(z.object({ curl: z.string().nullable(), error: z.string().nullable() })),
+  /**
+   * Opens the site in the bridge, signed in as `accountId` when given, and records while the
+   * person does a task once. Done (`controlRun` confirm) ends it; candidates are detected and
+   * drafted, and the AI proposer drafts too when it's available.
+   */
+  record: oc
+    .route({
+      method: "POST",
+      path: "/sites/{id}/record",
+      tags: ["sites"],
+      summary: "Record a task to draft capabilities",
+    })
+    .input(
+      z.object({
+        id: z.uuid(),
+        accountId: z.uuid().nullish(),
+        url: z.url().nullish(),
+        useAi: z.boolean().default(true),
+      }),
+    )
+    .output(siteRunSchema),
+  /**
+   * Asks the AI proposer for capability drafts: from a recorded task (`runId`), or, with
+   * `versionId`, a repair of that version from its drift.
+   */
+  proposeCapability: oc
+    .route({
+      method: "POST",
+      path: "/sites/{id}/capabilities/propose",
+      tags: ["sites"],
+      summary: "Draft or repair capabilities with AI",
+    })
+    .input(z.object({ id: z.uuid(), runId: z.uuid().nullish(), versionId: z.uuid().nullish() }))
+    .output(z.array(siteCapabilityVersionSchema)),
   /** `confirm`: the person finished signing in. `cancel`: stop the run and close its window. */
   controlRun: oc
     .route({

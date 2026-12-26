@@ -1,6 +1,8 @@
 /**
  * A small sign-in site on localhost for the bridge's tests: a home page, a sign-in form, an
- * optional code step and CAPTCHA, and a JSON API that needs the session cookie.
+ * optional code step and CAPTCHA, and a JSON API that needs the session cookie. For site
+ * capabilities: `/items` loads its list from the API in the page (to record), and `/catalog` is
+ * a server-rendered list (to extract).
  */
 import { randomBytes } from "node:crypto";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
@@ -23,6 +25,8 @@ export type FixtureSite = {
   expireSessions(): void;
   close(): Promise<void>;
 };
+
+const ITEMS = [{ name: "First" }, { name: "Second" }];
 
 const page = (title: string, body: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
@@ -143,8 +147,41 @@ export async function startFixtureSite(opts: FixtureOptions): Promise<FixtureSit
         res.writeHead(401, { "content-type": "application/json" });
         return res.end("[]");
       }
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify([{ name: "First" }, { name: "Second" }]));
+      return res.end(JSON.stringify(ITEMS.filter((i) => i.name.toLowerCase().includes(q))));
+    }
+    if (req.method === "GET" && url.pathname === "/items") {
+      if (!user) return redirect("/login");
+      return html(
+        200,
+        page(
+          "Items · Fixture",
+          `<h1>Items</h1><ul id="list"></ul>
+          <script>
+            fetch("/api/items?q=", { headers: { accept: "application/json" } })
+              .then((r) => r.json())
+              .then((items) => {
+                document.getElementById("list").innerHTML = items
+                  .map((i) => "<li>" + i.name + "</li>")
+                  .join("");
+              });
+          </script>`,
+        ),
+      );
+    }
+    if (req.method === "GET" && url.pathname === "/catalog") {
+      if (!user) return redirect("/login");
+      return html(
+        200,
+        page(
+          "Catalog · Fixture",
+          `<h1>Catalog</h1><ul>${ITEMS.map(
+            (i, n) =>
+              `<li class="product"><h2>${i.name}</h2><a href="/catalog/${n + 1}">Open</a></li>`,
+          ).join("")}</ul>`,
+        ),
+      );
     }
     html(404, page("Not found", "<h1>Not found</h1>"));
   };

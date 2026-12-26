@@ -9,10 +9,18 @@
 import { z } from "zod";
 
 import { STEP_KEYS, pageCheckSchema, targetSchema } from "./definition";
+import type { Capture } from "./capture";
 import type { NetworkEntry, PageInfo, PageSnapshot, StorageState } from "./snapshot";
 import { storageStateSchema } from "./snapshot";
 
-export const BRIDGE_PROTOCOL = 1;
+/**
+ * 2 added `select`, `extract`, `record` and `capture` (site capabilities, ADR 0035). A version 1
+ * bridge still serves sign-ins; the hub refuses version 2 commands to it with a clear message.
+ */
+export const BRIDGE_PROTOCOL = 2;
+
+/** Commands a bridge speaking protocol 1 doesn't know. */
+export const PROTOCOL_2_OPS = new Set(["select", "extract", "record", "capture"]);
 export const BRIDGE_TOKEN_PREFIX = "sbb_";
 export const BRIDGE_PATH = "/api/bridge/connect";
 
@@ -79,6 +87,46 @@ export const commandSchema = z.discriminatedUnion("op", [
     indexedDB: z.boolean().optional(),
   }),
   z.object({ op: z.literal("network"), session: sessionId, clear: z.boolean().optional() }),
+  /** Picks an option of a `<select>` by value or label. */
+  z.object({
+    op: z.literal("select"),
+    session: sessionId,
+    target: targetSchema,
+    value: z.string().max(500),
+    timeoutMs,
+  }),
+  /**
+   * Reads text and attributes by selector: once per `container` match, or once for the page.
+   * A fixed script in the bridge does the reading; field values are never read.
+   */
+  z.object({
+    op: z.literal("extract"),
+    session: sessionId,
+    container: z.string().min(1).max(500).optional(),
+    fields: z
+      .array(
+        z.object({
+          name: z.string().min(1).max(60),
+          css: z.string().min(1).max(500).optional(),
+          attribute: z
+            .string()
+            .min(1)
+            .max(100)
+            .refine((a) => a.toLowerCase() !== "value", "Field values are never read")
+            .optional(),
+        }),
+      )
+      .min(1)
+      .max(30),
+    limit: z.number().int().min(1).max(500).optional(),
+    timeoutMs,
+  }),
+  /**
+   * Starts (or stops) recording the session: same-site requests with their bodies, and the
+   * person's clicks and fills as targets. Redacted on the bridge before `capture` returns it.
+   */
+  z.object({ op: z.literal("record"), session: sessionId, on: z.boolean() }),
+  z.object({ op: z.literal("capture"), session: sessionId, clear: z.boolean().optional() }),
   /** Brings the session's window to the front so the person can take over. */
   z.object({ op: z.literal("focus"), session: sessionId }),
   z.object({ op: z.literal("list") }),
@@ -103,6 +151,10 @@ export type CommandResults = {
   check: CheckResult;
   storageState: { state: StorageState; userAgent: string };
   network: { entries: NetworkEntry[] };
+  select: PageInfo;
+  extract: { items: Record<string, string | null>[]; url: string };
+  record: { recording: boolean };
+  capture: { capture: Capture; url: string };
   focus: Record<string, never>;
   list: { sessions: { session: string; url: string; title: string }[] };
 };

@@ -29,7 +29,7 @@ import { toast } from "sonner";
 
 import { lastUsedLabel } from "@/lib/agents";
 import { errorMessage } from "@/lib/errors";
-import { bridgeCommands } from "@/lib/sites";
+import { BRIDGE_RUN, bridgeCommands } from "@/lib/sites";
 import { client, orpc } from "@/utils/orpc";
 
 import { CopyButton } from "./agent-tokens";
@@ -64,6 +64,11 @@ export function BridgeStatusLine({ status }: { status: BridgeStatus | undefined 
           </span>
         )}
       </span>
+      {status.hello && (status.hello.protocol ?? 1) < 2 && (
+        <span className="text-amber-600">
+          · too old for website capabilities: restart it with {BRIDGE_RUN}
+        </span>
+      )}
       {status.sessions.length > 0 && (
         <span className="text-muted-foreground">
           · {status.sessions.length} window{status.sessions.length === 1 ? "" : "s"} open

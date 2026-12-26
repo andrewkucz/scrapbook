@@ -169,6 +169,14 @@ import {
   getSiteRun,
   controlSiteRun,
   getWorkspaceMap,
+  listSiteCapabilities,
+  saveCapabilityVersion,
+  activateCapabilityVersion,
+  retireCapabilityVersion,
+  deleteCapabilityVersion,
+  testCapabilityVersion,
+  capabilityCurl,
+  proposeSiteCapability,
 } from "@scrapbook/core";
 import type { Workspace } from "@scrapbook/core";
 import { BridgeError } from "@scrapbook/sites/protocol";
@@ -233,10 +241,21 @@ const toWorkspace = (w: Workspace) => ({
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
-const enrichDeps = (context: RequestContext) => ({ box: context.box, fetch: context.webFetch });
+const enrichDeps = (context: RequestContext) => ({
+  box: context.box,
+  fetch: context.webFetch,
+  bridges: context.bridges,
+});
 const importDeps = (context: RequestContext) => ({
   box: context.box,
   jobs: context.jobs,
+  fetch: context.webFetch,
+  bridges: context.bridges,
+});
+/** Site capabilities (ADR 0035): the session's box, the bridge for browser ones, web fetch. */
+const capabilityDeps = (context: RequestContext) => ({
+  box: context.box,
+  bridges: context.bridges,
   fetch: context.webFetch,
 });
 
@@ -485,7 +504,7 @@ export const router = os.router({
       previewMapping(context.scope, input),
     ),
     curl: scoped.destinations.curl.handler(({ input, context }) =>
-      renderCurl(context.scope, input, { box: context.box }),
+      renderCurl(context.scope, input, { box: context.box, bridges: context.bridges }),
     ),
     send: scoped.destinations.send.handler(({ input, context }) =>
       sendToDestination(context.scope, input, { box: context.box, jobs: context.jobs }),
@@ -775,6 +794,66 @@ export const router = os.router({
     run: scoped.sites.run.handler(({ input, context }) => getSiteRun(context.scope, input.runId)),
     controlRun: scoped.sites.controlRun.handler(({ input, context }) =>
       controlSiteRun(context.scope, input.runId, input.action),
+    ),
+    capabilities: scoped.sites.capabilities.handler(({ input, context }) =>
+      listSiteCapabilities(context.scope, input.id),
+    ),
+    saveCapability: scoped.sites.saveCapability.handler(({ input, context }) =>
+      saveCapabilityVersion(context.scope, input.id, {
+        definition: input.definition,
+        note: input.note,
+        source: "manual",
+      }),
+    ),
+    activateCapability: scoped.sites.activateCapability.handler(({ input, context }) =>
+      activateCapabilityVersion(context.scope, input.id, input.versionId, { force: input.force }),
+    ),
+    retireCapability: scoped.sites.retireCapability.handler(({ input, context }) =>
+      retireCapabilityVersion(context.scope, input.id, input.versionId),
+    ),
+    deleteCapability: scoped.sites.deleteCapability.handler(async ({ input, context }) => ({
+      ok: await deleteCapabilityVersion(context.scope, input.id, input.versionId),
+    })),
+    testCapability: scoped.sites.testCapability.handler(({ input, context }) =>
+      testCapabilityVersion(
+        context.scope,
+        {
+          siteId: input.id,
+          versionId: input.versionId,
+          accountId: input.accountId,
+          input: input.input,
+          confirm: input.confirm,
+        },
+        capabilityDeps(context),
+      ),
+    ),
+    capabilityCurl: scoped.sites.capabilityCurl.handler(({ input, context }) =>
+      capabilityCurl(context.scope, {
+        siteId: input.id,
+        versionId: input.versionId,
+        input: input.input,
+      }),
+    ),
+    record: scoped.sites.record.handler(({ input, context }) =>
+      startSiteRun(
+        context.scope,
+        {
+          siteId: input.id,
+          kind: "record",
+          accountId: input.accountId,
+          url: input.url,
+          useAi: input.useAi,
+        },
+        { jobs: context.jobs, bridges: context.bridges },
+      ),
+    ),
+    proposeCapability: scoped.sites.proposeCapability.handler(({ input, context }) =>
+      proposeSiteCapability(
+        context.scope,
+        input.id,
+        { runId: input.runId, versionId: input.versionId },
+        { llm: context.sitesLlm },
+      ),
     ),
   },
   views: {

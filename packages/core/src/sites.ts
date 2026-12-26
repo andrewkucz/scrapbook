@@ -22,7 +22,12 @@ import {
   checkDefinitionDomains,
   parseDefinition,
 } from "@scrapbook/sites/definition";
-import { domainFromUrl, hostInDomains, normalizeDomain } from "@scrapbook/sites/domains";
+import {
+  domainFromUrl,
+  hostInDomains,
+  normalizeDomain,
+  urlInDomains,
+} from "@scrapbook/sites/domains";
 import type { FetchFn } from "@scrapbook/signals";
 import { and, asc, desc, eq, inArray, lt, max, or, sql } from "drizzle-orm";
 
@@ -32,6 +37,7 @@ import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import type { JobRuntime } from "./jobs";
 import { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
+import { capabilityCounts } from "./site-capabilities";
 import {
   type CheckOutcome,
   type SessionState,
@@ -122,6 +128,7 @@ async function toRun(scope: WorkspaceScope, row: RunRow): Promise<SiteRun> {
     ...toSummary(row, labels, versions),
     connectorId: row.connectorId,
     authVersionId: row.authVersionId,
+    capabilityVersionId: row.capabilityVersionId,
     log: row.log as SiteRun["log"],
     observations: row.observations,
     screenshot: row.screenshot,
@@ -152,7 +159,7 @@ async function toSites(scope: WorkspaceScope, rows: ConnectorRow[]): Promise<Sit
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
   const providers = rows.map((r) => r.provider);
-  const [versions, accounts, sessions, lastRuns] = await Promise.all([
+  const [versions, accounts, sessions, lastRuns, capabilities] = await Promise.all([
     scope.findMany(schema.siteAuthVersions, {
       where: inArray(schema.siteAuthVersions.connectorId, ids),
     }),
@@ -163,6 +170,7 @@ async function toSites(scope: WorkspaceScope, rows: ConnectorRow[]): Promise<Sit
       .from(schema.siteRuns)
       .where(scope.where(schema.siteRuns, inArray(schema.siteRuns.connectorId, ids)))
       .orderBy(schema.siteRuns.connectorId, desc(schema.siteRuns.createdAt)),
+    capabilityCounts(scope, ids),
   ]);
   const { labels, versions: versionNumbers } = await runLookups(scope, lastRuns);
   return rows.map((row) => {
@@ -186,6 +194,7 @@ async function toSites(scope: WorkspaceScope, rows: ConnectorRow[]): Promise<Sit
         error: mySessions.filter((s) => s.status === "error").length,
       },
       lastRun: last ? toSummary(last, labels, versionNumbers) : null,
+      capabilities: capabilities.get(row.id) ?? { active: 0, degraded: 0 },
       updatedAt: row.updatedAt.toISOString(),
     };
   });
@@ -769,11 +778,13 @@ export async function startSiteRun(
   scope: WorkspaceScope,
   input: {
     siteId: string;
-    kind: "inspect" | "login";
+    kind: "inspect" | "login" | "record";
     accountId?: string | null;
     versionId?: string | null;
     mode?: "auto" | "manual";
     useAi?: boolean;
+    /** Recordings: the page to start on (default: the start page). */
+    url?: string | null;
   },
   deps: { jobs: JobRuntime; bridges: BridgeRegistry },
 ): Promise<SiteRun> {
@@ -801,13 +812,32 @@ export async function startSiteRun(
     if (issues.length) throw new ValidationError(`Fix the definition first: ${issues[0]!.message}`);
     authVersionId = def.id;
   }
+  if (input.kind === "record") {
+    if (input.url && !urlInDomains(input.url, siteConfigOf(site).domains)) {
+      throw new ValidationError("Start the recording on a page of the site");
+    }
+    if (input.accountId) {
+      await requireLoginAccount(scope, site, input.accountId);
+      const [session] = await scope.findMany(schema.siteSessions, {
+        where: eq(schema.siteSessions.accountId, input.accountId),
+      });
+      if (!session || session.status !== "authenticated") {
+        throw new ValidationError("Sign this account in first: the recording starts signed in");
+      }
+    }
+  }
   const row = await scope.insert(schema.siteRuns, {
     connectorId: site.id,
     kind: input.kind,
     accountId: input.accountId ?? null,
     authVersionId,
     mode: input.kind === "login" ? (input.mode ?? "auto") : null,
-    observations: input.kind === "inspect" ? { useAi: input.useAi !== false } : {},
+    observations:
+      input.kind === "inspect"
+        ? { useAi: input.useAi !== false }
+        : input.kind === "record"
+          ? { useAi: input.useAi !== false, url: input.url ?? null }
+          : {},
   });
   const jobId = await deps.jobs.send(SITE_RUN_JOB, {
     workspaceId: scope.workspaceId,

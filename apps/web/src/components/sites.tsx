@@ -57,6 +57,7 @@ import {
 import { client, orpc } from "@/utils/orpc";
 
 import { ConfirmDialog } from "./confirm-dialog";
+import { JsonBlock } from "./json-block";
 
 /** Refreshes everything a site page shows. */
 export function useSiteInvalidate(siteId: string) {
@@ -691,6 +692,27 @@ export function AccountsTable({
 
 // ---------- Runs ----------
 
+function runLabel(r: SiteRunSummary): string {
+  switch (r.kind) {
+    case "inspect":
+      return "Inspection";
+    case "record":
+      return "Recording";
+    case "test":
+      return "Capability test";
+    default:
+      return r.mode === "manual" ? "Sign-in by hand" : "Sign-in";
+  }
+}
+
+type RecordedCandidate = {
+  label: string;
+  key: string;
+  version: number | null;
+  effect: string;
+  error: string | null;
+};
+
 export function RunsList({
   runs,
   onOpen,
@@ -714,11 +736,7 @@ export function RunsList({
         {runs.map((r) => (
           <TableRow key={r.id} className="cursor-pointer" onClick={() => onOpen(r.id)}>
             <TableCell className="pl-4">
-              {r.kind === "inspect"
-                ? "Inspection"
-                : r.mode === "manual"
-                  ? "Sign-in by hand"
-                  : "Sign-in"}
+              {runLabel(r)}
               {r.authVersion !== null && (
                 <span className="text-muted-foreground"> · v{r.authVersion}</span>
               )}
@@ -785,13 +803,33 @@ export function RunView({
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  const proposeCapability = useMutation({
+    mutationFn: (args: { runId?: string; versionId?: string }) =>
+      client.sites.proposeCapability({ id: site.id, ...args }),
+    onSuccess: async (vs) => {
+      toast.success(
+        `AI drafted ${vs.map((v) => `${v.key} v${v.version}`).join(", ")}; test to make active`,
+      );
+      await invalidate();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
   if (run.isError) return <p className="text-destructive text-sm">{run.error.message}</p>;
   if (!r) return <p className="text-muted-foreground text-sm">Loading…</p>;
   const active = isActiveRun(r.status);
+  const obs = r.observations as {
+    key?: string;
+    version?: number;
+    output?: unknown;
+    candidates?: RecordedCandidate[];
+  };
   const title =
     r.kind === "inspect"
       ? "Inspection"
-      : `${r.mode === "manual" ? "Sign-in by hand" : "Sign-in"}${r.accountLabel ? `: ${r.accountLabel}` : ""}`;
+      : r.kind === "test"
+        ? `Test of ${obs.key ?? "a capability"}${obs.version ? ` v${obs.version}` : ""}`
+        : `${runLabel(r)}${r.accountLabel ? `: ${r.accountLabel}` : ""}`;
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -811,6 +849,30 @@ export function RunView({
               Cancel
             </Button>
           )}
+          {!active && r.kind === "record" && r.status === "succeeded" && aiAvailable && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={proposeCapability.isPending}
+              onClick={() => proposeCapability.mutate({ runId })}
+            >
+              {proposeCapability.isPending ? "Asking…" : "Ask AI for drafts"}
+            </Button>
+          )}
+          {!active &&
+            r.kind === "test" &&
+            r.status === "failed" &&
+            r.capabilityVersionId &&
+            aiAvailable && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={proposeCapability.isPending}
+                onClick={() => proposeCapability.mutate({ versionId: r.capabilityVersionId! })}
+              >
+                {proposeCapability.isPending ? "Asking…" : "Ask AI to fix it"}
+              </Button>
+            )}
           {!active && r.kind === "login" && r.status === "failed" && aiAvailable && (
             <Button
               size="sm"
@@ -833,8 +895,9 @@ export function RunView({
           <AlertDescription className="grid gap-2">
             <span>{r.waitingFor}</span>
             <span className="text-muted-foreground text-xs">
-              Use the browser window the bridge opened on your computer. The run carries on by
-              itself once you're signed in; if it doesn't notice, tell it.
+              {r.kind === "record"
+                ? "Use the browser window the bridge opened on your computer. Everything you do on the site is recorded until you press Done."
+                : "Use the browser window the bridge opened on your computer. The run carries on by itself once you're signed in; if it doesn't notice, tell it."}
             </span>
             <Button
               size="sm"
@@ -842,7 +905,7 @@ export function RunView({
               disabled={control.isPending}
               onClick={() => control.mutate("confirm")}
             >
-              I've signed in
+              {r.kind === "record" ? "Done" : "I've signed in"}
             </Button>
           </AlertDescription>
         </Alert>
@@ -852,6 +915,35 @@ export function RunView({
           <AlertDescription className="break-words">{r.error}</AlertDescription>
         </Alert>
       )}
+      {r.kind === "record" && obs.candidates && (
+        <div className="grid gap-1 text-sm">
+          <h4 className="font-medium">Drafted from the recording</h4>
+          {obs.candidates.length === 0 ? (
+            <p className="text-muted-foreground">
+              No same-site JSON, GraphQL or form request: a browser capability may fit.
+            </p>
+          ) : (
+            <ul className="grid gap-1">
+              {obs.candidates.map((c, i) => (
+                <li key={i} className={c.error ? "text-destructive" : undefined}>
+                  <code>{c.key}</code>
+                  {c.version !== null && ` v${c.version}`} · {c.effect} · {c.label}
+                  {c.error && `: ${c.error}`}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-muted-foreground text-xs">
+            Drafts are listed under Capabilities: test one to make it active.
+          </p>
+        </div>
+      )}
+      {r.kind === "test" && r.status === "succeeded" && obs.output !== undefined && (
+        <div className="grid gap-1 text-sm">
+          <h4 className="font-medium">Output</h4>
+          <JsonBlock value={obs.output} className="max-h-64" />
+        </div>
+      )}
       <div className="grid gap-3 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {r.screenshot ? (
           <figure className="grid gap-1">
@@ -860,7 +952,7 @@ export function RunView({
               <figcaption className="text-muted-foreground truncate text-xs">{r.url}</figcaption>
             )}
           </figure>
-        ) : (
+        ) : r.kind === "test" ? null : (
           <div className="text-muted-foreground grid place-items-center border p-8 text-sm">
             {active ? "Waiting for the browser…" : "No screenshot"}
           </div>

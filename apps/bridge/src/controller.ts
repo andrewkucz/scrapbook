@@ -14,6 +14,12 @@ import { lookup } from "node:dns/promises";
 import type { Browser, BrowserContext, ElementHandle, Locator, Page } from "playwright";
 import { chromium, errors } from "playwright";
 
+import {
+  type CapturedAction,
+  type CapturedExchange,
+  type CapturedTarget,
+  redactCapture,
+} from "@scrapbook/sites/capture";
 import type { PageCheck, Target } from "@scrapbook/sites/definition";
 import { hostInDomains, isPrivateHost } from "@scrapbook/sites/domains";
 import { stripUrl } from "@scrapbook/sites/outline";
@@ -29,7 +35,13 @@ import {
 import { scrubSecrets } from "@scrapbook/sites/redact";
 import type { NetworkEntry, PageInfo, PageSnapshot, StorageState } from "@scrapbook/sites/snapshot";
 
-import { SNAPSHOT_SCRIPT, TEXT_SCRIPT, USER_AGENT_SCRIPT } from "./page-scripts";
+import {
+  EXTRACT_SCRIPT,
+  RECORD_SCRIPT,
+  SNAPSHOT_SCRIPT,
+  TEXT_SCRIPT,
+  USER_AGENT_SCRIPT,
+} from "./page-scripts";
 
 export type ControllerOptions = {
   headless: boolean;
@@ -50,7 +62,20 @@ type Session = {
   network: NetworkEntry[];
   /** The page commands act on: the most recently opened one that's still open. */
   pages: Page[];
+  /** Recording a task (protocol 2): same-site requests with bodies, and the person's actions. */
+  recording: boolean;
+  recorderInstalled: boolean;
+  exchanges: CapturedExchange[];
+  actions: CapturedAction[];
+  /** Body reads still in flight; `capture` waits for them. */
+  pendingBodies: Set<Promise<void>>;
 };
+
+const RECORD_LIMIT = 300;
+const ACTION_LIMIT = 400;
+const BODY_LIMIT = 64 * 1024;
+const RECORD_RESOURCES = new Set(["fetch", "xhr", "document"]);
+const TEXT_TYPES = /json|text|xml|javascript|graphql|x-www-form-urlencoded/i;
 
 const NETWORK_LIMIT = 400;
 const SKIP_RESOURCES = new Set(["image", "font", "stylesheet", "media", "texttrack", "manifest"]);
@@ -176,6 +201,11 @@ export class BrowserController {
       secrets: new Set(),
       network: [],
       pages: [],
+      recording: false,
+      recorderInstalled: false,
+      exchanges: [],
+      actions: [],
+      pendingBodies: new Set(),
     };
     this.sessions.set(cmd.session, session);
     context.on("page", (page) => this.track(session, page));
@@ -194,6 +224,7 @@ export class BrowserController {
         redirectedFrom: request.redirectedFrom()?.url() ?? null,
         at: Date.now(),
       });
+      if (session.recording) this.recordExchange(session, response);
     });
     context.on("requestfailed", (request) => {
       this.record(session, {
@@ -224,6 +255,80 @@ export class BrowserController {
       session.network.splice(0, session.network.length - NETWORK_LIMIT);
   }
 
+  /** Keeps a same-site request with its bodies while a task is recorded (ADR 0035). */
+  private recordExchange(session: Session, response: import("playwright").Response) {
+    const request = response.request();
+    if (!RECORD_RESOURCES.has(request.resourceType())) return;
+    if (session.exchanges.length >= RECORD_LIMIT) return;
+    const host = hostOf(request.url());
+    if (!host || !hostInDomains(host, session.domains)) return;
+    const status = response.status();
+    if (status >= 300 && status < 400) return;
+    const contentType = response.headers()["content-type"] ?? null;
+    const read = (async () => {
+      const headers = await request.allHeaders().catch(() => request.headers());
+      let responseBody: string | null = null;
+      let truncated = false;
+      if (contentType && TEXT_TYPES.test(contentType)) {
+        const buf = await response.body().catch(() => null);
+        if (buf) {
+          truncated = buf.length > BODY_LIMIT;
+          responseBody = buf.subarray(0, BODY_LIMIT).toString("utf8");
+        }
+      }
+      const postData = request.postData();
+      session.exchanges.push({
+        method: request.method(),
+        url: request.url(),
+        status,
+        resourceType: request.resourceType(),
+        contentType,
+        // Sensitive ones are dropped by the redaction in `capture`.
+        requestHeaders: Object.fromEntries(
+          Object.entries(headers).filter(([k]) => !k.startsWith(":")),
+        ),
+        droppedHeaders: [],
+        requestBody: postData ? postData.slice(0, BODY_LIMIT) : null,
+        responseBody,
+        truncated,
+        at: Date.now(),
+      });
+    })().catch(() => {});
+    session.pendingBodies.add(read);
+    void read.finally(() => session.pendingBodies.delete(read));
+  }
+
+  private async startRecording(session: Session) {
+    session.recording = true;
+    if (session.recorderInstalled) return;
+    session.recorderInstalled = true;
+    // Pages report the person's actions through this binding; only while recording.
+    await session.context.exposeBinding("__scrapbookRecord", (source, payload: unknown) => {
+      if (!session.recording || session.actions.length >= ACTION_LIMIT) return;
+      const action = toAction(payload, source.page?.url() ?? "");
+      if (action) session.actions.push(action);
+    });
+    await session.context.addInitScript(RECORD_SCRIPT);
+    for (const p of session.pages) {
+      if (!p.isClosed()) await p.evaluate(RECORD_SCRIPT).catch(() => {});
+    }
+  }
+
+  private async capture(session: Session, clear: boolean) {
+    await Promise.allSettled(session.pendingBodies);
+    // Cookie values and typed secrets never leave the bridge inside a capture.
+    const cookies = await session.context.cookies().catch(() => []);
+    const capture = redactCapture(
+      { exchanges: [...session.exchanges], actions: [...session.actions] },
+      [...session.secrets, ...cookies.map((c) => c.value)],
+    );
+    if (clear) {
+      session.exchanges = [];
+      session.actions = [];
+    }
+    return capture;
+  }
+
   private track(session: Session, page: Page) {
     if (session.pages.includes(page)) return;
     session.pages.push(page);
@@ -236,6 +341,16 @@ export class BrowserController {
     });
     page.on("framenavigated", (frame) => {
       if (frame !== page.mainFrame()) return;
+      if (session.recording && session.actions.length < ACTION_LIMIT) {
+        session.actions.push({
+          kind: "navigate",
+          url: frame.url(),
+          target: null,
+          value: null,
+          key: null,
+          at: Date.now(),
+        });
+      }
       void page
         .title()
         .catch(() => "")
@@ -412,6 +527,39 @@ export class BrowserController {
       case "focus":
         await page.bringToFront();
         return {};
+      case "select":
+        await this.locator(page, cmd.target).selectOption(cmd.value, { timeout });
+        await this.settle(page);
+        return this.info(this.livePage(session) ?? page);
+      case "extract": {
+        if (cmd.container) {
+          await page
+            .locator(cmd.container)
+            .first()
+            .waitFor({ state: "attached", timeout })
+            .catch(() => {});
+        }
+        const args = {
+          container: cmd.container ?? null,
+          fields: cmd.fields,
+          limit: cmd.limit ?? 100,
+        };
+        // A fixed script, called with the validated selectors as a JSON literal.
+        const items = (await page.evaluate(`${EXTRACT_SCRIPT}(${JSON.stringify(args)})`)) as Record<
+          string,
+          string | null
+        >[];
+        return { items, url: stripUrl(page.url()) };
+      }
+      case "record":
+        if (cmd.on) await this.startRecording(session);
+        else session.recording = false;
+        return { recording: session.recording };
+      case "capture":
+        return {
+          capture: await this.capture(session, cmd.clear ?? false),
+          url: stripUrl(page.url()),
+        };
     }
   }
 
@@ -479,6 +627,38 @@ export class BrowserController {
     }
     return { ok: failures.length === 0, failures, url: stripUrl(url) };
   }
+}
+
+const text = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : null);
+
+function toTarget(v: unknown): CapturedTarget | null {
+  if (!v || typeof v !== "object") return null;
+  const t = v as Record<string, unknown>;
+  const css = text(t.css, 500);
+  if (!css) return null;
+  return {
+    css,
+    role: text(t.role, 40),
+    name: text(t.name, 200),
+    label: text(t.label, 200),
+    text: text(t.text, 200),
+  };
+}
+
+/** A page's report of an action, checked: pages can call the binding with anything. */
+function toAction(payload: unknown, url: string): CapturedAction | null {
+  if (!payload || typeof payload !== "object") return null;
+  const p = payload as Record<string, unknown>;
+  const kind = p.kind;
+  if (kind !== "click" && kind !== "fill" && kind !== "select" && kind !== "press") return null;
+  return {
+    kind,
+    url,
+    target: toTarget(p.target),
+    value: kind === "fill" || kind === "select" ? text(p.value, 200) : null,
+    key: kind === "press" ? text(p.key, 20) : null,
+    at: Date.now(),
+  };
 }
 
 function hostOf(url: string): string | null {

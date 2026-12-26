@@ -158,6 +158,25 @@ export async function sessionCredentialFor(
     cookies: state.storageState.cookies,
     headers: sessionHeaders(active?.definition ?? null, state, domains),
     ...(state.userAgent ? { userAgent: state.userAgent } : {}),
+    // Site capabilities (ADR 0035) keep what the site rotates and say when it signed them out.
+    session: {
+      state,
+      rotate: async (cookies) => {
+        const latest = await sessionRowFor(scope, account.id);
+        if (!latest) return;
+        const current = box.open<SessionState>(latest.state);
+        await scope.update(schema.siteSessions, latest.id, {
+          state: box.seal({ ...current, storageState: { ...current.storageState, cookies } }),
+        });
+      },
+      expired: async (reason) => {
+        await scope.update(schema.siteSessions, session.id, {
+          status: "expired",
+          checkedAt: new Date(),
+          checkError: reason.slice(0, 500),
+        });
+      },
+    },
   };
 }
 

@@ -36,4 +36,6 @@ export * from "./bridges";
 export * from "./sites";
 export * from "./site-sessions";
 export * from "./site-runner";
+export * from "./site-capabilities";
+export * from "./capability-proposer";
 export * from "./map";

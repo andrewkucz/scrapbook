@@ -16,9 +16,11 @@ import { schema } from "@scrapbook/db";
 import { toKey } from "@scrapbook/fields";
 import { and, asc, count, eq, gte, inArray, like, ne, sql } from "drizzle-orm";
 
+import type { BridgeRegistry } from "./bridges";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { oauthConfigOf } from "./oauth";
 import type { WorkspaceScope } from "./scope";
+import { type SiteCapabilityProvider, siteCapabilityProvider } from "./site-capabilities";
 
 type ConnectorRow = typeof schema.connectors.$inferSelect;
 type ConnectorConfig = {
@@ -29,10 +31,16 @@ type ConnectorConfig = {
 
 /** What every connector kind's provider offers. */
 export type HttpProvider = OpenApiProvider | WebhookProvider;
+/** Sites' capabilities (ADR 0035) are actions too. */
+export type AnyProvider = HttpProvider | SiteCapabilityProvider;
 
 export type IntegrationDeps = {
   /** Used to load specs and call actions; tests pass a fake. */
   fetch?: typeof fetch;
+  /** Browser capabilities run in the workspace's bridge. */
+  bridges?: BridgeRegistry | null;
+  /** Least time between requests to one site (tests pass 0). */
+  paceMs?: number;
 };
 
 const MAX_SPEC_BYTES = 10 * 1024 * 1024;
@@ -397,10 +405,13 @@ export async function deleteConnector(scope: WorkspaceScope, id: string): Promis
   return true;
 }
 
+/** A connector's actions; for a site (ADR 0035), its active capabilities. */
 export async function listConnectorActions(
   scope: WorkspaceScope,
   id: string,
 ): Promise<ActionDescriptor[]> {
+  const row = await scope.findById(schema.connectors, id);
+  if (row?.kind === "site") return (await siteCapabilityProvider(scope, row)).list();
   return providerFor(await requireConnector(scope, id)).list();
 }
 
@@ -411,7 +422,7 @@ export async function findAction(
   deps: IntegrationDeps = {},
 ): Promise<{
   connector: ConnectorRow;
-  provider: HttpProvider;
+  provider: AnyProvider;
   action: ActionDescriptor;
 } | null> {
   const [kind, providerKey] = actionId.split(":");
@@ -420,6 +431,11 @@ export async function findAction(
     where: and(eq(schema.connectors.kind, kind), eq(schema.connectors.provider, providerKey)),
   });
   if (!connector) return null;
+  if (connector.kind === "site") {
+    const site = await siteCapabilityProvider(scope, connector, deps);
+    const action = site.get(actionId);
+    return action ? { connector, provider: site, action } : null;
+  }
   let provider: HttpProvider;
   try {
     provider = providerFor(connector, deps);

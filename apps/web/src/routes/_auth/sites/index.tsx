@@ -64,6 +64,7 @@ function SitesIndex() {
                 <TableHead>Name</TableHead>
                 <TableHead>Domains</TableHead>
                 <TableHead>Sign-in</TableHead>
+                <TableHead>Capabilities</TableHead>
                 <TableHead className="text-right">Accounts</TableHead>
                 <TableHead>Sessions</TableHead>
                 <TableHead>Last run</TableHead>
@@ -95,6 +96,21 @@ function SitesIndex() {
                       <Badge variant="outline">untested</Badge>
                     ) : (
                       <Badge variant="secondary">none</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {s.capabilities.active > 0 ? (
+                      <span>
+                        {s.capabilities.active} active
+                        {s.capabilities.degraded > 0 && (
+                          <span className="text-destructive">
+                            {" "}
+                            · {s.capabilities.degraded} degraded
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{s.accountCount}</TableCell>

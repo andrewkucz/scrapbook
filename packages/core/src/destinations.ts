@@ -342,9 +342,13 @@ export async function renderCurl(
   if (dest.accountId) {
     // Only the credential's shape is used; its secret never leaves the box.
     const account = await scope.findById(schema.accounts, dest.accountId);
-    if (account) credential = placeholderCredential(deps.box.open<Credential>(account.credentials));
+    const stored = account
+      ? deps.box.open<Credential | { type: "login" }>(account.credentials)
+      : null;
+    // A login account's requests carry its session (ADR 0033): the site shows a placeholder.
+    if (stored && stored.type !== "login") credential = placeholderCredential(stored);
   }
-  const built = found.provider.buildRequest(dest.actionId, mapped.input, credential);
+  const built = await found.provider.buildRequest(dest.actionId, mapped.input, credential);
   if (!built.ok) return { curl: null, request: null, issues: [{ path: "", message: built.error }] };
   return { curl: toCurl(built.request), request: requestJson(built.request), issues: [] };
 }

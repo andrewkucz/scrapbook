@@ -26,6 +26,7 @@ import { toast } from "sonner";
 
 import { BridgeMissing, useBridgeStatus } from "@/components/bridge";
 import { DeleteButton } from "@/components/confirm-dialog";
+import { CapabilitiesCard } from "@/components/site-capabilities";
 import {
   AccountsTable,
   DefinitionDialog,
@@ -52,6 +53,7 @@ export const Route = createFileRoute("/_auth/sites/$siteId")({
       context.queryClient.ensureQueryData(orpc.sites.versions.queryOptions({ input })),
       context.queryClient.ensureQueryData(orpc.sites.accounts.queryOptions({ input })),
       context.queryClient.ensureQueryData(orpc.sites.runs.queryOptions({ input })),
+      context.queryClient.ensureQueryData(orpc.sites.capabilities.queryOptions({ input })),
     ]);
   },
   component: SitePage,
@@ -240,9 +242,17 @@ function SitePage() {
         </CardContent>
       </Card>
 
+      <CapabilitiesCard
+        site={site}
+        accounts={accounts}
+        connected={connected}
+        aiAvailable={aiAvailable}
+        onOpenRun={(id) => showRun(id)}
+      />
+
       <Card>
         <CardHeader>
-          <CardTitle>Definitions</CardTitle>
+          <CardTitle>Sign-in definitions</CardTitle>
           <CardDescription>
             Versions of how to sign in. Drafts come from detection, AI or you; one becomes the one
             in use after a sign-in works with it.

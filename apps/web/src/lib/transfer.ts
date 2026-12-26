@@ -47,11 +47,22 @@ export const IMPORT_FORMATS: { value: ImportFormat; label: string; description: 
     description: "An array of objects, or a document with one.",
   },
   { value: "api", label: "API", description: "A URL that returns JSON, fetched on each run." },
+  {
+    value: "site",
+    label: "Website",
+    description: "A website's capability, run signed in on each run.",
+  },
 ];
 
-/** "CSV", "JSON" or "API". */
+/** "CSV", "JSON", "API" or "Website". */
 export function importFormatLabel(format: ImportFormat): string {
+  if (format === "site") return "Website";
   return format === "api" ? "API" : format.toUpperCase();
+}
+
+/** API and website importers fetch their source on each run; files are uploaded. */
+export function isRemoteFormat(format: ImportFormat): format is "api" | "site" {
+  return format === "api" || format === "site";
 }
 
 /** What the file picker accepts and says for a file format. */

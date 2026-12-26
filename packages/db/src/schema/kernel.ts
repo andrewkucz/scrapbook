@@ -542,7 +542,14 @@ export const importers = pgTable(
     /** JSON and API: JSONata selecting the array of rows from the document. */
     rowsPath: text("rows_path"),
     /** API: `{url, headers}` fetched with GET on each run. */
-    source: jsonb("source").$type<{ url: string; headers?: Record<string, string> }>(),
+    /** `api`: `{url, headers}`. `site`: `{site, capability, input}` (ADR 0035). */
+    source: jsonb("source").$type<{
+      url?: string;
+      headers?: Record<string, string>;
+      site?: string;
+      capability?: string;
+      input?: Record<string, unknown>;
+    }>(),
     /** API: credentials, applied like connector requests. */
     accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
     /** API: `off` | `hourly` | `daily`. */
@@ -762,6 +769,48 @@ export const siteAuthVersions = pgTable(
  * A login account's signed-in state (ADR 0033): the browser storage state, sealed like
  * credentials. One per account; kept separate from the account's password.
  */
+/**
+ * Site capabilities (ADR 0035): versioned operations on a site, one row per version of a key.
+ * draft → tested → active → retired; at most one active version per (site, key). Active
+ * capabilities are the site connector's actions (`site:<provider>:<key>`).
+ */
+export const siteCapabilityVersions = pgTable(
+  "site_capability_versions",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    connectorId: uuid("connector_id")
+      .notNull()
+      .references(() => connectors.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    version: integer("version").notNull(),
+    status: text("status").notNull().default("draft"),
+    /** The `CapabilityDefinition` (see `@scrapbook/sites/capability`), fixtures included. */
+    definition: jsonb("definition").$type<Record<string, unknown>>().notNull(),
+    /** `manual` | `detected` | `ai` | `import`. */
+    source: text("source").notNull().default("manual"),
+    note: text("note"),
+    aiCallId: uuid("ai_call_id").references(() => aiCalls.id, { onDelete: "set null" }),
+    testedAt: timestamp("tested_at", { withTimezone: true }),
+    testRunId: uuid("test_run_id"),
+    /** `ok` | `degraded` (drift: the output stopped matching, or a status that worked fails). */
+    health: text("health").notNull().default("ok"),
+    healthError: text("health_error"),
+    /** The failing response's shape (no values), for the person and the AI repair. */
+    healthShape: jsonb("health_shape").$type<unknown>(),
+    healthAt: timestamp("health_at", { withTimezone: true }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    lastOkAt: timestamp("last_ok_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("site_capability_versions_key_version_uq").on(t.connectorId, t.key, t.version),
+    uniqueIndex("site_capability_versions_active_uq")
+      .on(t.connectorId, t.key)
+      .where(sql`${t.status} = 'active'`),
+  ],
+);
+
 export const siteSessions = pgTable(
   "site_sessions",
   {
@@ -804,8 +853,12 @@ export const siteRuns = pgTable(
     authVersionId: uuid("auth_version_id").references(() => siteAuthVersions.id, {
       onDelete: "set null",
     }),
-    /** `inspect` | `login`. */
+    /** `inspect` | `login` | `record` (a task, for capabilities) | `test` (a capability). */
     kind: text("kind").notNull(),
+    /** `test` runs: the capability version tested. */
+    capabilityVersionId: uuid("capability_version_id").references(() => siteCapabilityVersions.id, {
+      onDelete: "set null",
+    }),
     /** Sign-ins: `auto` (run the steps) or `manual` (the person signs in). */
     mode: text("mode"),
     /** queued → running → waiting (for the person) → succeeded | failed | cancelled. */

@@ -20,6 +20,7 @@ import {
   enricherAutoSchema,
   httpEnricherConfigSchema,
   scrapeloomEnricherConfigSchema,
+  siteEnricherConfigSchema,
 } from "@scrapbook/contract";
 import { schema } from "@scrapbook/db";
 import { type FieldDef, isEmptyValue } from "@scrapbook/fields";
@@ -28,12 +29,15 @@ import { desc, eq } from "drizzle-orm";
 import type { z } from "zod";
 
 import { AccountCredentialResolver } from "./accounts";
+import type { BridgeRegistry } from "./bridges";
 import { NotFoundError, ValidationError } from "./errors";
 import { recordContext } from "./exporters";
 import { coerceImported, sameValue } from "./importers";
 import { getRecord, updateRecord } from "./records";
 import type { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
+import { activeCapabilities, runSiteCapability } from "./site-capabilities";
+import { siteForProvider } from "./site-sessions";
 import presets from "./seeds/enricher-presets.json" with { type: "json" };
 
 export const ENRICHER_PRESETS = presets as {
@@ -52,11 +56,17 @@ export function enricherPresets() {
   return { presets: ENRICHER_PRESETS, definitions: urlDefinitions() };
 }
 
-export type EnrichDeps = { box: SecretBox; fetch?: FetchFn };
+export type EnrichDeps = {
+  box: SecretBox;
+  fetch?: FetchFn;
+  bridges?: BridgeRegistry | null;
+  paceMs?: number;
+};
 
 type EnricherRow = typeof schema.enrichers.$inferSelect;
 type HttpConfig = z.output<typeof httpEnricherConfigSchema>;
 type ScrapeLoomConfig = z.output<typeof scrapeloomEnricherConfigSchema>;
+type SiteConfig = z.output<typeof siteEnricherConfigSchema>;
 
 // ---------- CRUD ----------
 
@@ -105,7 +115,7 @@ export async function getEnricher(scope: WorkspaceScope, id: string): Promise<En
 type EnricherInput = {
   name: string;
   provider: string;
-  kind: "http" | "scrapeloom";
+  kind: "http" | "scrapeloom" | "site";
   config: Record<string, unknown>;
   typeId: string;
   refField?: string | null;
@@ -145,6 +155,8 @@ async function checkInput(scope: WorkspaceScope, input: EnricherInput) {
     if (parsed.data.lookup?.result) compileOrThrow(parsed.data.lookup.result, "lookup.result");
     if (parsed.data.lookup?.body) compileOrThrow(parsed.data.lookup.body, "lookup.body");
     config = parsed.data;
+  } else if (input.kind === "site") {
+    config = await checkSiteConfig(scope, input);
   } else {
     const parsed = scrapeloomEnricherConfigSchema.safeParse(input.config);
     if (!parsed.success) throw new ValidationError(`Invalid config: ${parsed.error.message}`);
@@ -174,6 +186,67 @@ async function checkInput(scope: WorkspaceScope, input: EnricherInput) {
     }
   }
   return config;
+}
+
+/** A site enricher (ADR 0035) runs the website's active read capabilities. */
+async function checkSiteConfig(scope: WorkspaceScope, input: EnricherInput) {
+  const parsed = siteEnricherConfigSchema.safeParse(input.config);
+  if (!parsed.success) throw new ValidationError(`Invalid config: ${parsed.error.message}`);
+  const config = parsed.data;
+  if (!config.search && !config.lookup) {
+    throw new ValidationError("A website enricher needs a search, a lookup, or both");
+  }
+  const site = await siteForProvider(scope, input.provider);
+  if (!site) throw new ValidationError(`No website uses the key "${input.provider}"`);
+  const active = await activeCapabilities(scope, site);
+  for (const [step, call] of [
+    ["search", config.search],
+    ["lookup", config.lookup],
+  ] as const) {
+    if (!call) continue;
+    const found = active.find((c) => c.def.key === call.capability);
+    if (!found) {
+      throw new ValidationError(
+        `${site.name} has no active capability "${call.capability}" (${step})`,
+      );
+    }
+    if (found.def.effect !== "read") {
+      throw new ValidationError(
+        `"${found.def.name}" changes data; enrichers only run read capabilities`,
+      );
+    }
+    compileOrThrow(call.input, `${step}.input`);
+  }
+  if (config.search) {
+    compileOrThrow(config.search.results, "search.results");
+    compileOrThrow(config.search.candidate, "search.candidate");
+  }
+  if (config.lookup?.result) compileOrThrow(config.lookup.result, "lookup.result");
+  return config;
+}
+
+/** Runs one of a site enricher's capabilities with the enricher's account. */
+async function runSiteCall(
+  scope: WorkspaceScope,
+  row: EnricherRow,
+  call: { capability: string; input: string },
+  vars: Record<string, unknown>,
+  deps: EnrichDeps,
+): Promise<unknown> {
+  const input = await evaluateMapping(call.input, vars).catch((e: Error) => {
+    throw new ValidationError(`The ${call.capability} input mapping failed: ${e.message}`);
+  });
+  return runSiteCapability(
+    scope,
+    {
+      provider: row.provider,
+      key: call.capability,
+      accountId: row.accountId,
+      input,
+      effects: ["read"],
+    },
+    deps,
+  );
 }
 
 const values = (input: EnricherInput, config: Record<string, unknown>) => ({
@@ -359,7 +432,7 @@ export async function searchEnrichment(
       ],
     };
   }
-  const config = l.row.config as HttpConfig;
+  const config = l.row.config as HttpConfig | SiteConfig;
   if (!config.search) {
     // Lookup-only: the stored ref is the only candidate.
     const ref = l.row.refField ? l.record.data[l.row.refField] : null;
@@ -379,8 +452,21 @@ export async function searchEnrichment(
   const query =
     typeof queryValue === "string" || typeof queryValue === "number" ? String(queryValue) : "";
   if (!query.trim()) throw new ValidationError("Nothing to search for; type a query");
-  const credential = await credentialFor(scope, l.row, deps);
-  const response = await fetchJson(config.search, { query }, credential, fetchFn);
+  const response =
+    l.row.kind === "site"
+      ? await runSiteCall(
+          scope,
+          l.row,
+          (config as SiteConfig).search!,
+          { query, record: l.ctx.record },
+          deps,
+        )
+      : await fetchJson(
+          (config as HttpConfig).search!,
+          { query },
+          await credentialFor(scope, l.row, deps),
+          fetchFn,
+        );
   const results = await evaluateMapping(config.search.results, response);
   const list = Array.isArray(results) ? results : results == null ? [] : [results];
   const candidates: EnrichCandidate[] = [];
@@ -397,6 +483,12 @@ async function payloadFor(
   candidate: EnrichCandidate,
   deps: EnrichDeps,
 ): Promise<unknown> {
+  if (row.kind === "site") {
+    const lookup = (row.config as SiteConfig).lookup;
+    if (!lookup) return candidate.raw;
+    const response = await runSiteCall(scope, row, lookup, { id: candidate.id, candidate }, deps);
+    return lookup.result ? evaluateMapping(lookup.result, response) : response;
+  }
   if (row.kind !== "http") return candidate.raw;
   const config = row.config as HttpConfig;
   if (!config.lookup) return candidate.raw;
@@ -432,8 +524,8 @@ async function changesFor(
     }),
   );
   const data = coerceImported(l.fields, raw);
-  if (l.row.refField && l.row.kind === "http") {
-    const template = (l.row.config as HttpConfig).linkTemplate;
+  if (l.row.refField && (l.row.kind === "http" || l.row.kind === "site")) {
+    const template = (l.row.config as HttpConfig | SiteConfig).linkTemplate;
     data[l.row.refField] = {
       provider: l.row.provider,
       id: candidate.id,
@@ -503,7 +595,7 @@ export async function refreshEnrichment(
   if (l.row.kind === "scrapeloom") {
     candidate = (await searchEnrichment(scope, input, deps)).candidates[0]!;
   } else {
-    if (!(l.row.config as HttpConfig).lookup) {
+    if (!(l.row.config as HttpConfig | SiteConfig).lookup) {
       throw new ValidationError("This enricher has no lookup step; search again instead");
     }
     const ref = l.row.refField ? l.record.data[l.row.refField] : null;

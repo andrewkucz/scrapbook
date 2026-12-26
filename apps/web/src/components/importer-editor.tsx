@@ -42,6 +42,7 @@ import {
   importActionTone,
   importFilePicker,
   importFormatLabel,
+  isRemoteFormat,
   matchableFields,
   providerFromUrl,
   sourceUrlProblem,
@@ -55,10 +56,11 @@ import { FileDrop, type PickedFile } from "./file-drop";
 type Inspection = Awaited<ReturnType<typeof client.importers.inspect>>;
 type InspectInput = Parameters<typeof client.importers.inspect>[0];
 
-/** An API source as it was last fetched; inspect and the preview read this, not the inputs. */
+type SourceInput = NonNullable<Importer["source"]>;
+
+/** A remote source as it was last fetched; inspect and the preview read this, not the inputs. */
 type FetchedSource = {
-  url: string;
-  headers?: Record<string, string>;
+  source: SourceInput;
   accountId: string | null;
   /** When it was fetched, so fetching again refreshes the preview. */
   at: number;
@@ -67,7 +69,7 @@ type FetchedSource = {
 /** Where the preview reads rows from. */
 type PreviewSource =
   | { format: "csv" | "json"; rows: string | null; file: PickedFile }
-  | { format: "api"; rows: string | null; fetched: FetchedSource };
+  | { format: "api" | "site"; rows: string | null; fetched: FetchedSource };
 
 /**
  * Create an importer (no `importer`): pick a type and a source (a CSV or JSON file, or an API
@@ -96,6 +98,11 @@ export function ImporterEditor({
     headerRowsFrom(importer?.source?.headers),
   );
   const [accountId, setAccountId] = useState(importer?.accountId ?? "");
+  const [site, setSite] = useState(importer?.source?.site ?? "");
+  const [capability, setCapability] = useState(importer?.source?.capability ?? "");
+  const [capabilityInput, setCapabilityInput] = useState(
+    importer?.source?.input ? JSON.stringify(importer.source.input, null, 2) : "{}",
+  );
   const [fetched, setFetched] = useState<FetchedSource | null>(null);
   const [mapping, setMapping] = useState(importer?.mapping ?? "");
   const [matchField, setMatchField] = useState(importer?.matchField ?? "");
@@ -105,8 +112,19 @@ export function ImporterEditor({
 
   const type = types.data?.find((t) => t.id === typeId);
   const isApi = format === "api";
+  const isSite = format === "site";
+  const isRemote = isRemoteFormat(format);
   const rowsExpr = useDebounced(rows.trim(), 400);
-  const urlProblem = isApi ? sourceUrlProblem(url) : null;
+  const siteInput = parseInputJson(capabilityInput);
+  const urlProblem = isApi
+    ? sourceUrlProblem(url)
+    : isSite
+      ? !site || !capability
+        ? "Pick the website and its capability"
+        : siteInput === null
+          ? "The input isn't a JSON object"
+          : null
+      : null;
 
   // The suggestions last applied; a mapping still equal to them is replaced by new ones, so
   // re-reading (another type, a rows expression) doesn't throw away edits.
@@ -132,13 +150,13 @@ export function ImporterEditor({
   useEffect(() => {
     if (!typeId) return;
     const rowsInput = format === "csv" ? null : rowsExpr || null;
-    if (format === "api") {
+    if (format === "api" || format === "site") {
       if (!fetched) return;
       inspectSource({
         typeId,
         format,
         rows: rowsInput,
-        source: { url: fetched.url, headers: fetched.headers },
+        source: fetched.source,
         accountId: fetched.accountId,
       });
     } else if (fileText) {
@@ -155,18 +173,17 @@ export function ImporterEditor({
     inspect.reset();
   };
 
-  const sourceInput = () => ({
-    url: url.trim(),
-    headers: headersFromRows(headerRows),
-  });
+  const sourceInput = (): SourceInput =>
+    isSite
+      ? { site, capability, input: siteInput ?? {} }
+      : { url: url.trim(), headers: headersFromRows(headerRows) };
   const fetchSource = () => {
-    setFetched({ ...sourceInput(), accountId: accountId || null, at: Date.now() });
+    setFetched({ source: sourceInput(), accountId: accountId || null, at: Date.now() });
   };
   // The inputs moved on since the last fetch: say so, the sample is from the old one.
   const fetchedStale =
     !!fetched &&
-    (fetched.url !== url.trim() ||
-      JSON.stringify(fetched.headers ?? {}) !== JSON.stringify(headersFromRows(headerRows) ?? {}) ||
+    (JSON.stringify(fetched.source) !== JSON.stringify(sourceInput()) ||
       fetched.accountId !== (accountId || null));
 
   const save = useMutation({
@@ -178,8 +195,8 @@ export function ImporterEditor({
         mapping,
         matchField: matchField || null,
         rows: format === "csv" ? null : rows.trim() || null,
-        source: isApi ? sourceInput() : null,
-        accountId: isApi ? accountId || null : null,
+        source: isRemote ? sourceInput() : null,
+        accountId: isRemote ? accountId || null : null,
         schedule: importer?.schedule ?? "off",
       };
       const saved = importer
@@ -187,7 +204,7 @@ export function ImporterEditor({
         : await client.importers.create(input);
       let run = null;
       if (!importer && runNow) {
-        if (isApi) run = await client.importers.run({ id: saved.id });
+        if (isRemote) run = await client.importers.run({ id: saved.id });
         else if (file) {
           run = await client.importers.run({ id: saved.id, file: file.text, filename: file.name });
         }
@@ -214,9 +231,9 @@ export function ImporterEditor({
 
   const canSave = !!name.trim() && !!typeId && !!mapping.trim() && !urlProblem && !save.isPending;
   const showConfig = !!importer || !!inspection;
-  const canRunNow = isApi || !!file;
+  const canRunNow = isRemote || !!file;
   const previewSource: PreviewSource | null =
-    format === "api"
+    format === "api" || format === "site"
       ? fetched && { format, rows: rowsExpr || null, fetched }
       : file && { format, rows: format === "csv" ? null : rowsExpr || null, file };
 
@@ -283,7 +300,7 @@ export function ImporterEditor({
           </NativeSelect>
           <p className="text-muted-foreground text-xs">Each row becomes a record of this type.</p>
         </div>
-        {format !== "api" && (
+        {(format === "csv" || format === "json") && (
           <div className="grid content-start gap-1">
             <Label>
               {importer
@@ -302,6 +319,24 @@ export function ImporterEditor({
           urlProblem={url ? urlProblem : null}
           headerRows={headerRows}
           onHeaderRows={setHeaderRows}
+          accountId={accountId}
+          onAccountId={setAccountId}
+        />
+      )}
+
+      {isSite && (
+        <SiteSourceFields
+          site={site}
+          onSite={(s) => {
+            setSite(s);
+            setCapability("");
+            setAccountId("");
+          }}
+          capability={capability}
+          onCapability={setCapability}
+          input={capabilityInput}
+          onInput={setCapabilityInput}
+          inputProblem={siteInput === null ? "The input isn't a JSON object" : null}
           accountId={accountId}
           onAccountId={setAccountId}
         />
@@ -326,7 +361,7 @@ export function ImporterEditor({
         </div>
       )}
 
-      {isApi && (
+      {isRemote && (
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
@@ -334,36 +369,41 @@ export function ImporterEditor({
             disabled={!typeId || !!urlProblem || inspect.isPending}
             onClick={fetchSource}
           >
-            <Download /> {fetched ? "Fetch again" : "Fetch"}
+            <Download />{" "}
+            {isSite ? (fetched ? "Run again" : "Run") : fetched ? "Fetch again" : "Fetch"}
           </Button>
           <span className="text-muted-foreground text-xs">
             {!typeId
               ? "Pick a type first."
               : fetchedStale
                 ? "Changed since the last fetch; fetch again to see the new response."
-                : fetched
-                  ? `Fetched ${new Date(fetched.at).toLocaleTimeString()}.`
-                  : importer
-                    ? "Fetch the source to preview the mapping against live data."
-                    : "Reads the response's rows and suggests a mapping."}
+                : isSite && !fetched
+                  ? "Runs the capability once and reads its output's rows."
+                  : fetched
+                    ? `Fetched ${new Date(fetched.at).toLocaleTimeString()}.`
+                    : importer
+                      ? "Fetch the source to preview the mapping against live data."
+                      : "Reads the response's rows and suggests a mapping."}
           </span>
         </div>
       )}
 
       {inspect.isPending && (
         <p className="text-muted-foreground text-sm">
-          {isApi ? "Fetching the source…" : "Reading the file…"}
+          {isRemote ? "Fetching the source…" : "Reading the file…"}
         </p>
       )}
       {inspect.error && (
         <Alert variant="destructive">
-          <AlertTitle>{isApi ? "Couldn't fetch the source" : "Couldn't read the file"}</AlertTitle>
+          <AlertTitle>
+            {isRemote ? "Couldn't fetch the source" : "Couldn't read the file"}
+          </AlertTitle>
           <AlertDescription className="whitespace-pre-line">
             {errorMessage(inspect.error)}
           </AlertDescription>
         </Alert>
       )}
-      {inspection && <SourceSummary inspection={inspection} api={isApi} />}
+      {inspection && <SourceSummary inspection={inspection} api={isRemote} />}
 
       {showConfig && (
         <>
@@ -418,8 +458,8 @@ export function ImporterEditor({
               </NativeSelect>
               <p className="text-muted-foreground text-xs">
                 With a match field, a row whose value matches an existing record updates it (only
-                what changed), so importing the same {isApi ? "response" : "export"} again doesn't
-                duplicate. An id or URL works best.
+                what changed), so importing the same {isRemote ? "response" : "export"} again
+                doesn't duplicate. An id or URL works best.
               </p>
             </div>
           </div>
@@ -447,7 +487,11 @@ export function ImporterEditor({
             {!importer && canRunNow && (
               <Label className="flex items-center gap-2 pb-2 text-sm font-normal">
                 <Switch checked={runNow} onCheckedChange={setRunNow} />
-                {isApi ? "Import from the URL right away" : `Import ${file?.name} right away`}
+                {isApi
+                  ? "Import from the URL right away"
+                  : isSite
+                    ? "Import from the website right away"
+                    : `Import ${file?.name} right away`}
               </Label>
             )}
             <Button type="submit" disabled={!canSave}>
@@ -457,6 +501,130 @@ export function ImporterEditor({
         </>
       )}
     </form>
+  );
+}
+
+function parseInputJson(text: string): Record<string, unknown> | null {
+  try {
+    const v = JSON.parse(text.trim() || "{}") as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A website importer's source (ADR 0035): one of the site's active read capabilities, its
+ * input, and the signed-in account it runs as.
+ */
+function SiteSourceFields({
+  site,
+  onSite,
+  capability,
+  onCapability,
+  input,
+  onInput,
+  inputProblem,
+  accountId,
+  onAccountId,
+}: {
+  site: string;
+  onSite: (provider: string) => void;
+  capability: string;
+  onCapability: (key: string) => void;
+  input: string;
+  onInput: (text: string) => void;
+  inputProblem: string | null;
+  accountId: string;
+  onAccountId: (id: string) => void;
+}) {
+  const sites = useQuery(orpc.sites.list.queryOptions({ input: {} }));
+  const picked = sites.data?.find((s) => s.provider === site);
+  const capabilities = useQuery({
+    ...orpc.sites.capabilities.queryOptions({ input: { id: picked?.id ?? "" } }),
+    enabled: !!picked,
+  });
+  const accounts = useQuery(orpc.accounts.list.queryOptions({ input: {} }));
+  const reads = (capabilities.data ?? []).filter((c) => c.active && c.effect === "read");
+  const usable = sites.data?.filter((s) => s.capabilities.active > 0) ?? [];
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid content-start gap-1">
+        <Label htmlFor="importer-site">Website</Label>
+        <NativeSelect
+          id="importer-site"
+          className="w-full"
+          value={site}
+          onChange={(e) => onSite(e.target.value)}
+        >
+          <NativeSelectOption value="">Pick a website…</NativeSelectOption>
+          {usable.map((s) => (
+            <NativeSelectOption key={s.id} value={s.provider}>
+              {s.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <p className="text-muted-foreground text-xs">
+          {sites.data && usable.length === 0
+            ? "No website has an active capability yet: record a task on one first."
+            : "Websites with an active capability."}
+        </p>
+      </div>
+      <div className="grid content-start gap-1">
+        <Label htmlFor="importer-capability">Capability</Label>
+        <NativeSelect
+          id="importer-capability"
+          className="w-full"
+          value={capability}
+          disabled={!picked}
+          onChange={(e) => onCapability(e.target.value)}
+        >
+          <NativeSelectOption value="">Pick a capability…</NativeSelectOption>
+          {reads.map((c) => (
+            <NativeSelectOption key={c.key} value={c.key}>
+              {c.name} ({c.key})
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <p className="text-muted-foreground text-xs">Only read capabilities import.</p>
+      </div>
+      <div className="grid content-start gap-1">
+        <Label htmlFor="importer-site-input">Input</Label>
+        <Textarea
+          id="importer-site-input"
+          className="h-24 font-mono text-xs"
+          spellCheck={false}
+          value={input}
+          aria-invalid={!!inputProblem || undefined}
+          onChange={(e) => onInput(e.target.value)}
+        />
+        <p className={cn("text-xs", inputProblem ? "text-destructive" : "text-muted-foreground")}>
+          {inputProblem ?? "The capability's input, as JSON, the same on every run."}
+        </p>
+      </div>
+      <div className="grid content-start gap-1">
+        <Label htmlFor="importer-site-account">Account</Label>
+        <NativeSelect
+          id="importer-site-account"
+          className="w-full"
+          value={accountId}
+          disabled={!site}
+          onChange={(e) => onAccountId(e.target.value)}
+        >
+          <NativeSelectOption value="">Not signed in</NativeSelectOption>
+          {accounts.data
+            ?.filter((a) => a.provider === site)
+            .map((a) => (
+              <NativeSelectOption key={a.id} value={a.id}>
+                {a.label} · {a.hint}
+              </NativeSelectOption>
+            ))}
+        </NativeSelect>
+        <p className="text-muted-foreground text-xs">
+          Its session is used; the site's sign-in renews it when it expires.
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -680,7 +848,7 @@ function ImportPreview({
   // the request and when it was fetched.
   const sourceKey =
     source &&
-    (source.format === "api"
+    ("fetched" in source
       ? { format: source.format, rows: source.rows, fetched: source.fetched }
       : {
           format: source.format,
@@ -718,7 +886,7 @@ function ImportPreview({
       const request = s.fetched
         ? client.importers.preview({
             ...common,
-            source: { url: s.fetched.url, headers: s.fetched.headers },
+            source: s.fetched.source,
             accountId: s.fetched.accountId,
           })
         : // The file is keyed by name and size; its text comes from the live props.
@@ -754,7 +922,7 @@ function ImportPreview({
       <CardContent className="grid gap-3">
         {!source ? (
           <p className="text-muted-foreground text-sm">
-            {format === "api" ? "Fetch the source to preview." : "Choose a file to preview."}
+            {isRemoteFormat(format) ? "Fetch the source to preview." : "Choose a file to preview."}
           </p>
         ) : !mapping.trim() ? (
           <p className="text-muted-foreground text-sm">Write a mapping.</p>

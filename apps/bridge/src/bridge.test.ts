@@ -1,5 +1,6 @@
 /**
- * The sign-in pipeline end to end (ADR 0032, 0033): the hub's runner drives a real Chromium
+ * The sign-in pipeline and site capabilities end to end (ADR 0032, 0033, 0035): the hub's
+ * runner drives a real Chromium
  * through the bridge's command handling, against a sign-in site on localhost. The hub and the
  * bridge are linked in memory instead of over a WebSocket. Skipped when Chromium isn't installed
  * (`pnpm --filter scrapbridge install-browser`).
@@ -20,8 +21,12 @@ import {
   createWorkspace,
   fetchImportSource,
   getSiteRun,
+  listSiteCapabilities,
   listSiteVersions,
   resolveBridgeToken,
+  runSiteCapability,
+  saveCapabilityVersion,
+  testCapabilityVersion,
   runSiteRun,
   siteAccounts,
   startSiteRun,
@@ -29,7 +34,7 @@ import {
 import { createTestUser } from "@scrapbook/core/test-helpers";
 import { schema } from "@scrapbook/db";
 import { createTestDb } from "@scrapbook/db/testing";
-import { parseHubMessage } from "@scrapbook/sites/protocol";
+import { BRIDGE_PROTOCOL, parseHubMessage } from "@scrapbook/sites/protocol";
 import { chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -81,6 +86,16 @@ describe.skipIf(!hasChromium)("bridge sign-in pipeline", () => {
       { heartbeatMs: 0 },
     );
     controller.onEvent((event) => conn.receive(JSON.stringify({ t: "event", event })));
+    conn.receive(
+      JSON.stringify({
+        t: "hello",
+        protocol: BRIDGE_PROTOCOL,
+        version: "test",
+        browser: "chromium",
+        headless: true,
+        platform: "test",
+      }),
+    );
   }
 
   async function waitFor(runId: string, status: string) {
@@ -291,4 +306,141 @@ describe.skipIf(!hasChromium)("bridge sign-in pipeline", () => {
       await twoStep.close();
     }
   }, 60_000);
+  describe("site capabilities", () => {
+    let shelf: FixtureSite;
+    let shelfId: string;
+    let reader: string;
+
+    beforeAll(async () => {
+      shelf = await startFixtureSite({ email: EMAIL, password: PASSWORD });
+      shelfId = (await createSite(scope, { name: "Shelf", startUrl: shelf.url, provider: "shelf" }))
+        .id;
+      reader = (
+        await createAccount(scope, box, {
+          provider: "shelf",
+          label: "Reader",
+          credential: { type: "login", username: EMAIL, password: PASSWORD },
+        })
+      ).id;
+      const inspect = await startSiteRun(
+        scope,
+        { siteId: shelfId, kind: "inspect", useAi: false },
+        { jobs, bridges },
+      );
+      await runSiteRun(scope, inspect.id, deps);
+      const [draft] = await listSiteVersions(scope, shelfId);
+      const login = await startSiteRun(
+        scope,
+        { siteId: shelfId, kind: "login", accountId: reader, versionId: draft!.id },
+        { jobs, bridges },
+      );
+      await runSiteRun(scope, login.id, deps);
+      expect((await getSiteRun(scope, login.id)).status).toBe("succeeded");
+    }, 60_000);
+
+    afterAll(() => shelf.close());
+
+    it("records a task, detects its request and tests the draft", async () => {
+      const run = await startSiteRun(
+        scope,
+        {
+          siteId: shelfId,
+          kind: "record",
+          accountId: reader,
+          url: `${shelf.url}/items`,
+          useAi: false,
+        },
+        { jobs, bridges },
+      );
+      const finished = runSiteRun(scope, run.id, deps);
+      const waiting = await waitFor(run.id, "waiting");
+      expect(waiting.waitingFor).toMatch(/Done/);
+      // The page loads its list from the API; give it a moment, then press Done.
+      await new Promise((r) => setTimeout(r, 1_000));
+      await controlSiteRun(scope, run.id, "confirm");
+      await finished;
+      const done = await getSiteRun(scope, run.id);
+      expect(done.error).toBeNull();
+      expect(done.status).toBe("succeeded");
+      // The recording never holds the session cookie or the password.
+      const recorded = JSON.stringify(done);
+      expect(recorded).not.toContain(PASSWORD);
+      const sid = (await new AccountCredentialResolver(scope, box).resolve({
+        workspaceId: scope.workspaceId,
+        provider: "shelf",
+        accountId: reader,
+      })) as { cookies: { name: string; value: string }[] };
+      expect(recorded).not.toContain(sid.cookies.find((c) => c.name === "sid")!.value);
+
+      const caps = await listSiteCapabilities(scope, shelfId);
+      const detected = caps.flatMap((c) => c.versions).find((v) => v.source === "detected");
+      expect(detected, JSON.stringify(caps.map((c) => c.key))).toBeTruthy();
+      expect(detected!.definition.execution).toMatchObject({
+        kind: "http",
+        request: { method: "GET", url: `${shelf.url}/api/items` },
+      });
+
+      const test = await testCapabilityVersion(
+        scope,
+        { siteId: shelfId, versionId: detected!.id, accountId: reader, input: {} },
+        { box, bridges, paceMs: 0 },
+      );
+      expect(test.error).toBeNull();
+      const [after] = (await listSiteCapabilities(scope, shelfId)).filter(
+        (c) => c.key === detected!.key,
+      );
+      expect(after!.active?.id).toBe(detected!.id);
+    }, 60_000);
+
+    it("runs a browser capability that extracts a list", async () => {
+      const version = await saveCapabilityVersion(scope, shelfId, {
+        definition: {
+          version: 1,
+          key: "catalog.list",
+          name: "Catalog",
+          effect: "read",
+          input: { type: "object", properties: {} },
+          output: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { title: { type: "string" } },
+              required: ["title"],
+            },
+          },
+          execution: {
+            kind: "browser",
+            url: `${shelf.url}/catalog`,
+            steps: [
+              {
+                op: "extract",
+                name: "rows",
+                container: "li.product",
+                fields: [
+                  { name: "title", css: "h2" },
+                  { name: "link", css: "a", attribute: "href" },
+                ],
+              },
+            ],
+            output: "[extracted.rows.{'title': title, 'link': link}]",
+          },
+        },
+      });
+      const test = await testCapabilityVersion(
+        scope,
+        { siteId: shelfId, versionId: version.id, accountId: reader, input: {} },
+        { box, bridges, paceMs: 0 },
+      );
+      expect(test.error).toBeNull();
+      const output = await runSiteCapability(
+        scope,
+        { provider: "shelf", key: "catalog.list", accountId: reader, input: {} },
+        { box, bridges, paceMs: 0 },
+      );
+      expect(output).toEqual([
+        { title: "First", link: `${shelf.url}/catalog/1` },
+        { title: "Second", link: `${shelf.url}/catalog/2` },
+      ]);
+    }, 60_000);
+  });
 });

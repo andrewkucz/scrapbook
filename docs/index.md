@@ -26,7 +26,7 @@ You are building **scrapbook**: a self-hosted, single-user (for now) data and in
 ## Hard rules
 
 - **No domain code.** Never write "movie", "restaurant", "book", "recipe" etc. into source code, schemas or migrations. Domains are data (types, routes, rules, mappings). Seed or example data is fine. Sofa, Beli and Goodreads are case studies only.
-- **Deterministic core, bounded AI.** Core features work with AI off ([0002](decisions/0002-ai-is-optional.md)). The LLM is used in two places: the classifier's last step, where it outputs route labels only, and drafting site sign-ins (and, next, capabilities), where AI is a standard step ([0034](decisions/0034-ai-drafts-site-sign-ins.md)). Every call is tool-less and logged. The model never sees credentials or session state, and what it drafts is validated and tested before anything uses it.
+- **Deterministic core, bounded AI.** Core features work with AI off ([0002](decisions/0002-ai-is-optional.md)). The LLM is used in two places: the classifier's last step, where it outputs route labels only, and drafting site sign-ins and capabilities, where AI is a standard step ([0034](decisions/0034-ai-drafts-site-sign-ins.md)). Every call is tool-less and logged. The model never sees credentials or session state, and what it drafts is validated and tested before anything uses it.
 - **Credentials and sessions stay sealed.** Passwords are typed only by the bridge into the site's own sign-in pages; sessions are sent only to their site's domains ([0033](decisions/0033-sites-sign-in-sessions.md)).
 - **Workspace scoping everywhere.** Every kernel row has `workspace_id`. Every query goes through the data-access layer, which enforces it. No RLS.
 - Drizzle is for **kernel tables only**. Record data is JSONB keyed by field key.
@@ -148,7 +148,7 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0032](decisions/0032-local-bridge.md)                         | The bridge: a local Playwright browser that dials out to the hub; closed command set         |
 | [0033](decisions/0033-sites-sign-in-sessions.md)               | Sites: versioned sign-in definitions, login accounts, sessions as a credential               |
 | [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | AI drafts site sign-ins (amends 0002): tool-less, secret-free, tested before use             |
-| [0035](decisions/0035-site-capabilities.md)                    | _Proposed:_ site capabilities as versioned actions (HTTP first, browser fallback)            |
+| [0035](decisions/0035-site-capabilities.md)                    | Site capabilities as versioned, tested actions (HTTP first, browser fallback), with drift    |
 | [0036](decisions/0036-navigation-and-in-app-help.md)           | Sidebar by data flow (10 sections with tabs), plain UI names, in-app help with real examples |
 | [0037](decisions/0037-map-builder.md)                          | The map: draws existing references, edits via normal procedures; not a workflow engine       |
 

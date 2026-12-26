@@ -42,6 +42,8 @@ import { JsonBlock } from "./json-block";
 
 const providerOf = (actionId: string) => actionId.split(":")[1] ?? "";
 
+type App = { id: string; name: string; provider: string; site: boolean; label: string };
+
 /** Loads the actions of `actionId`'s connector so the editor renders it on the server too. */
 export async function prefetchActions(
   queryClient: QueryClient,
@@ -80,15 +82,36 @@ export function DestinationEditor({
   const [resultMap, setResultMap] = useState(destination?.resultMap ?? "");
   const [error, setError] = useState<string | null>(null);
 
-  const connectors = useQuery(orpc.connectors.list.queryOptions());
+  const connectorList = useQuery(orpc.connectors.list.queryOptions());
+  const sites = useQuery(orpc.sites.list.queryOptions({ input: {} }));
+  // Apps are connectors, plus websites with active capabilities (ADR 0035).
+  const apps: App[] | undefined = connectorList.data && [
+    ...connectorList.data.map((c) => ({
+      id: c.id,
+      name: c.name,
+      provider: c.provider,
+      site: false,
+      label:
+        c.kind === "webhook"
+          ? "webhook"
+          : `${c.actionCount} action${c.actionCount === 1 ? "" : "s"}`,
+    })),
+    ...(sites.data ?? [])
+      .filter((s) => s.capabilities.active > 0)
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        provider: s.provider,
+        site: true,
+        label: `website, ${s.capabilities.active} capabilit${s.capabilities.active === 1 ? "y" : "ies"}`,
+      })),
+  ];
   const provider = providerOf(actionId);
   const [pickedConnectorId, setConnectorId] = useState<string | null>(null);
   // Until one is picked: the chosen action's connector, else the first.
   const connectorId =
-    pickedConnectorId ??
-    (connectors.data?.find((c) => c.provider === provider) ?? connectors.data?.[0])?.id ??
-    "";
-  const connector = connectors.data?.find((c) => c.id === connectorId);
+    pickedConnectorId ?? (apps?.find((c) => c.provider === provider) ?? apps?.[0])?.id ?? "";
+  const connector = apps?.find((c) => c.id === connectorId);
 
   const actions = useQuery({
     ...orpc.connectors.actions.queryOptions({ input: { id: connectorId } }),
@@ -190,7 +213,7 @@ export function DestinationEditor({
             )}
             {picking && (
               <>
-                {connectors.data?.length === 0 ? (
+                {apps?.length === 0 ? (
                   <p className="text-muted-foreground text-sm">
                     No apps yet. <Link to="/connectors/new">Add one</Link> first.
                   </p>
@@ -202,13 +225,9 @@ export function DestinationEditor({
                       value={connectorId}
                       onChange={(e) => setConnectorId(e.target.value)}
                     >
-                      {connectors.data?.map((c) => (
+                      {apps?.map((c) => (
                         <NativeSelectOption key={c.id} value={c.id}>
-                          {c.name} (
-                          {c.kind === "webhook"
-                            ? "webhook"
-                            : `${c.actionCount} action${c.actionCount === 1 ? "" : "s"}`}
-                          )
+                          {c.name} ({c.label})
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -261,9 +280,15 @@ export function DestinationEditor({
               {connector ? (
                 <>
                   Accounts for <code>{provider}</code>.{" "}
-                  <Link to="/connectors/$connectorId" params={{ connectorId: connector.id }}>
-                    Manage
-                  </Link>
+                  {connector.site ? (
+                    <Link to="/sites/$siteId" params={{ siteId: connector.id }}>
+                      Manage
+                    </Link>
+                  ) : (
+                    <Link to="/connectors/$connectorId" params={{ connectorId: connector.id }}>
+                      Manage
+                    </Link>
+                  )}
                 </>
               ) : (
                 "Pick an action first."

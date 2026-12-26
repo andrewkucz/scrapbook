@@ -115,7 +115,9 @@ export function placeholderCredential(credential: Credential): Credential {
       return { type: "hmac", secret: PLACEHOLDER_SECRET };
     case "session":
       return {
-        ...credential,
+        type: "session",
+        domains: credential.domains,
+        ...(credential.userAgent ? { userAgent: credential.userAgent } : {}),
         cookies: [],
         cookieHeader: "$SESSION_COOKIES",
         headers: Object.fromEntries(
