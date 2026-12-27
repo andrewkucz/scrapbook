@@ -2,7 +2,8 @@
  * Enrichers (ADR 0024): fill a record's fields from an outside source. Two kinds, both data:
  * - `http`: search an API with a query built from the record, pick a result, optionally
  *   look it up by id, and map the payload to fields;
- * - `scrapeloom`: run a ScrapeLoom library definition on the record's URL.
+ * - `scrapeloom`: run a ScrapeLoom library definition on the record's URL;
+ * - `site`: run a linked website's read capabilities in Scrape Weaver (ADR 0038).
  * The pick is stored in an externalRef field so the record can be refreshed later. By
  * default only empty fields are filled; nothing is written without a preview step's choice.
  */
@@ -14,6 +15,7 @@ import {
   compileMapping,
   credentialRefusal,
   evaluateMapping,
+  fetchFor,
 } from "@scrapbook/connectors";
 import type { EnrichCandidate, Enricher, EnricherAuto, RecordItem } from "@scrapbook/contract";
 import {
@@ -29,15 +31,14 @@ import { desc, eq } from "drizzle-orm";
 import type { z } from "zod";
 
 import { AccountCredentialResolver } from "./accounts";
-import type { BridgeRegistry } from "./bridges";
 import { NotFoundError, ValidationError } from "./errors";
 import { recordContext } from "./exporters";
 import { coerceImported, sameValue } from "./importers";
 import { getRecord, updateRecord } from "./records";
 import type { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
-import { activeCapabilities, runSiteCapability } from "./site-capabilities";
-import { siteForProvider } from "./site-sessions";
+import { checkReadCapabilities, runSiteCapability } from "./sites";
+import type { Weaver } from "./weaver";
 import presets from "./seeds/enricher-presets.json" with { type: "json" };
 
 export const ENRICHER_PRESETS = presets as {
@@ -59,8 +60,8 @@ export function enricherPresets() {
 export type EnrichDeps = {
   box: SecretBox;
   fetch?: FetchFn;
-  bridges?: BridgeRegistry | null;
-  paceMs?: number;
+  /** Website enrichers, and accounts that are Scrape Weaver connections. */
+  weaver?: Weaver | null;
 };
 
 type EnricherRow = typeof schema.enrichers.$inferSelect;
@@ -135,7 +136,11 @@ function compileOrThrow(expr: string, field: string) {
   }
 }
 
-async function checkInput(scope: WorkspaceScope, input: EnricherInput) {
+async function checkInput(
+  scope: WorkspaceScope,
+  input: EnricherInput,
+  weaver: Weaver | null | undefined,
+) {
   const type = await scope.findById(schema.typeDefs, input.typeId);
   if (!type)
     throw new ValidationError("Type not found", [{ field: "typeId", message: "Not found" }]);
@@ -156,7 +161,7 @@ async function checkInput(scope: WorkspaceScope, input: EnricherInput) {
     if (parsed.data.lookup?.body) compileOrThrow(parsed.data.lookup.body, "lookup.body");
     config = parsed.data;
   } else if (input.kind === "site") {
-    config = await checkSiteConfig(scope, input);
+    config = await checkSiteConfig(scope, input, weaver);
   } else {
     const parsed = scrapeloomEnricherConfigSchema.safeParse(input.config);
     if (!parsed.success) throw new ValidationError(`Invalid config: ${parsed.error.message}`);
@@ -188,34 +193,26 @@ async function checkInput(scope: WorkspaceScope, input: EnricherInput) {
   return config;
 }
 
-/** A site enricher (ADR 0035) runs the website's active read capabilities. */
-async function checkSiteConfig(scope: WorkspaceScope, input: EnricherInput) {
+/** A website enricher (ADR 0038) runs a linked site's active read capabilities. */
+async function checkSiteConfig(
+  scope: WorkspaceScope,
+  input: EnricherInput,
+  weaver: Weaver | null | undefined,
+) {
   const parsed = siteEnricherConfigSchema.safeParse(input.config);
   if (!parsed.success) throw new ValidationError(`Invalid config: ${parsed.error.message}`);
   const config = parsed.data;
   if (!config.search && !config.lookup) {
     throw new ValidationError("A website enricher needs a search, a lookup, or both");
   }
-  const site = await siteForProvider(scope, input.provider);
-  if (!site) throw new ValidationError(`No website uses the key "${input.provider}"`);
-  const active = await activeCapabilities(scope, site);
-  for (const [step, call] of [
-    ["search", config.search],
-    ["lookup", config.lookup],
-  ] as const) {
-    if (!call) continue;
-    const found = active.find((c) => c.def.key === call.capability);
-    if (!found) {
-      throw new ValidationError(
-        `${site.name} has no active capability "${call.capability}" (${step})`,
-      );
-    }
-    if (found.def.effect !== "read") {
-      throw new ValidationError(
-        `"${found.def.name}" changes data; enrichers only run read capabilities`,
-      );
-    }
-    compileOrThrow(call.input, `${step}.input`);
+  const calls = (["search", "lookup"] as const).flatMap((step) => {
+    const call = config[step];
+    return call ? [{ key: call.capability, field: `${step}.capability`, use: "enrichers" }] : [];
+  });
+  await checkReadCapabilities(scope, weaver, input.provider, calls);
+  for (const step of ["search", "lookup"] as const) {
+    const call = config[step];
+    if (call) compileOrThrow(call.input, `${step}.input`);
   }
   if (config.search) {
     compileOrThrow(config.search.results, "search.results");
@@ -266,8 +263,9 @@ const values = (input: EnricherInput, config: Record<string, unknown>) => ({
 export async function createEnricher(
   scope: WorkspaceScope,
   input: EnricherInput,
+  deps: { weaver?: Weaver | null } = {},
 ): Promise<Enricher> {
-  const config = await checkInput(scope, input);
+  const config = await checkInput(scope, input, deps.weaver);
   const row = await scope.insert(schema.enrichers, values(input, config));
   return getEnricher(scope, row.id);
 }
@@ -276,9 +274,10 @@ export async function updateEnricher(
   scope: WorkspaceScope,
   id: string,
   input: EnricherInput,
+  deps: { weaver?: Weaver | null } = {},
 ): Promise<Enricher> {
   await requireEnricher(scope, id);
-  const config = await checkInput(scope, input);
+  const config = await checkInput(scope, input, deps.weaver);
   await scope.update(schema.enrichers, id, { ...values(input, config), updatedAt: new Date() });
   return getEnricher(scope, id);
 }
@@ -301,7 +300,7 @@ async function credentialFor(
   deps: EnrichDeps,
 ): Promise<Credential> {
   if (!row.accountId) return { type: "none" };
-  return new AccountCredentialResolver(scope, deps.box).resolve({
+  return new AccountCredentialResolver(scope, deps.box, deps.weaver).resolve({
     workspaceId: scope.workspaceId,
     provider: row.provider,
     accountId: row.accountId,
@@ -324,11 +323,11 @@ async function fetchJson(
     request.body = JSON.stringify(await evaluateMapping(req.body, vars));
     request.headers.set("content-type", "application/json");
   }
-  // A site session only goes to its own domains (ADR 0033).
+  // A website login only goes to its own domains, through Scrape Weaver's proxy (ADR 0038).
   const refused = credentialRefusal(credential, request.url);
   if (refused) throw new ValidationError(refused);
   applyCredential(credential, request);
-  const res = await fetchFn(request.url, {
+  const res = await fetchFor(credential, fetchFn)(request.url, {
     method: request.method,
     headers: request.headers,
     body: request.body,

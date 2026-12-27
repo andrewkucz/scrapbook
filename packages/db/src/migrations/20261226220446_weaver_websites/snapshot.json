@@ -1,0 +1,600 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0fd90d49-8391-4f87-9618-cd2204ebbacd",
+  "prevIds": [
+    "c83231f7-16c3-4b97-9708-6286026b5857"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_runs"
+      ],
+      "writes": [
+        "s|fk|public.site_runs.site_runs_auth_version_id_site_auth_versions_id_fkey",
+        "n|fk|public.site_runs.site_runs_auth_version_id_site_auth_versions_id_fkey",
+        "e|fk|public.site_runs.site_runs_auth_version_id_site_auth_versions_id_fkey",
+        "n|con|public.site_runs.site_runs_auth_version_id_site_auth_versions_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.site_runs",
+        "n|sch|public",
+        "e|col|public.site_runs.auth_version_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_runs"
+      ],
+      "writes": [
+        "s|fk|public.site_runs.site_runs_umjpedNhZIeR_fkey",
+        "n|fk|public.site_runs.site_runs_umjpedNhZIeR_fkey",
+        "e|fk|public.site_runs.site_runs_umjpedNhZIeR_fkey",
+        "n|con|public.site_runs.site_runs_umjpedNhZIeR_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.site_runs",
+        "n|sch|public",
+        "e|col|public.site_runs.capability_version_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_sessions"
+      ],
+      "writes": [
+        "s|fk|public.site_sessions.site_sessions_auth_version_id_site_auth_versions_id_fkey",
+        "n|fk|public.site_sessions.site_sessions_auth_version_id_site_auth_versions_id_fkey",
+        "e|fk|public.site_sessions.site_sessions_auth_version_id_site_auth_versions_id_fkey",
+        "n|con|public.site_sessions.site_sessions_auth_version_id_site_auth_versions_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.site_sessions",
+        "n|sch|public",
+        "e|col|public.site_sessions.auth_version_id"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "bridge_tokens"
+      ],
+      "writes": [
+        "s|tbl|public.bridge_tokens",
+        "n|tbl|public.bridge_tokens",
+        "e|tbl|public.bridge_tokens",
+        "n|rel|public.bridge_tokens",
+        "n|type|public.bridge_tokens"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_auth_versions"
+      ],
+      "writes": [
+        "s|tbl|public.site_auth_versions",
+        "n|tbl|public.site_auth_versions",
+        "e|tbl|public.site_auth_versions",
+        "n|rel|public.site_auth_versions",
+        "n|type|public.site_auth_versions"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_runs"
+      ],
+      "writes": [
+        "s|tbl|public.site_runs",
+        "n|tbl|public.site_runs",
+        "e|tbl|public.site_runs",
+        "n|rel|public.site_runs",
+        "n|type|public.site_runs"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_sessions"
+      ],
+      "writes": [
+        "s|tbl|public.site_sessions",
+        "n|tbl|public.site_sessions",
+        "e|tbl|public.site_sessions",
+        "n|rel|public.site_sessions",
+        "n|type|public.site_sessions"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "site_capability_versions"
+      ],
+      "writes": [
+        "s|tbl|public.site_capability_versions",
+        "n|tbl|public.site_capability_versions",
+        "e|tbl|public.site_capability_versions",
+        "n|rel|public.site_capability_versions",
+        "n|type|public.site_capability_versions"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"bridge_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"site_auth_versions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"site_runs\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"site_sessions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"site_capability_versions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"workspace_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"prefix\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"token_hash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"last_hello\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"last_connected_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"bridge_tokens\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"workspace_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"connector_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"definition\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"note\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"ai_call_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"tested_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"test_run_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_auth_versions\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"workspace_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"connector_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"account_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"auth_version_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"kind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"waiting_for\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"control\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"log\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"observations\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"screenshot\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"error\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"job_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"started_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"finished_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"workspace_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"connector_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"account_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"state\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"auth_version_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"authenticated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"checked_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"check_error\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"expires_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_sessions\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"workspace_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"connector_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"definition\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"note\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"ai_call_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"tested_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"test_run_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"health\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"health_error\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"health_shape\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"health_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"last_run_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"last_ok_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_capability_versions\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"site_runs\",\"capability_version_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"bridge_tokens_hash_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"site_auth_versions_connector_version_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"site_auth_versions_active_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"site_runs_ws_connector_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"site_sessions_account_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"site_capability_versions_key_version_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"site_capability_versions_active_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"bridge_tokens\",\"bridge_tokens_workspace_id_workspaces_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"bridge_tokens\",\"bridge_tokens_user_id_auth_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_auth_versions\",\"site_auth_versions_workspace_id_workspaces_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_auth_versions\",\"site_auth_versions_connector_id_connectors_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_auth_versions\",\"site_auth_versions_ai_call_id_ai_calls_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_runs\",\"site_runs_workspace_id_workspaces_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_runs\",\"site_runs_connector_id_connectors_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_runs\",\"site_runs_account_id_accounts_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_runs\",\"site_runs_auth_version_id_site_auth_versions_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_sessions\",\"site_sessions_workspace_id_workspaces_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_sessions\",\"site_sessions_connector_id_connectors_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_sessions\",\"site_sessions_account_id_accounts_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_sessions\",\"site_sessions_auth_version_id_site_auth_versions_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_capability_versions\",\"site_capability_versions_workspace_id_workspaces_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_capability_versions\",\"site_capability_versions_connector_id_connectors_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_capability_versions\",\"site_capability_versions_ai_call_id_ai_calls_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"site_runs\",\"site_runs_umjpedNhZIeR_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"bridge_tokens\",\"bridge_tokens_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"site_auth_versions\",\"site_auth_versions_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"site_runs\",\"site_runs_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"site_sessions\",\"site_sessions_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"site_capability_versions\",\"site_capability_versions_pkey\"]"
+    }
+  ]
+}

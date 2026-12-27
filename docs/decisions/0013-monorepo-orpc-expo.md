@@ -8,7 +8,7 @@ Accepted
 
 ```
 apps/
-  web/         TanStack Start: UI, oRPC handlers (src/server), Better Auth, Arctic callbacks, pg-boss workers (same process)
+  web/         TanStack Start: UI, oRPC handlers (src/server), Better Auth, the OAuth return route, pg-boss workers (same process)
   mobile/      Expo (iOS): capture, triage, lists/views
 packages/
   contract/    oRPC contract (shared by web, mobile, OpenAPI)

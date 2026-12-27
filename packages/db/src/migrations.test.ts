@@ -30,6 +30,8 @@ describe("kernel migrations", () => {
     const names = rows.map((r) => r.table_name);
     expect(names).toEqual(expect.arrayContaining(KERNEL_TABLES));
     expect(names).toEqual(expect.arrayContaining(["auth_user", "auth_session", "auth_apikey"]));
+    // Websites, sessions and the bridge live in Scrape Weaver (ADR 0038).
+    expect(names.filter((n) => n.startsWith("site_") || n === "bridge_tokens")).toEqual([]);
   });
 
   it("give every kernel table except workspaces a non-null workspace_id", async () => {

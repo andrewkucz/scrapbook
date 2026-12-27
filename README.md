@@ -8,7 +8,6 @@ A self-hosted data and integration hub: capture links from anywhere, classify an
 apps/
   web/          TanStack Start: UI, oRPC API (/api/rpc, /api/v1), Better Auth, pg-boss workers
   mobile/       Expo (iOS only): capture, triage, lists and views
-  bridge/       local Playwright browser the hub drives for site sign-ins (npm: scrapbridge)
 packages/
   contract/     oRPC contract shared by web, mobile and the OpenAPI spec
   core/         kernel logic: workspace-scoped data access, jobs, types/records, views, destinations,
@@ -18,7 +17,6 @@ packages/
   connectors/   ActionProvider contract + connectors
   signals/      URL normalization, short links, page signals (ScrapeLoom definitions)
   mcp/          MCP server for agents (/api/mcp)
-  sites/        sign-in definitions, bridge protocol, detection, cookies, TOTP
   auth/         Better Auth config (sessions, API keys, Expo)
   ui/           shared shadcn/ui components
   test-postgres/ throwaway Postgres 18 for `vp test` (embedded-postgres; not in the web app's install)
@@ -71,7 +69,7 @@ Forward or send mail to an address on a domain that relays to `POST /api/v1/inbo
 ## Sending to another app (destinations)
 
 1. **Connectors → Add connector**: paste an OpenAPI spec URL (e.g. Recitree's `https://recitree.akucz.com/api/openapi.json`). Its actions are listed on the connector page.
-2. On the connector page, **add an account**: pick the spec's API-key scheme and paste the key. Keys are encrypted with `SECRETS_MASTER_KEY` and never shown again. For OAuth APIs, set the connector's OAuth client, register `<app URL>/api/connect/<provider>/callback` with the provider, then use **Connect**.
+2. On the connector page, **add an account**: pick the spec's API-key scheme and paste the key. Keys are encrypted with `SECRETS_MASTER_KEY` and never shown again. For OAuth APIs (which need Scrape Weaver), set the connector's OAuth client, register the redirect URI it shows (Weaver's callback) with the provider, then use **Connect**.
 3. **Destinations → New**: pick the action (e.g. `recipes.importUrl`) and the account, then write the JSONata mapping (e.g. `{"url": url}`). The preview shows the input for a sample record or URL. An optional result mapping turns the response into a link, e.g. `{"id": output.id, "url": "recitree://recipe/" & output.id}`.
 4. Send from a record's **Send to…** menu or the destination's **Send a URL** form. Each send is a background job. Its run appears under **Runs** with its attempts and log, and retryable failures (network, 429, 5xx) are retried 3 times with backoff. The connector page shows health over the last 7 days.
 
@@ -108,16 +106,15 @@ A type's page shows its records as a table by default. **Add view** saves other 
 - **Exporters**: render a type as a file another app imports, such as the Goodreads or Letterboxd import CSV templates (adjust the field keys) or "All fields". Each row is a JSONata mapping over the record, with an optional filter.
 - **Workspace export**: a zip of `workspace.json` (everything except credentials), one CSV per type, and one Markdown note per record (Obsidian-readable). Run one by hand or schedule it daily or weekly in workspace settings. Files go to `EXPORT_DIR`, a Docker volume in compose. **Restore** an export from Settings → Export: it always becomes a new workspace, and anything that used an account lists itself to reconnect.
 
-## Sites and the bridge
+## Websites (Scrape Weaver)
 
-A **site** is a website you sign in to, such as a store, a library or a utility account. Add it under **Sites** with its start page. Its data then reaches importers, enrichers and destinations through a signed-in session.
+A **website** is a site with no API, such as a store, a library or a utility account. Websites live in [Scrape Weaver](docs/decisions/0038-scrape-weaver.md), ScrapeLoom's hosted service: it keeps the site's sign-in, your logins and their sessions, the bridge that signs in, and the capabilities that read or change things there. Scrapbook links to it with `SCRAPE_WEAVER_URL` and an API token made in Weaver (`SCRAPE_WEAVER_TOKEN`).
 
-1. **Start the bridge** on your computer: create a token under **Settings › Bridge**, then run `npx scrapbridge@latest --hub https://your-hub` (it asks for the token and downloads Chromium the first time). After that, `npx scrapbridge@latest` whenever you need it. No checkout needed, just Node 22+. It dials out to the hub; nothing listens on your computer.
-2. **Inspect** the site. The bridge opens it, finds the sign-in form, and saves drafts of a sign-in definition: one from detection, one from AI.
-3. **Add an account** with a username and password (or none, to type it yourself), and an optional authenticator secret. Sign it in with a draft. You watch the window and take over for CAPTCHAs and codes. A draft that works becomes the one in use.
-4. **Use the account** in an API importer, an HTTP enricher or a destination, like any account. Requests carry the session's cookies, only to the site's domains. Sessions are checked every few hours; an expired one shows on the site, and you sign it in again.
+1. In Scrape Weaver, add the site, a login and the capabilities you need.
+2. Here, **Websites › Link website** and pick it. On its page, **Link as account** for each login you want to use.
+3. Use its capabilities as destination actions (`site:<key>:<capability>`), as a website importer or as a website lookup. Use its logins as the account of an API importer, HTTP lookup or destination: those requests go through Weaver, only to the site's domains.
 
-Passwords are only ever typed by the bridge into the site's own sign-in pages. AI drafts come from value-free page outlines: the model never sees credentials, cookies or screenshots.
+Passwords, sessions and OAuth tokens stay in Weaver; scrapbook stores only which connection an account points at.
 
 ## Enrichers
 
@@ -148,8 +145,6 @@ Types copy a trait's fields when they're created, and editing a trait never chan
 | Command                                | What it does                                                     |
 | -------------------------------------- | ---------------------------------------------------------------- |
 | `pnpm dev`                             | Web app + API (`vp dev` in apps/web)                             |
-| `pnpm bridge`                          | Run the local bridge from source (`npx scrapbridge` elsewhere)   |
-| `vp run bridge:release`                | Release the bridge: asks for the bump, tags, follows the run     |
 | `pnpm dev:mobile` / `pnpm ios`         | Expo dev server / build and run in the iOS Simulator             |
 | `pnpm check`                           | `vp check` (format, lint, types) + per-package `tsc`             |
 | `vp test`                              | Unit + integration tests (they start their own Postgres)         |

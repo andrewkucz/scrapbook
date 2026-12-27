@@ -1,10 +1,9 @@
 /**
  * The internal connector contract (ADR 0009). Every external system sits behind an
  * `ActionProvider`; credentials always come from our `accounts` table via `CredentialResolver`.
- * Implementations: `openapi` (./openapi). Mappings between shapes are JSONata (./mapping).
+ * Implementations: `openapi` (./openapi), `webhook` (./webhook); websites are Scrape Weaver
+ * sites (`@scrapbook/core`). Mappings between shapes are JSONata (./mapping).
  */
-import type { StorageCookie, StorageState } from "@scrapbook/sites/snapshot";
-
 export type ConnectorKind =
   | "openapi"
   | "native"
@@ -32,31 +31,27 @@ export type Credential =
   /** Signs the body (webhooks): `x-scrapbook-signature: sha256=HMAC(secret, "<ts>.<body>")`. */
   | { type: "hmac"; secret: string }
   /**
-   * A signed-in site session (ADR 0033): cookies matched per request, plus headers from the
-   * site's sign-in definition. Only sent to URLs inside `domains`.
+   * A signed-in website, as a Scrape Weaver connection (ADR 0038). Its requests go through
+   * Weaver's proxy, which adds the session; scrapbook never holds the cookies.
    */
   | SessionCredential;
 
+/** A function with `fetch`'s signature (the proxy, or a test fake). */
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
 export type SessionCredential = {
   type: "session";
-  /** The site's domains; requests elsewhere are refused. */
+  /** The Scrape Weaver connection the requests are made as. */
+  connectionId: string;
+  /** The site's domains; requests elsewhere are refused before they reach Weaver. */
   domains: string[];
-  cookies: StorageCookie[];
-  headers: Record<string, string>;
-  /** The browser's user agent when the session was captured. */
-  userAgent?: string;
-  /** "Copy as curl": a placeholder instead of the matched cookies. */
-  cookieHeader?: string;
   /**
-   * In-process only, never serialized: what site capabilities (ADR 0035) need besides the
-   * cookies. `state` restores the session in the bridge's browser; `rotate` keeps cookies the
-   * site changed; `expired` marks the session expired after a 401 or a redirect off the site.
+   * Sends a request as the connection, through Weaver's proxy (`connectionFetch`). In-process
+   * only, never serialized.
    */
-  session?: {
-    state?: { storageState: StorageState; userAgent: string | null };
-    rotate?(cookies: StorageCookie[]): Promise<void>;
-    expired?(reason: string): Promise<void>;
-  };
+  fetch?: FetchLike;
+  /** "Copy as curl": a placeholder for the session's cookies. */
+  cookieHeader?: string;
 };
 
 export interface CredentialResolver {
@@ -126,6 +121,5 @@ export interface Source {
 export * from "./http";
 export * from "./mapping";
 export * from "./openapi";
-export * from "./site-capability";
 export * from "./validate";
 export * from "./webhook";

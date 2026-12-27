@@ -26,12 +26,12 @@ You are building **scrapbook**: a self-hosted, single-user (for now) data and in
 ## Hard rules
 
 - **No domain code.** Never write "movie", "restaurant", "book", "recipe" etc. into source code, schemas or migrations. Domains are data (types, routes, rules, mappings). Seed or example data is fine. Sofa, Beli and Goodreads are case studies only.
-- **Deterministic core, bounded AI.** Core features work with AI off ([0002](decisions/0002-ai-is-optional.md)). The LLM is used in two places: the classifier's last step, where it outputs route labels only, and drafting site sign-ins and capabilities, where AI is a standard step ([0034](decisions/0034-ai-drafts-site-sign-ins.md)). Every call is tool-less and logged. The model never sees credentials or session state, and what it drafts is validated and tested before anything uses it.
-- **Credentials and sessions stay sealed.** Passwords are typed only by the bridge into the site's own sign-in pages; sessions are sent only to their site's domains ([0033](decisions/0033-sites-sign-in-sessions.md)).
+- **Deterministic core, bounded AI.** Core features work with AI off ([0002](decisions/0002-ai-is-optional.md)). The LLM is used in one place, the classifier's last step, where it outputs route labels only. Every call is tool-less and logged, and the model never sees credentials.
+- **Credentials and sessions stay sealed.** Website passwords, sessions and OAuth tokens live in Scrape Weaver and never reach the hub; requests with a website login go through Weaver's proxy, only to the site's domains ([0038](decisions/0038-scrape-weaver.md)).
 - **Workspace scoping everywhere.** Every kernel row has `workspace_id`. Every query goes through the data-access layer, which enforces it. No RLS.
 - Drizzle is for **kernel tables only**. Record data is JSONB keyed by field key.
 - **One API surface:** oRPC contract in `packages/contract`. The web app doesn't use TanStack Start server functions for data.
-- Credentials come only from the `accounts` table via `CredentialResolver`, encrypted at rest.
+- Credentials come only from the `accounts` table via `CredentialResolver`, encrypted at rest. A Weaver account is a sealed pointer to a Scrape Weaver connection, resolved through Weaver on each use.
 - Destinations never classify. Captures never fail or block.
 - **Ruled out:** Hono, NocoBase, Glide Data Grid, Postgres RLS, one table per type, multi-typed records, any platform used as the base.
 - Mobile is **iOS only**.
@@ -51,17 +51,18 @@ Otherwise make the call, then record it: a new ADR for anything structural, othe
 
 The web app reads every value when it starts (`@defaultDynamic=true` in `apps/web/.env.schema`); nothing is baked into the build. A value changed in Dokploy applies on the next redeploy. A new variable also needs a line in `docker-compose.yml`, which passes each one to the container by name.
 
-| Var                                                     | Purpose                                                                                                                                                                                                    |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                          | Postgres (local via Docker Compose)                                                                                                                                                                        |
-| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                 | Better Auth                                                                                                                                                                                                |
-| `SIGNUP_ALLOWED_EMAILS`                                 | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md))                                                                    |
-| `SECRETS_MASTER_KEY`                                    | AES-GCM key that encrypts `accounts` credentials                                                                                                                                                           |
-| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL`, `SITES_MODEL` | LLM for the classifier (default `anthropic/claude-sonnet-5.5`) and for site drafts (default `anthropic/claude-opus-5.5`). Without a key the classifier runs with AI off and sites keep detection's drafts. |
-| `EXPO_PUBLIC_API_URL`                                   | Mobile app → API base URL                                                                                                                                                                                  |
-| `JOBS_ENABLED`                                          | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                                                                        |
+| Var                                        | Purpose                                                                                                                                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                             | Postgres (local via Docker Compose)                                                                                                                                                        |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`    | Better Auth                                                                                                                                                                                |
+| `SIGNUP_ALLOWED_EMAILS`                    | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md))                                                    |
+| `SECRETS_MASTER_KEY`                       | AES-GCM key that encrypts `accounts` credentials                                                                                                                                           |
+| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL`   | LLM for the classifier (default `anthropic/claude-sonnet-5.5`). Without a key the classifier runs with AI off.                                                                             |
+| `SCRAPE_WEAVER_URL`, `SCRAPE_WEAVER_TOKEN` | Optional. Scrape Weaver's base URL and an API token (`swk_…`) made there: websites, their logins and OAuth accounts ([0038](decisions/0038-scrape-weaver.md)). Without them those are off. |
+| `EXPO_PUBLIC_API_URL`                      | Mobile app → API base URL                                                                                                                                                                  |
+| `JOBS_ENABLED`                             | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                                                        |
 
-API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars. The local bridge reads `SCRAPBOOK_HUB` and `SCRAPBOOK_BRIDGE_TOKEN` if set, else what its first run or `pair` saved ([0032](decisions/0032-local-bridge.md)). Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Tests need no running database: `vp test` starts a throwaway Postgres 18 (`packages/test-postgres`, embedded-postgres binaries, no Docker) with a freshly migrated `scrapbook_test`, and deletes it afterwards.
+API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars; website logins and OAuth accounts are linked from Scrape Weaver. Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Tests need no running database: `vp test` starts a throwaway Postgres 18 (`packages/test-postgres`, embedded-postgres binaries, no Docker) with a freshly migrated `scrapbook_test`, and deletes it afterwards.
 
 ## Testing
 
@@ -125,12 +126,12 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0009](decisions/0009-connector-contract.md)                   | Connectors implement our own `ActionProvider` contract                                       |
 | [0010](decisions/0010-classification-first-class.md)           | Classifier: rules → signals → LLM (route labels only)                                        |
 | [0011](decisions/0011-libraries-not-platforms.md)              | Libraries, not platforms                                                                     |
-| [0012](decisions/0012-tanstack-start-better-auth-arctic.md)    | TanStack Start; Better Auth for identity, Arctic for connected accounts                      |
+| [0012](decisions/0012-tanstack-start-better-auth-arctic.md)    | TanStack Start; Better Auth for identity (Arctic half superseded by 0038)                    |
 | [0013](decisions/0013-monorepo-orpc-expo.md)                   | Monorepo: web + oRPC API, iOS Expo app, Vite+                                                |
 | [0014](decisions/0014-request-context.md)                      | Request context: caller (session or API key) and workspace (`x-workspace-id`)                |
 | [0015](decisions/0015-deployment-access-scrapeloom.md)         | Production URL, iOS bundle id, invite-only sign-up, ScrapeLoom via local link                |
 | [0016](decisions/0016-types-lite-implementation.md)            | Types lite: field ids and keys, traits, links, type-change jobs, per-type SQL views          |
-| [0017](decisions/0017-connectors-destinations-runs.md)         | Connectors, accounts (incl. OAuth), destinations and the run log as built                    |
+| [0017](decisions/0017-connectors-destinations-runs.md)         | Connectors, accounts, destinations and the run log as built (OAuth superseded by 0038)       |
 | [0018](decisions/0018-inbox-rules-classifier.md)               | Inbox capture, normalization, signals, rules, the LLM step and triage as built               |
 | [0019](decisions/0019-learning-loop.md)                        | Learning loop: rule suggestions, "seen before", classifier evals                             |
 | [0020](decisions/0020-outbound-automation.md)                  | Outbound automation: webhook connectors, triggers, copy as curl                              |
@@ -145,12 +146,13 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0029](decisions/0029-json-and-api-importers.md)               | JSON and API importer sources: rows by JSONata, account credentials, hourly/daily schedule   |
 | [0030](decisions/0030-type-library.md)                         | Type library: ready-made types as seed data, copied into a workspace with their views        |
 | [0031](decisions/0031-in-app-feedback.md)                      | In-app feedback: a floating button files GitHub issues with page and element context         |
-| [0032](decisions/0032-local-bridge.md)                         | The bridge: a local Playwright browser that dials out to the hub; closed command set         |
-| [0033](decisions/0033-sites-sign-in-sessions.md)               | Sites: versioned sign-in definitions, login accounts, sessions as a credential               |
-| [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | AI drafts site sign-ins (amends 0002): tool-less, secret-free, tested before use             |
-| [0035](decisions/0035-site-capabilities.md)                    | Site capabilities as versioned, tested actions (HTTP first, browser fallback), with drift    |
+| [0032](decisions/0032-local-bridge.md)                         | _Superseded by 0038._ The bridge: a local Playwright browser that dials out to the hub       |
+| [0033](decisions/0033-sites-sign-in-sessions.md)               | _Superseded by 0038._ Sites: sign-in definitions, login accounts, sessions as a credential   |
+| [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | _Superseded by 0038._ AI drafts site sign-ins                                                |
+| [0035](decisions/0035-site-capabilities.md)                    | _Superseded by 0038._ Site capabilities as versioned, tested actions                         |
 | [0036](decisions/0036-navigation-and-in-app-help.md)           | Sidebar by data flow (10 sections with tabs), plain UI names, in-app help with real examples |
 | [0037](decisions/0037-map-builder.md)                          | The map: draws existing references, edits via normal procedures; not a workflow engine       |
+| [0038](decisions/0038-scrape-weaver.md)                        | Websites, logins, sessions, the bridge and OAuth live in Scrape Weaver; the hub links them   |
 
 ## Docs conventions
 

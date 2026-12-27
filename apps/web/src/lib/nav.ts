@@ -116,7 +116,6 @@ export const NAV: NavGroup[] = [
         tabs: [
           { to: "/connectors", label: "Apps", help: "app" },
           { to: "/sites", label: "Websites", help: "website" },
-          { to: "/settings/bridge", label: "Bridge", help: "bridge" },
           { to: "/settings/agents", label: "Agent access", help: "agent" },
           { to: "/settings/api-keys", label: "API keys", help: "apiKey" },
         ],

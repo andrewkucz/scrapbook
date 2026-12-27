@@ -1,384 +1,360 @@
 /**
- * Sites (ADR 0033): definitions and their versions, login accounts and their sessions, HTTP
- * session checks, the AI proposer's limits, and workspace isolation. No browser and no live
- * calls: the bridge pipeline itself is tested end to end in apps/bridge.
+ * Websites through Scrape Weaver (ADR 0038): linking a site, its logins as accounts, its
+ * capabilities as actions, importers and enrichers, and API requests through the proxy.
+ * Weaver is faked behind `fetch`; no live calls.
  */
 import { createTestDb } from "@scrapbook/db/testing";
-import { schema } from "@scrapbook/db";
-import type { AuthDefinition } from "@scrapbook/sites/definition";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
-import { AccountCredentialResolver, createAccount, listAccounts, updateAccount } from "./accounts";
-import { BridgeRegistry } from "./bridges";
-import { createConnector, listConnectors } from "./connectors";
+import { AccountCredentialResolver, linkConnection, listAccounts } from "./accounts";
+import { listConnectorActions } from "./connectors";
+import { createDestination, deleteDestination, sendToDestination } from "./destinations";
+import { createEnricher, searchEnrichment } from "./enrichers";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
-import type { JobRuntime } from "./jobs";
+import { createImporter, startImport } from "./importers";
+import { createRecord, listRecords } from "./records";
 import { WorkspaceScope } from "./scope";
 import { SecretBox } from "./secrets";
-import { proposeSiteDefinition } from "./site-runner";
-import { httpSessionCheck } from "./site-sessions";
 import {
-  activateSiteVersion,
-  createSite,
-  deleteSiteVersion,
   getSite,
-  listSiteVersions,
+  linkSite,
+  listLinkedSites,
   listSites,
-  markVersionTested,
-  saveSession,
-  saveSiteVersion,
-  siteAccounts,
-  startSiteRun,
+  listWeaverSites,
+  signInSiteConnection,
+  siteCapabilities,
+  siteConnections,
+  unlinkSite,
 } from "./sites";
 import { createTestUser } from "./test-helpers";
-import { buildWorkspaceZip } from "./workspace-export";
-import { restoreWorkspace } from "./workspace-restore";
+import { createType } from "./types";
+import { FakeWeaver, fakeCapability, fakeConnection, fakeSite } from "./weaver-fake";
 import { createWorkspace } from "./workspaces";
 
 const db = createTestDb();
+const box = new SecretBox(Buffer.alloc(32, 3).toString("base64"));
 afterAll(() => db.$client.end());
 
-const box = new SecretBox(Buffer.alloc(32, 7).toString("base64"));
-const jobs = { send: async () => "job" } as unknown as JobRuntime;
-const START = "https://shop.example.com/";
-
-const definition = (over: Partial<AuthDefinition> = {}): AuthDefinition => ({
-  version: 1,
-  strategy: "form",
-  loginUrl: "https://shop.example.com/login",
-  steps: [
-    { op: "fill", target: { css: "#email" }, credential: "username" },
-    { op: "fill", target: { css: "#password" }, credential: "password" },
-    { op: "press", key: "Enter" },
-  ],
-  success: { urlExcludes: ["/login"] },
-  check: { mode: "http", url: "https://shop.example.com/account", pattern: "sign out" },
-  ...over,
-});
-
-const state = (cookies: { name: string; value: string }[] = [{ name: "sid", value: "s1" }]) => ({
-  storageState: {
-    cookies: cookies.map((c) => ({
-      ...c,
-      domain: "shop.example.com",
-      path: "/",
-      expires: -1,
-      httpOnly: true,
-      secure: true,
-      sameSite: "Lax" as const,
-    })),
-    origins: [],
-  },
-  userAgent: "Test/1.0",
-});
-
-describe("sites", () => {
+describe("websites through Scrape Weaver", () => {
+  const fake = new FakeWeaver();
+  const weaver = fake.weaver;
   let scope: WorkspaceScope;
-  let other: WorkspaceScope;
   let siteId: string;
+  let accountId: string;
+  let typeId: string;
 
   beforeAll(async () => {
     const user = await createTestUser(db);
-    scope = new WorkspaceScope(
-      db,
-      (await createWorkspace(db, user.id, { key: "sites_a", name: "A" })).id,
+    const ws = await createWorkspace(db, user.id, { key: "weaver_sites", name: "Sites" });
+    scope = new WorkspaceScope(db, ws.id);
+    fake.addSite(
+      fakeSite({
+        id: "site_1",
+        slug: "shelf",
+        name: "Shelf",
+        capabilities: [
+          fakeCapability({ key: "books", name: "List books" }),
+          fakeCapability({ key: "find", name: "Find a book" }),
+          fakeCapability({ key: "add", name: "Add a book", effect: "write" }),
+        ],
+        connections: { total: 1, ready: 1, expired: 0 },
+      }),
     );
-    other = new WorkspaceScope(
-      db,
-      (await createWorkspace(db, user.id, { key: "sites_b", name: "B" })).id,
+    fake.addSite(fakeSite({ id: "site_2", slug: "other" }));
+    fake.addConnection(
+      fakeConnection({
+        id: "conn_1",
+        label: "Ann",
+        site: { id: "site_1", slug: "shelf", name: "Shelf" },
+        domains: ["shelf.example.com"],
+      }),
     );
-    siteId = (await createSite(scope, { name: "Shop", startUrl: START, provider: "shop" })).id;
+    fake.addConnection(
+      fakeConnection({ id: "conn_2", site: { id: "site_2", slug: "other", name: "other" } }),
+    );
+    typeId = (
+      await createType(scope, ws, {
+        name: "Books",
+        fields: [
+          { key: "title", name: "Title", kind: "text", options: {} },
+          { key: "pages", name: "Pages", kind: "number", options: {} },
+          { key: "ref", name: "Ref", kind: "externalRef", options: { provider: "shelf" } },
+        ],
+      })
+    ).id;
   });
 
-  it("keeps sites apart from connectors and other workspaces", async () => {
-    const site = await getSite(scope, siteId);
+  it("links a Weaver site and shows what Weaver says about it", async () => {
+    const available = await listWeaverSites(scope, weaver);
+    expect(available).toMatchObject({ configured: true, url: "https://weaver.test" });
+    expect(available.sites.map((s) => [s.slug, s.linkedId])).toEqual([
+      ["shelf", null],
+      ["other", null],
+    ]);
+    expect(await listWeaverSites(scope, null)).toEqual({ configured: false, url: null, sites: [] });
+    await expect(linkSite(scope, null, { weaverSite: "shelf" })).rejects.toThrow(ConflictError);
+    await expect(linkSite(scope, weaver, { weaverSite: "nope" })).rejects.toThrow(NotFoundError);
+
+    const site = await linkSite(scope, weaver, { weaverSite: "shelf" });
+    siteId = site.id;
     expect(site).toMatchObject({
-      provider: "shop",
-      domains: ["shop.example.com"],
-      activeVersion: null,
+      provider: "shelf",
+      name: "Shelf",
+      weaverSiteId: "site_1",
+      domains: ["shelf.example.com"],
+      weaverUrl: "https://weaver.test/sites/site_1",
+      live: { capabilities: 3, connections: { total: 1, ready: 1 } },
     });
-    expect((await listConnectors(scope)).some((c) => c.id === siteId)).toBe(false);
-    await expect(
-      createSite(scope, { name: "Shop", startUrl: START, provider: "shop" }),
-    ).rejects.toThrow(ConflictError);
-    // Connectors and sites share provider keys: accounts find their site by it.
-    await expect(
-      createConnector(scope, {
-        provider: "shop",
-        name: "Shop hook",
-        kind: "webhook",
-        webhookUrl: "https://shop.example.com/hook",
-      }),
-    ).rejects.toThrow(ConflictError);
-    await expect(getSite(other, siteId)).rejects.toThrow(NotFoundError);
-    await expect(listSiteVersions(other, siteId)).rejects.toThrow(NotFoundError);
-  });
-
-  it("versions definitions and only activates tested ones", async () => {
-    await expect(
-      saveSiteVersion(scope, siteId, {
-        definition: definition({ loginUrl: "https://evil.test/login" }),
-      }),
-    ).rejects.toThrow(/sign-in page/);
-    const v1 = await saveSiteVersion(scope, siteId, { definition: definition() });
-    const v2 = await saveSiteVersion(scope, siteId, {
-      definition: definition({ success: { pattern: "sign out" } }),
-    });
-    expect([v1.version, v2.version]).toEqual([1, 2]);
-    await expect(activateSiteVersion(scope, siteId, v1.id)).rejects.toThrow(ValidationError);
-
-    // A successful sign-in marks it tested; the first tested version becomes active.
-    await markVersionTested(scope, siteId, v1.id, crypto.randomUUID());
-    expect((await getSite(scope, siteId)).activeVersion).toMatchObject({ id: v1.id });
-    await activateSiteVersion(scope, siteId, v2.id, { force: true });
-    const versions = await listSiteVersions(scope, siteId);
-    expect(versions.find((v) => v.id === v1.id)?.status).toBe("retired");
-    expect(versions.find((v) => v.id === v2.id)?.status).toBe("active");
-    await expect(deleteSiteVersion(scope, siteId, v2.id)).rejects.toThrow();
-  });
-
-  it("keeps a login account's password from everything but the sign-in", async () => {
-    const account = await createAccount(scope, box, {
-      provider: "shop",
-      label: "Me",
-      credential: {
-        type: "login",
-        username: "me@shop.test",
-        password: "s3cret-pw",
-        totpSecret: "GEZDGNBVGY3TQOJQ",
-      },
-    });
-    const listed = await listAccounts(scope, box, {});
-    expect(JSON.stringify(listed)).not.toContain("s3cret-pw");
-    expect(listed.find((a) => a.id === account.id)?.hint).toMatch(
-      /me@shop.test.*password saved.*TOTP/,
+    await expect(linkSite(scope, weaver, { weaverSite: "site_1" })).rejects.toThrow(
+      /already linked/,
     );
+    expect((await listWeaverSites(scope, weaver)).sites[0]!.linkedId).toBe(siteId);
 
-    // Omitted fields keep what's stored; a bad TOTP secret is refused.
-    await updateAccount(scope, box, account.id, {
-      credential: { type: "login", username: "me2@shop.test" },
-    });
-    await updateAccount(scope, box, account.id, { credential: { type: "login" } });
-    const row = await scope.findById(schema.accounts, account.id);
-    expect(box.open(row!.credentials)).toEqual({
-      type: "login",
-      username: "me2@shop.test",
-      password: "s3cret-pw",
-      totpSecret: "GEZDGNBVGY3TQOJQ",
-    });
+    // The map's list doesn't ask Weaver; the Websites page does, once.
+    const before = fake.calls.length;
+    expect(await listLinkedSites(scope)).toMatchObject([{ id: siteId, live: null }]);
+    expect(fake.calls.length).toBe(before);
+    expect(await listSites(scope, weaver)).toMatchObject([
+      { id: siteId, live: { capabilities: 3 } },
+    ]);
+    expect(fake.calls.length).toBe(before + 1);
+    expect(await listSites(scope, null)).toMatchObject([
+      { id: siteId, live: null, weaverError: expect.stringContaining("SCRAPE_WEAVER_URL") },
+    ]);
+
+    // A change in Weaver is copied here when the site is opened.
+    fake.sites.get("site_1")!.domains = ["shelf.example.com", "api.shelf.example.com"];
+    expect((await getSite(scope, weaver, siteId)).domains).toContain("api.shelf.example.com");
+    expect((await listLinkedSites(scope))[0]!.domains).toContain("api.shelf.example.com");
+
+    const capabilities = await siteCapabilities(scope, weaver, siteId);
+    expect(capabilities.map((c) => c.actionId)).toEqual([
+      "site:shelf:books",
+      "site:shelf:find",
+      "site:shelf:add",
+    ]);
+  });
+
+  it("links the site's logins as accounts, never another site's", async () => {
     await expect(
-      updateAccount(scope, box, account.id, {
-        credential: { type: "login", totpSecret: "not base32!" },
-      }),
+      linkConnection(scope, box, weaver, { provider: "shelf", connectionId: "conn_2" }),
     ).rejects.toThrow(ValidationError);
-
-    // Not signed in yet: requests fail loudly rather than going out unauthenticated.
-    const resolver = new AccountCredentialResolver(scope, box);
-    const ref = { workspaceId: scope.workspaceId, provider: "shop", accountId: account.id };
-    await expect(resolver.resolve(ref)).rejects.toThrow(/isn't signed in/);
-
-    await saveSession(scope, box, {
-      siteId,
-      accountId: account.id,
-      state: state(),
-      status: "authenticated",
-      authVersionId: null,
-      checkError: null,
-      expiresAt: null,
+    const account = await linkConnection(scope, box, weaver, {
+      provider: "shelf",
+      connectionId: "conn_1",
     });
-    const credential = await resolver.resolve(ref);
-    expect(credential).toMatchObject({
-      type: "session",
-      domains: ["shop.example.com"],
-      userAgent: "Test/1.0",
+    accountId = account.id;
+    expect(account).toMatchObject({
+      label: "Ann",
+      credentialType: "weaver",
+      connection: { id: "conn_1", kind: "site" },
     });
-    expect(JSON.stringify(credential)).not.toContain("s3cret-pw");
-    expect((await siteAccounts(scope, box, siteId))[0]?.session).toMatchObject({
-      status: "authenticated",
-      cookieCount: 1,
-    });
+    expect(
+      (await linkConnection(scope, box, weaver, { provider: "shelf", connectionId: "conn_1" })).id,
+    ).toBe(accountId);
+    expect(await listAccounts(scope, box)).toHaveLength(1);
 
-    // Another workspace can't use it.
+    expect(await siteConnections(scope, box, weaver, siteId)).toMatchObject([
+      { id: "conn_1", label: "Ann", status: "ready", accountId, accountLabel: "Ann" },
+    ]);
+    expect(
+      await signInSiteConnection(scope, weaver, { id: siteId, connectionId: "conn_1" }),
+    ).toMatchObject({ url: "https://weaver.test/runs/run_1", status: "running" });
     await expect(
-      new AccountCredentialResolver(other, box).resolve({ ...ref, workspaceId: other.workspaceId }),
+      signInSiteConnection(scope, weaver, { id: siteId, connectionId: "conn_2" }),
     ).rejects.toThrow(NotFoundError);
   });
 
-  it("exports sites with their definitions, never their accounts or sessions", async () => {
-    const { zip } = await buildWorkspaceZip(scope);
-    const owner = await createTestUser(db);
-    const { workspace } = await restoreWorkspace(db, owner.id, zip);
-    const restored = new WorkspaceScope(db, workspace.id);
-    const sites = await listSites(restored);
-    expect(sites.map((s) => s.provider)).toEqual(["shop"]);
-    const versions = await listSiteVersions(restored, sites[0]!.id);
-    expect(versions.map((v) => [v.version, v.status])).toEqual([
-      [2, "active"],
-      [1, "retired"],
+  it("runs capabilities as destination actions, as the account's login", async () => {
+    const site = (await listLinkedSites(scope))[0]!;
+    const actions = await listConnectorActions(scope, site.id, { weaver });
+    expect(actions.map((a) => [a.id, a.effect])).toEqual([
+      ["site:shelf:books", "read"],
+      ["site:shelf:find", "read"],
+      ["site:shelf:add", "write"],
     ]);
-    expect(sites[0]!.accountCount).toBe(0);
-    expect(new TextDecoder().decode(zip)).not.toContain("s3cret-pw");
-  });
-
-  it("needs a connected bridge to sign in", async () => {
-    const account = await createAccount(scope, box, {
-      provider: "shop",
-      label: "Bridge-less",
-      credential: { type: "login", username: "x@shop.test", password: "pw" },
-    });
-    await expect(
-      startSiteRun(
-        scope,
-        { siteId, kind: "login", accountId: account.id },
-        { jobs, bridges: new BridgeRegistry() },
-      ),
-    ).rejects.toThrow(/No bridge is connected/);
-  });
-});
-
-describe("HTTP session checks", () => {
-  const check = definition().check;
-  const domains = ["shop.example.com"];
-  const run = (respond: (url: string, headers: Headers) => Response) =>
-    httpSessionCheck({
-      check,
-      state: state(),
-      domains,
-      headers: {},
-      fetch: async (url: string, init?: RequestInit) => respond(url, new Headers(init?.headers)),
-    });
-
-  it("sends the session and reads the page", async () => {
-    let sent: Headers | null = null;
-    const ok = await run((_u, h) => {
-      sent = h;
-      return new Response("<a href=/logout>Sign out</a>", { status: 200 });
-    });
-    expect(ok.outcome).toBe("authenticated");
-    expect(sent!.get("cookie")).toBe("sid=s1");
-    expect(sent!.get("user-agent")).toBe("Test/1.0");
-  });
-
-  it("tells expired from inconclusive", async () => {
-    expect((await run(() => new Response("", { status: 401 }))).outcome).toBe("expired");
-    expect((await run(() => new Response("<a>Log in</a>", { status: 200 }))).outcome).toBe(
-      "expired",
-    );
-    const offSite = await run(
-      () => new Response(null, { status: 302, headers: { location: "https://idp.test/login" } }),
-    );
-    expect(offSite).toMatchObject({
-      outcome: "expired",
-      detail: expect.stringContaining("idp.test"),
-    });
-    // Bot walls and outages keep the session.
-    for (const status of [403, 429, 503]) {
-      expect((await run(() => new Response("", { status }))).outcome).toBe("inconclusive");
-    }
-  });
-
-  it("follows redirects on the site and keeps rotated cookies", async () => {
-    const result = await run((url) =>
-      url.endsWith("/account")
-        ? new Response(null, {
-            status: 302,
-            headers: {
-              location: "/account/home",
-              "set-cookie": "sid=s2; Path=/; Secure; HttpOnly",
-            },
-          })
-        : new Response("Sign out", { status: 200 }),
-    );
-    expect(result).toMatchObject({ outcome: "authenticated", cookiesChanged: true });
-    expect(result.cookies.map((c) => c.value)).toEqual(["s2"]);
-  });
-});
-
-describe("the AI proposer", () => {
-  let scope: WorkspaceScope;
-  let siteId: string;
-  const llm = (proposal: unknown) => ({
-    apiKey: "test",
-    model: "test/model",
-    fetch: async () =>
-      new Response(
-        JSON.stringify({ choices: [{ message: { content: JSON.stringify(proposal) } }] }),
-        {
-          status: 200,
-        },
-      ),
-  });
-  const check = {
-    urlExcludes: [],
-    urlIncludes: null,
-    selector: null,
-    pattern: "sign out",
-    cookie: null,
-  };
-  const proposal = (over: Record<string, unknown>) => ({
-    strategy: "form",
-    loginUrl: "https://shop.example.com/login",
-    credentialDomains: [],
-    steps: [
+    const runs: { key: string; body: unknown }[] = [];
+    fake.run = (_site, key, body) => {
+      runs.push({ key, body });
+      if ((body.input as { title?: string }).title === "fail") {
+        throw { code: "SIGN_IN_REQUIRED", message: "Sign in again" };
+      }
+      return { id: "b1", url: "https://shelf.example.com/b/b1" };
+    };
+    const record = await createRecord(scope, { typeId, data: { title: "Dune" } });
+    const destination = await createDestination(
+      scope,
       {
-        op: "fill",
-        target: { by: "css", value: "#email", name: null },
-        credential: "username",
-        value: null,
-        key: null,
-        url: null,
-        urlIncludes: null,
-        optional: false,
-        timeoutMs: null,
-        reason: null,
+        name: "Add to Shelf",
+        actionId: "site:shelf:add",
+        accountId,
+        mapping: `{"title": record.title}`,
       },
-    ],
-    success: { ...check, urlExcludes: ["/login"], pattern: null },
-    check: { ...check, mode: "http", url: START, status: null },
-    reason: "A plain form",
-    ...over,
-  });
-
-  beforeAll(async () => {
-    const user = await createTestUser(db);
-    scope = new WorkspaceScope(
-      db,
-      (await createWorkspace(db, user.id, { key: "sites_ai", name: "AI" })).id,
+      { weaver },
     );
-    siteId = (await createSite(scope, { name: "Shop", startUrl: START, provider: "shop" })).id;
-  });
+    const deps = { box, weaver };
+    const run = await sendToDestination(scope, { id: destination.id, recordId: record.id }, deps);
+    expect(run).toMatchObject({ status: "succeeded", ref: { id: "b1" } });
+    expect(runs.at(-1)).toEqual({
+      key: "add",
+      body: { connection: "conn_1", input: { title: "Dune" } },
+    });
 
-  it("needs an inspection to look at", async () => {
+    const failing = await createRecord(scope, { typeId, data: { title: "fail" } });
+    const failed = await sendToDestination(
+      scope,
+      { id: destination.id, recordId: failing.id },
+      deps,
+    );
+    expect(failed).toMatchObject({ status: "failed", error: expect.stringContaining("Sign in") });
+
+    // Without Weaver, the action can't be found.
     await expect(
-      proposeSiteDefinition(scope, siteId, {}, { llm: llm(proposal({})) }),
-    ).rejects.toThrow(/Inspect/);
+      createDestination(scope, { name: "x", actionId: "site:shelf:add", accountId, mapping: "{}" }),
+    ).rejects.toThrow();
+
+    // Unlinking waits for the destination to go.
+    await expect(unlinkSite(scope, site.id)).rejects.toThrow(/destination/);
+    await deleteDestination(scope, destination.id);
   });
 
-  it("drafts from the inspection and never sends credentials to hosts it didn't see", async () => {
-    await scope.insert(schema.siteRuns, {
-      connectorId: siteId,
-      kind: "inspect",
-      status: "succeeded",
-      observations: { pages: [{ role: "start", url: START, title: "Shop", outline: "…" }] },
-    });
-    const draft = await proposeSiteDefinition(scope, siteId, {}, { llm: llm(proposal({})) });
-    expect(draft).toMatchObject({ source: "ai", status: "draft", note: "A plain form" });
-    expect(draft.aiCallId).not.toBeNull();
-
-    // A page told the model to use another domain: refused before it's saved.
-    const injected = proposal({
-      loginUrl: "https://evil.test/login",
-      credentialDomains: ["evil.test"],
-    });
-    await expect(proposeSiteDefinition(scope, siteId, {}, { llm: llm(injected) })).rejects.toThrow(
-      /evil.test/,
+  it("imports from a read capability and refuses write ones", async () => {
+    fake.run = (_site, key) =>
+      key === "books" ? { items: [{ id: "b1", title: "Dune", pages: 412 }] } : null;
+    await expect(
+      createImporter(
+        scope,
+        {
+          name: "x",
+          typeId,
+          format: "site",
+          source: { site: "shelf", capability: "add" },
+          accountId,
+          mapping: "{}",
+        },
+        { weaver },
+      ),
+    ).rejects.toThrow(/changes data/);
+    const importer = await createImporter(
+      scope,
+      {
+        name: "Shelf books",
+        typeId,
+        format: "site",
+        source: { site: "shelf", capability: "books" },
+        accountId,
+        rows: "items",
+        mapping: `{"title": row.title, "pages": row.pages, "ref": {"provider": "shelf", "id": row.id}}`,
+        matchField: "ref",
+      },
+      { weaver },
     );
-    expect(await listSiteVersions(scope, siteId)).toHaveLength(1);
+    const run = await startImport(scope, { id: importer.id }, { box, weaver });
+    expect(run).toMatchObject({ status: "done", updated: 0, filename: "shelf · books" });
+    const { items } = await listRecords(scope, { typeId, sort: "_title", dir: "asc" });
+    expect(items.find((r) => r.data.pages === 412)).toBeTruthy();
   });
 
-  it("is refused without AI", async () => {
-    await expect(proposeSiteDefinition(scope, siteId, {}, { llm: null })).rejects.toThrow(
-      /AI isn't configured/,
+  it("enriches with a read capability", async () => {
+    fake.run = (_site, key, body) =>
+      key === "find"
+        ? { results: [{ id: "b9", title: `Found ${(body.input as { q: string }).q}` }] }
+        : null;
+    const enricher = await createEnricher(
+      scope,
+      {
+        name: "Shelf lookup",
+        provider: "shelf",
+        kind: "site",
+        config: {
+          search: {
+            capability: "find",
+            input: `{"q": query}`,
+            results: "results",
+            candidate: `{"id": id, "title": title}`,
+          },
+        },
+        typeId,
+        refField: "ref",
+        mapping: `{"title": candidate.title}`,
+        accountId,
+      },
+      { weaver },
     );
+    const record = await createRecord(scope, { typeId, data: { title: "Emma" } });
+    const found = await searchEnrichment(
+      scope,
+      { id: enricher.id, recordId: record.id },
+      { box, weaver },
+    );
+    expect(found.candidates.map((c) => [c.id, c.title])).toEqual([["b9", "Found Emma"]]);
+  });
+
+  it("sends an API request with a website login through Weaver's proxy, on its domains only", async () => {
+    const proxied: { connection: string; url: string; headers: Record<string, string> }[] = [];
+    fake.proxy = (connection, request) => {
+      proxied.push({ connection: connection.id, url: request.url, headers: request.headers ?? {} });
+      return { status: 200, body: JSON.stringify([{ title: "Proxied", pages: 1 }]) };
+    };
+    const resolver = new AccountCredentialResolver(scope, box, weaver);
+    const credential = await resolver.resolve({
+      workspaceId: scope.workspaceId,
+      provider: "shelf",
+      accountId,
+    });
+    expect(credential).toMatchObject({
+      type: "session",
+      connectionId: "conn_1",
+      domains: ["shelf.example.com", "api.shelf.example.com"],
+    });
+    // No cookies or session state ever reach the hub.
+    expect(JSON.stringify(credential)).not.toMatch(/cookie/i);
+
+    const importer = await createImporter(
+      scope,
+      {
+        name: "Shelf API",
+        typeId,
+        format: "api",
+        source: { url: "https://api.shelf.example.com/books" },
+        accountId,
+        mapping: `{"title": row.title, "pages": row.pages}`,
+      },
+      { weaver },
+    );
+    const run = await startImport(scope, { id: importer.id }, { box, weaver });
+    expect(run).toMatchObject({ status: "done", created: 1 });
+    expect(proxied).toEqual([
+      {
+        connection: "conn_1",
+        url: "https://api.shelf.example.com/books",
+        headers: expect.objectContaining({ accept: "application/json" }),
+      },
+    ]);
+
+    const elsewhere = await createImporter(
+      scope,
+      {
+        name: "Elsewhere",
+        typeId,
+        format: "api",
+        source: { url: "https://evil.example.net/steal" },
+        accountId,
+        mapping: "{}",
+      },
+      { weaver },
+    );
+    await expect(startImport(scope, { id: elsewhere.id }, { box, weaver })).rejects.toThrow(
+      ValidationError,
+    );
+    expect(proxied).toHaveLength(1);
+  });
+
+  it("unlinks the site and its accounts; Weaver keeps them", async () => {
+    expect(await unlinkSite(scope, siteId)).toBe(true);
+    expect(await listLinkedSites(scope)).toEqual([]);
+    expect(await listAccounts(scope, box)).toEqual([]);
+    expect(fake.sites.has("site_1")).toBe(true);
+    expect(fake.connections.has("conn_1")).toBe(true);
   });
 });

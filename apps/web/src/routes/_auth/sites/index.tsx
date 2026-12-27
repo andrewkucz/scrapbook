@@ -1,5 +1,6 @@
-import { buttonVariants } from "@scrapbook/ui/components/button";
+import { Alert, AlertDescription } from "@scrapbook/ui/components/alert";
 import { Badge } from "@scrapbook/ui/components/badge";
+import { buttonVariants } from "@scrapbook/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@scrapbook/ui/components/empty";
 import {
   Table,
@@ -13,9 +14,6 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
-import { BridgeStatusLine, useBridgeStatus } from "@/components/bridge";
-import { lastUsedLabel } from "@/lib/agents";
-import { runTone } from "@/lib/sites";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/sites/")({
@@ -24,35 +22,39 @@ export const Route = createFileRoute("/_auth/sites/")({
   component: SitesIndex,
 });
 
+/** Websites linked from Scrape Weaver (ADR 0038). */
 function SitesIndex() {
   const navigate = Route.useNavigate();
   const { data: sites } = useSuspenseQuery(orpc.sites.list.queryOptions({ input: {} }));
-  const bridge = useBridgeStatus();
+  // The same problem on every row (Weaver not set up or unreachable) is shown once.
+  const shared = sites.length > 0 && sites.every((s) => s.weaverError === sites[0]!.weaverError);
+  const sharedError = shared ? sites[0]!.weaverError : null;
 
   return (
     <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Websites</h1>
         <Link to="/sites/new" className={buttonVariants()}>
-          <Plus /> Add website
+          <Plus /> Link website
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
-        Websites you sign in to, for pages with no API. Scrapbook works out how to sign in (from the
-        page, with AI's help), signs your accounts in through the{" "}
-        <Link to="/settings/bridge" className="underline underline-offset-2">
-          bridge
-        </Link>{" "}
-        on your computer, and keeps the sessions. Imports, lookups and destinations then use a
-        website account like any other, to reach what's behind the sign-in.
+        Websites with no API, from Scrape Weaver. Weaver keeps how to sign in, your logins and their
+        sessions, and the capabilities that read or change things there. Link a site to use its
+        capabilities in destinations, imports and lookups, and its logins as accounts. Passwords and
+        sessions stay in Weaver.
       </p>
-      <BridgeStatusLine status={bridge.data} />
+      {sharedError && (
+        <Alert>
+          <AlertDescription>{sharedError}</AlertDescription>
+        </Alert>
+      )}
       {sites.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>No websites yet</EmptyTitle>
+            <EmptyTitle>No websites linked</EmptyTitle>
             <EmptyDescription>
-              <Link to="/sites/new">Add one</Link> with the page you'd start from.
+              <Link to="/sites/new">Link one</Link> from Scrape Weaver.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -65,9 +67,8 @@ function SitesIndex() {
                 <TableHead>Domains</TableHead>
                 <TableHead>Sign-in</TableHead>
                 <TableHead>Capabilities</TableHead>
+                <TableHead>Logins</TableHead>
                 <TableHead className="text-right">Accounts</TableHead>
-                <TableHead>Sessions</TableHead>
-                <TableHead>Last run</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -85,61 +86,57 @@ function SitesIndex() {
                     >
                       {s.name}
                     </Link>
+                    <code className="text-muted-foreground ml-2 text-xs">{s.provider}</code>
                   </TableCell>
                   <TableCell className="text-muted-foreground max-w-64 truncate">
                     {s.domains.join(", ")}
                   </TableCell>
-                  <TableCell>
-                    {s.activeVersion ? (
-                      <Badge>v{s.activeVersion.version}</Badge>
-                    ) : s.versionCount ? (
-                      <Badge variant="outline">untested</Badge>
-                    ) : (
-                      <Badge variant="secondary">none</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {s.capabilities.active > 0 ? (
-                      <span>
-                        {s.capabilities.active} active
-                        {s.capabilities.degraded > 0 && (
-                          <span className="text-destructive">
-                            {" "}
-                            · {s.capabilities.degraded} degraded
+                  {s.live ? (
+                    <>
+                      <TableCell>
+                        {s.live.signIn ? (
+                          <Badge>v{s.live.signIn.version}</Badge>
+                        ) : (
+                          <Badge variant="secondary">none</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {s.live.capabilities > 0 ? (
+                          <span>
+                            {s.live.capabilities} active
+                            {s.live.degraded > 0 && (
+                              <span className="text-destructive">
+                                {" "}
+                                · {s.live.degraded} degraded
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {s.live.connections.total === 0 ? (
+                          <span className="text-muted-foreground">—</span>
+                        ) : (
+                          <span>
+                            {s.live.connections.ready} of {s.live.connections.total} signed in
+                            {s.live.connections.expired > 0 && (
+                              <span className="text-amber-600">
+                                {" "}
+                                · {s.live.connections.expired} expired
+                              </span>
+                            )}
                           </span>
                         )}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
+                      </TableCell>
+                    </>
+                  ) : (
+                    <TableCell colSpan={3} className="text-muted-foreground text-sm">
+                      {shared ? "—" : s.weaverError}
+                    </TableCell>
+                  )}
                   <TableCell className="text-right tabular-nums">{s.accountCount}</TableCell>
-                  <TableCell className="text-sm">
-                    {s.sessions.authenticated > 0 && (
-                      <span>{s.sessions.authenticated} signed in </span>
-                    )}
-                    {s.sessions.expired > 0 && (
-                      <span className="text-amber-600">{s.sessions.expired} expired </span>
-                    )}
-                    {s.sessions.error > 0 && (
-                      <span className="text-destructive">{s.sessions.error} failing</span>
-                    )}
-                    {s.sessions.authenticated + s.sessions.expired + s.sessions.error === 0 && (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {s.lastRun ? (
-                      <span className="flex items-center gap-2">
-                        <Badge variant={runTone(s.lastRun.status)}>{s.lastRun.status}</Badge>
-                        <span className="text-muted-foreground text-xs">
-                          {lastUsedLabel(s.lastRun.createdAt)}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

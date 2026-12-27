@@ -1,11 +1,5 @@
 import type { Auth, Session } from "@scrapbook/auth";
-import {
-  BridgeRegistry,
-  type InboxDeps,
-  type JobRuntime,
-  type LlmConfig,
-  type SecretBox,
-} from "@scrapbook/core";
+import type { InboxDeps, JobRuntime, LlmConfig, SecretBox, Weaver } from "@scrapbook/core";
 import type { Database } from "@scrapbook/db";
 
 import type { FeedbackConfig } from "./feedback";
@@ -20,18 +14,14 @@ export type RequestContext = {
   jobs: JobRuntime;
   /** Encrypts and decrypts account credentials (`SECRETS_MASTER_KEY`). */
   box: SecretBox;
-  /** Connected local bridges, one per workspace (ADR 0032). */
-  bridges: BridgeRegistry;
+  /** Scrape Weaver (ADR 0038): websites, their logins, OAuth accounts. Null when not set up. */
+  weaver: Weaver | null;
   /** Public URL of the app (OAuth redirect URIs). */
   appUrl: string;
   /** The classifier's LLM step; null when no API key is configured (AI off). */
   llm: LlmConfig | null;
   /** The model the LLM step uses (shown even when it isn't configured). */
   classifierModel: string | null;
-  /** Site drafts' LLM (`SITES_MODEL`); null when no API key is configured. */
-  sitesLlm: LlmConfig | null;
-  /** The model site drafts use (shown even when it isn't configured). */
-  sitesModel: string | null;
   /** Fetch for short links and page signals (tests pass a fake). */
   webFetch?: FetchFn;
   /** Where workspace exports are written. */
@@ -45,21 +35,16 @@ export type Services = {
   auth: Auth;
   jobs: JobRuntime;
   box: SecretBox;
-  bridges?: BridgeRegistry;
   appUrl: string;
   // Required, null when unconfigured: leaving one out (e.g. passing `import * as services`)
   // would silently turn the feature off, so it has to fail the type check instead.
   llm: LlmConfig | null;
   classifierModel?: string;
-  sitesLlm: LlmConfig | null;
-  sitesModel?: string;
+  weaver: Weaver | null;
   webFetch?: FetchFn;
   exportDir?: string;
   feedback: FeedbackConfig | null;
 };
-
-/** Tests that don't pass a registry get an empty one: no bridge is ever connected there. */
-const fallbackBridges = new BridgeRegistry();
 
 /** Who is calling, from request headers (session cookie or `x-api-key`). */
 export async function createContext(services: Services, headers: Headers): Promise<RequestContext> {
@@ -71,12 +56,10 @@ export async function createContext(services: Services, headers: Headers): Promi
     db: services.db,
     jobs: services.jobs,
     box: services.box,
-    bridges: services.bridges ?? fallbackBridges,
+    weaver: services.weaver ?? null,
     appUrl: services.appUrl,
     llm: services.llm ?? null,
     classifierModel: services.classifierModel ?? services.llm?.model ?? null,
-    sitesLlm: services.sitesLlm ?? null,
-    sitesModel: services.sitesModel ?? services.sitesLlm?.model ?? null,
     webFetch: services.webFetch,
     exportDir: services.exportDir ?? "./data/exports",
     feedback: services.feedback ?? null,

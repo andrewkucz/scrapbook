@@ -1,6 +1,6 @@
 # 0032 — The bridge: a local browser the hub drives
 
-Accepted
+Superseded by [0038](0038-scrape-weaver.md): the bridge is Scrape Weaver's now.
 
 ## Decision
 

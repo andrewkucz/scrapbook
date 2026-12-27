@@ -2,7 +2,7 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createAuth } from "@scrapbook/auth";
 import type { ApiClient } from "@scrapbook/contract";
-import { JobRuntime, SecretBox, systemJobs } from "@scrapbook/core";
+import { JobRuntime, SecretBox, createWeaver, systemJobs } from "@scrapbook/core";
 import { TEST_DATABASE_URL, createTestDb } from "@scrapbook/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -27,7 +27,7 @@ const api = createApi({
   box,
   appUrl: "http://localhost:3000",
   llm: null,
-  sitesLlm: null,
+  weaver: null,
   feedback: null,
 });
 
@@ -70,7 +70,7 @@ describe("REST /api/v1", () => {
     expect(body.currentWorkspaceId).toBe(body.workspaces[0].id);
   });
 
-  it("reports the configured LLM and both models", async () => {
+  it("reports the configured LLM and its model", async () => {
     const withAi = createApi({
       db,
       auth,
@@ -79,18 +79,73 @@ describe("REST /api/v1", () => {
       appUrl: "http://localhost:3000",
       llm: { apiKey: "k", model: "test/classifier" },
       classifierModel: "test/classifier",
-      sitesLlm: { apiKey: "k", model: "test/sites" },
-      sitesModel: "test/sites",
+      weaver: null,
       feedback: null,
     });
     const res = await withAi.handleRest(
       new Request(`${BASE}/api/v1/me`, { headers: { "x-api-key": apiKey } }),
     );
-    expect((await res.json()).ai).toEqual({
-      configured: true,
-      model: "test/classifier",
-      sitesModel: "test/sites",
+    const body = await res.json();
+    expect(body.ai).toEqual({ configured: true, model: "test/classifier" });
+    expect(body.weaver).toEqual({ configured: false, url: null });
+  });
+
+  it("reaches Scrape Weaver for websites, and passes its errors on as the API's own", async () => {
+    const asked: string[] = [];
+    const weaver = createWeaver({
+      url: "https://weaver.test",
+      token: "swk_test",
+      fetch: async (url, init) => {
+        asked.push(`${init?.method ?? "GET"} ${new URL(url).pathname}`);
+        if (new URL(url).pathname === "/api/v1/sites") return Response.json({ sites: [] });
+        return Response.json(
+          { error: { code: "NOT_FOUND", message: "Site not found" } },
+          { status: 404 },
+        );
+      },
     });
+    const withWeaver = createApi({
+      db,
+      auth,
+      jobs,
+      box,
+      appUrl: "http://localhost:3000",
+      llm: null,
+      weaver,
+      feedback: null,
+    });
+    const call = (path: string, init: RequestInit = {}) =>
+      withWeaver.handleRest(
+        new Request(`${BASE}/api/v1${path}`, {
+          ...init,
+          headers: { "x-api-key": apiKey, "content-type": "application/json" },
+        }),
+      );
+    expect((await (await call("/me")).json()).weaver).toEqual({
+      configured: true,
+      url: "https://weaver.test",
+    });
+    expect(await (await call("/sites/available")).json()).toEqual({
+      configured: true,
+      url: "https://weaver.test",
+      sites: [],
+    });
+    const missing = await call("/sites", {
+      method: "POST",
+      body: JSON.stringify({ weaverSite: "nope" }),
+    });
+    expect(missing.status).toBe(404);
+    expect((await missing.json()).message).toBe("Site not found");
+    expect(asked).toEqual(["GET /api/v1/sites", "GET /api/v1/sites/nope"]);
+
+    // Without Weaver, linking says what to set.
+    const off = await rest("/sites", {
+      method: "POST",
+      headers: { "x-api-key": apiKey, "content-type": "application/json" },
+      body: JSON.stringify({ weaverSite: "nope" }),
+    });
+    expect(off.status).toBe(409);
+    expect((await off.json()).message).toMatch(/SCRAPE_WEAVER_URL/);
   });
 
   it("rejects missing and invalid keys with 401", async () => {
@@ -220,11 +275,7 @@ describe("Phase 3–5 procedures through the contract", () => {
   );
 
   it("captures, lists and reports on the inbox", async () => {
-    expect((await client.me.get()).ai).toEqual({
-      configured: false,
-      model: expect.any(String),
-      sitesModel: expect.any(String),
-    });
+    expect((await client.me.get()).ai).toEqual({ configured: false, model: expect.any(String) });
     expect(await client.routes.addStarter()).toEqual({ routes: 6, rules: 4 });
     const routes = await client.routes.list();
     expect(routes.find((r) => r.isGroup)?.label).toBe("Media");
@@ -311,7 +362,7 @@ describe("feedback", () => {
       box,
       appUrl: "http://localhost:3000",
       llm: null,
-      sitesLlm: null,
+      weaver: null,
       feedback: {
         token: "tok",
         repo: "o/r",

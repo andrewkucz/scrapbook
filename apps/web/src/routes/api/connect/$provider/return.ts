@@ -2,10 +2,14 @@ import { WORKSPACE_COOKIE } from "@scrapbook/contract";
 import { finishOAuth } from "@scrapbook/core";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { appUrl, auth, boot, box, db } from "@/server/services";
+import { auth, boot, box, db, weaver } from "@/server/services";
 
-/** OAuth redirect target (ADR 0012): stores the account, then returns to the connector page. */
-export const Route = createFileRoute("/api/connect/$provider/callback")({
+/**
+ * Where Scrape Weaver sends the browser after an OAuth flow (ADR 0038), with `connection=<id>`
+ * and the hub's sealed `state`, or `error`. Links the connection as an account, then returns to
+ * the connector page in the workspace the flow started in. Tokens never come here.
+ */
+export const Route = createFileRoute("/api/connect/$provider/return")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
@@ -17,22 +21,22 @@ export const Route = createFileRoute("/api/connect/$provider/callback")({
         const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
         if (!session) return back("/login");
 
-        const error = url.searchParams.get("error");
-        const code = url.searchParams.get("code");
         const state = url.searchParams.get("state");
-        if (error || !code || !state) {
-          const reason = url.searchParams.get("error_description") ?? error ?? "missing code";
-          return back(`/connectors?oauthError=${encodeURIComponent(reason)}`);
+        const connectionId = url.searchParams.get("connection");
+        const error = url.searchParams.get("error");
+        if (!state || (!connectionId && !error)) {
+          return back(
+            `/connectors?oauthError=${encodeURIComponent(error ?? "missing connection")}`,
+          );
         }
         try {
-          const done = await finishOAuth(db, box, {
+          const done = await finishOAuth(db, box, weaver, {
             provider: params.provider,
             state,
-            code,
+            connectionId,
+            error,
             userId: session.user.id,
-            appUrl,
           });
-          // Land in the workspace the flow started in.
           return back(`/connectors/${done.connectorId}?connected=${done.accountId}`, {
             "set-cookie": `${WORKSPACE_COOKIE}=${done.workspaceId}; Path=/; Max-Age=31536000; SameSite=Lax`,
           });

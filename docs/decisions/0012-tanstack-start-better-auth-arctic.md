@@ -1,6 +1,6 @@
 # 0012 — TanStack Start; Better Auth for identity, Arctic for connected accounts
 
-Accepted
+Accepted. The Arctic half (connected OAuth accounts, the callback and the refresh job) is superseded by [0038](0038-scrape-weaver.md): Scrape Weaver runs OAuth and keeps the tokens.
 
 ## Decision
 

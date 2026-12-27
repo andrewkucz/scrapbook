@@ -1,63 +1,23 @@
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-
+/** OAuth accounts through Scrape Weaver (ADR 0038): the app, the flow's return, the tokens. */
 import { schema } from "@scrapbook/db";
 import { createTestDb } from "@scrapbook/db/testing";
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { AccountCredentialResolver, listAccounts } from "./accounts";
-import { createConnector } from "./connectors";
-import { ValidationError } from "./errors";
-import {
-  accountRefreshJob,
-  finishOAuth,
-  oauthRefresher,
-  setConnectorOAuth,
-  startOAuth,
-} from "./oauth";
+import { createConnector, getConnector } from "./connectors";
+import { ConflictError, ValidationError } from "./errors";
+import { finishOAuth, setConnectorOAuth, startOAuth } from "./oauth";
 import { WorkspaceScope } from "./scope";
 import { SecretBox } from "./secrets";
 import { createTestUser } from "./test-helpers";
+import { FakeWeaver, fakeConnection } from "./weaver-fake";
 import { createWorkspace } from "./workspaces";
 
 const db = createTestDb();
 const box = new SecretBox(Buffer.alloc(32, 2).toString("base64"));
 const APP = "http://app.test";
 
-/** A local OAuth token endpoint: issues short-lived tokens and counts refreshes. */
-let server: Server;
-let base = "";
-const requests: URLSearchParams[] = [];
-let issued = 0;
-
-beforeAll(async () => {
-  server = createServer((req, res) => {
-    let body = "";
-    req.on("data", (c: Buffer) => (body += c.toString()));
-    req.on("end", () => {
-      const params = new URLSearchParams(body);
-      requests.push(params);
-      issued++;
-      res.setHeader("content-type", "application/json");
-      res.end(
-        JSON.stringify({
-          access_token: `access-${issued}`,
-          refresh_token:
-            params.get("grant_type") === "authorization_code" ? "refresh-1" : undefined,
-          token_type: "Bearer",
-          // The first token is already about to expire, so the next use refreshes it.
-          expires_in: issued === 1 ? 30 : 3600,
-          scope: "read write",
-        }),
-      );
-    });
-  });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
-
 afterAll(async () => {
-  await new Promise((r) => server.close(r));
   await db.$client.end();
 });
 
@@ -65,7 +25,7 @@ function oauthSpec() {
   return {
     openapi: "3.1.0",
     info: { title: "OAuth API", version: "1" },
-    servers: [{ url: `${base}/api` }],
+    servers: [{ url: "https://api.oauth.test/v1" }],
     paths: { "/me": { get: { operationId: "me", responses: { "200": { description: "ok" } } } } },
     components: {
       securitySchemes: {
@@ -73,8 +33,8 @@ function oauthSpec() {
           type: "oauth2",
           flows: {
             authorizationCode: {
-              authorizationUrl: `${base}/authorize`,
-              tokenUrl: `${base}/token`,
+              authorizationUrl: "https://oauth.test/authorize",
+              tokenUrl: "https://oauth.test/token",
               scopes: { read: "Read", write: "Write" },
             },
           },
@@ -84,8 +44,9 @@ function oauthSpec() {
   };
 }
 
-describe("OAuth accounts", () => {
-  it("connects an account through the authorization code flow and refreshes it", async () => {
+describe("OAuth accounts through Scrape Weaver", () => {
+  it("sets up the app in Weaver, connects an account and asks for fresh tokens", async () => {
+    const fake = new FakeWeaver();
     const user = await createTestUser(db);
     const ws = await createWorkspace(db, user.id, { key: "oauth_ws", name: "OAuth" });
     const scope = new WorkspaceScope(db, ws.id);
@@ -94,84 +55,147 @@ describe("OAuth accounts", () => {
       provider: "oapi",
       spec: oauthSpec(),
     });
+    // Before the app exists, the redirect URI to register is Weaver's callback.
+    expect((await getConnector(scope, connector.id, fake.weaver)).oauthRedirectUri).toBe(
+      "https://weaver.test/api/oauth/callback",
+    );
 
-    // Endpoints and scopes come from the spec; the secret is stored sealed.
-    await setConnectorOAuth(scope, box, connector.id, { clientId: "cid", clientSecret: "shh" });
+    // Endpoints and scopes come from the spec; the secret goes to Weaver only.
+    await setConnectorOAuth(scope, fake.weaver, connector.id, {
+      clientId: "cid",
+      clientSecret: "shh",
+    });
+    const created = fake.calls.find((c) => c.method === "POST" && c.path === "/oauth-apps")!;
+    expect(created.body).toMatchObject({
+      clientId: "cid",
+      clientSecret: "shh",
+      authorizationUrl: "https://oauth.test/authorize",
+      tokenUrl: "https://oauth.test/token",
+      scopes: ["read", "write"],
+      apiDomains: ["api.oauth.test"],
+    });
     const [row] = await scope.findMany(schema.connectors);
     expect(JSON.stringify(row!.config)).not.toContain("shh");
+    const shown = await getConnector(scope, connector.id, fake.weaver);
+    expect(shown.oauth).toMatchObject({
+      weaverAppId: "app_1",
+      clientId: "cid",
+      hasClientSecret: true,
+    });
 
-    const { url } = await startOAuth(scope, box, {
+    // Editing updates the same app; an omitted secret is kept.
+    await setConnectorOAuth(scope, fake.weaver, connector.id, { clientId: "cid2" });
+    const patched = fake.calls.findLast((c) => c.method === "PATCH")!;
+    expect(patched.path).toBe("/oauth-apps/app_1");
+    expect(patched.body).not.toHaveProperty("clientSecret");
+    expect(fake.apps.size).toBe(1);
+
+    const { url } = await startOAuth(scope, box, fake.weaver, {
       connectorId: connector.id,
       label: "Main",
       userId: user.id,
       appUrl: APP,
     });
-    const auth = new URL(url);
-    expect(auth.origin + auth.pathname).toBe(`${base}/authorize`);
-    expect(auth.searchParams.get("client_id")).toBe("cid");
-    expect(auth.searchParams.get("redirect_uri")).toBe(`${APP}/api/connect/oapi/callback`);
-    expect(auth.searchParams.get("code_challenge_method")).toBe("S256");
-    expect(auth.searchParams.get("scope")).toBe("read write");
-    const state = auth.searchParams.get("state")!;
+    const link = new URL(url);
+    expect(link.searchParams.get("returnTo")).toBe(`${APP}/api/connect/oapi/return`);
+    const state = link.searchParams.get("state")!;
+    // The hub's state is sealed: Weaver only passes it back.
+    expect(state).toMatch(/^v1\./);
+    expect(state).not.toContain(ws.id);
 
-    // A different user can't complete someone else's flow.
-    await expect(
-      finishOAuth(db, box, { provider: "oapi", state, code: "c", userId: "someone", appUrl: APP }),
-    ).rejects.toThrow(ValidationError);
+    // Weaver stored the account and sends the browser back with its id.
+    fake.addConnection(
+      fakeConnection({
+        id: "conn_oauth",
+        kind: "oauth",
+        label: "Main",
+        app: { id: "app_1", slug: "x", name: "OAuth API" },
+        scopes: ["read", "write"],
+      }),
+    );
+    const done = (connectionId: string, userId = user.id, error: string | null = null) =>
+      finishOAuth(db, box, fake.weaver, {
+        provider: "oapi",
+        state,
+        connectionId,
+        error,
+        userId,
+      });
+    // A different user can't complete someone else's flow, and errors come back as such.
+    await expect(done("conn_oauth", "someone")).rejects.toThrow(ValidationError);
+    await expect(done("conn_oauth", user.id, "access_denied")).rejects.toThrow(/access_denied/);
 
-    const done = await finishOAuth(db, box, {
-      provider: "oapi",
-      state,
-      code: "the-code",
-      userId: user.id,
-      appUrl: APP,
-    });
-    const exchange = requests.at(-1)!;
-    expect(exchange.get("grant_type")).toBe("authorization_code");
-    expect(exchange.get("code")).toBe("the-code");
-    expect(exchange.get("code_verifier")).toBeTruthy();
+    const finished = await done("conn_oauth");
+    expect(finished).toMatchObject({ workspaceId: ws.id, connectorId: connector.id });
+    // Coming back twice links it once.
+    expect((await done("conn_oauth")).accountId).toBe(finished.accountId);
 
     const [account] = await listAccounts(scope, box);
     expect(account).toMatchObject({
-      id: done.accountId,
+      id: finished.accountId,
       provider: "oapi",
       label: "Main",
-      credentialType: "oauth2",
+      credentialType: "weaver",
+      connection: { id: "conn_oauth", kind: "oauth" },
       scopes: ["read", "write"],
     });
-
-    // The token expires in 30s, inside the refresh margin: resolving refreshes it.
-    const resolver = new AccountCredentialResolver(scope, box, oauthRefresher(scope, box));
-    const credential = await resolver.resolve({
-      workspaceId: ws.id,
-      provider: "oapi",
-      accountId: done.accountId,
+    const [stored] = await scope.findMany(schema.accounts);
+    expect(box.open(stored!.credentials)).toEqual({
+      type: "weaver",
+      connectionId: "conn_oauth",
+      kind: "oauth",
     });
-    expect(credential).toMatchObject({ type: "oauth2", accessToken: "access-2" });
-    expect(requests.at(-1)!.get("grant_type")).toBe("refresh_token");
-    expect(requests.at(-1)!.get("refresh_token")).toBe("refresh-1");
-    // The refresh token is kept even though the refresh response didn't include one.
-    expect(JSON.stringify(credential)).not.toContain("refresh-1");
 
-    // Fresh tokens aren't refreshed again; the cron job skips them too.
-    const again = await resolver.resolve({
-      workspaceId: ws.id,
+    // Each use asks Weaver for the token; nothing is cached here.
+    const resolver = new AccountCredentialResolver(scope, box, fake.weaver);
+    const ref = { workspaceId: ws.id, provider: "oapi", accountId: finished.accountId };
+    expect(await resolver.resolve(ref)).toMatchObject({ type: "oauth2", accessToken: "access-1" });
+    expect(await resolver.resolve(ref)).toMatchObject({ type: "oauth2", accessToken: "access-2" });
+    // Without Weaver, the account can't be used.
+    await expect(new AccountCredentialResolver(scope, box, null).resolve(ref)).rejects.toThrow(
+      ConflictError,
+    );
+  });
+
+  it("refuses a connection of another app", async () => {
+    const fake = new FakeWeaver();
+    const user = await createTestUser(db);
+    const ws = await createWorkspace(db, user.id, { key: "oauth_other", name: "Other" });
+    const scope = new WorkspaceScope(db, ws.id);
+    const connector = await createConnector(scope, {
+      name: "OAuth API",
       provider: "oapi",
-      accountId: done.accountId,
+      spec: oauthSpec(),
     });
-    expect(again).toMatchObject({ accessToken: "access-2" });
-    const job = accountRefreshJob(db, box);
-    expect(await job.handler({ data: {} } as never)).toEqual({ refreshed: 0, failed: 0 });
+    await setConnectorOAuth(scope, fake.weaver, connector.id, { clientId: "cid" });
+    const { url } = await startOAuth(scope, box, fake.weaver, {
+      connectorId: connector.id,
+      label: "Main",
+      userId: user.id,
+      appUrl: APP,
+    });
+    fake.addConnection(
+      fakeConnection({ id: "conn_x", kind: "oauth", app: { id: "app_9", slug: "y", name: "Y" } }),
+    );
+    await expect(
+      finishOAuth(db, box, fake.weaver, {
+        provider: "oapi",
+        state: new URL(url).searchParams.get("state")!,
+        connectionId: "conn_x",
+        error: null,
+        userId: user.id,
+      }),
+    ).rejects.toThrow(/isn't an account of/);
   });
 
   it("rejects a tampered state", async () => {
     await expect(
-      finishOAuth(db, box, {
+      finishOAuth(db, box, null, {
         provider: "oapi",
         state: "v1.x.y.z",
-        code: "c",
+        connectionId: "c",
+        error: null,
         userId: "u",
-        appUrl: APP,
       }),
     ).rejects.toThrow(/invalid/);
   });

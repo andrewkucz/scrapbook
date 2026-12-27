@@ -1,163 +1,125 @@
-import { Alert, AlertDescription } from "@scrapbook/ui/components/alert";
+import { Alert, AlertDescription, AlertTitle } from "@scrapbook/ui/components/alert";
 import { Button } from "@scrapbook/ui/components/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@scrapbook/ui/components/card";
-import { Input } from "@scrapbook/ui/components/input";
-import { Label } from "@scrapbook/ui/components/label";
-import { Switch } from "@scrapbook/ui/components/switch";
-import { Textarea } from "@scrapbook/ui/components/textarea";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@scrapbook/ui/components/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@scrapbook/ui/components/empty";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { useBridgeStatus } from "@/components/bridge";
 import { errorMessage } from "@/lib/errors";
-import { parseDomains } from "@/lib/sites";
 import { client, orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/sites/new")({
-  component: NewSite,
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData(orpc.sites.available.queryOptions({ input: {} })),
+  component: LinkSite,
 });
 
-function NewSite() {
+/** Picks a Scrape Weaver site to link to this workspace (ADR 0038). */
+function LinkSite() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
-  const bridge = useBridgeStatus();
-  const [name, setName] = useState("");
-  const [startUrl, setStartUrl] = useState("");
-  const [domains, setDomains] = useState("");
-  const [definition, setDefinition] = useState("");
-  const [inspect, setInspect] = useState(true);
+  const { data } = useSuspenseQuery(orpc.sites.available.queryOptions({ input: {} }));
   const [error, setError] = useState<string | null>(null);
-  const connected = !!bridge.data?.connected;
 
-  const create = useMutation({
-    mutationFn: async () => {
-      let imported: Record<string, unknown> | undefined;
-      if (definition.trim()) {
-        try {
-          imported = JSON.parse(definition) as Record<string, unknown>;
-        } catch {
-          throw new Error("The definition isn't valid JSON");
-        }
-      }
-      const list = parseDomains(domains);
-      const site = await client.sites.create({
-        name: name.trim(),
-        startUrl: startUrl.trim(),
-        domains: list.length ? list : undefined,
-        definition: imported,
-      });
-      const run =
-        inspect && connected && !imported
-          ? await client.sites.inspect({ id: site.id, useAi: true })
-          : null;
-      return { site, run };
-    },
+  const link = useMutation({
+    mutationFn: (weaverSite: string) => client.sites.link({ weaverSite }),
     onMutate: () => setError(null),
-    onSuccess: async ({ site, run }) => {
-      toast.success(`Added ${site.name}`);
+    onSuccess: async (site) => {
+      toast.success(`Linked ${site.name}`);
       await queryClient.invalidateQueries({ queryKey: orpc.sites.key() });
-      await navigate({
-        to: "/sites/$siteId",
-        params: { siteId: site.id },
-        search: run ? { run: run.id } : {},
-      });
+      await queryClient.invalidateQueries({ queryKey: orpc.connectors.key() });
+      await navigate({ to: "/sites/$siteId", params: { siteId: site.id } });
     },
     onError: (e) => setError(errorMessage(e)),
   });
 
+  if (!data.configured) {
+    return (
+      <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
+        <h1 className="text-2xl font-semibold">Link a website</h1>
+        <Alert>
+          <AlertTitle>Scrape Weaver isn't set up</AlertTitle>
+          <AlertDescription>
+            Websites live in Scrape Weaver. Set <code>SCRAPE_WEAVER_URL</code> and{" "}
+            <code>SCRAPE_WEAVER_TOKEN</code> (an API token made in Scrape Weaver) on the server.
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
-      <h1 className="text-2xl font-semibold">Add website</h1>
-      <Card>
-        <CardHeader>
-          <CardTitle>New website</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form
-            className="grid gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              create.mutate();
-            }}
-          >
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription className="break-words">{error}</AlertDescription>
-              </Alert>
-            )}
-            <div className="grid gap-1">
-              <Label htmlFor="site-name">Name</Label>
-              <Input
-                id="site-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="site-start">Start page</Label>
-              <Input
-                id="site-start"
-                type="url"
-                placeholder="https://www.example.com/"
-                value={startUrl}
-                onChange={(e) => setStartUrl(e.target.value)}
-              />
-              <span className="text-muted-foreground text-xs">
-                Where you'd start: the home page is fine. Sessions are checked against it.
+      <h1 className="text-2xl font-semibold">Link a website</h1>
+      <p className="text-muted-foreground text-sm">
+        Add a site, its sign-in and its logins in{" "}
+        <a href={data.url ?? undefined} target="_blank" rel="noreferrer" className="underline">
+          Scrape Weaver
+        </a>
+        , then link it here. Its key here is its slug.
+      </p>
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>Not linked</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {data.sites.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No sites in Scrape Weaver yet</EmptyTitle>
+            <EmptyDescription>
+              <a href={data.url ?? undefined} target="_blank" rel="noreferrer">
+                Add one there
+              </a>
+              , then come back.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        data.sites.map((s) => (
+          <Card key={s.id}>
+            <CardHeader>
+              <CardTitle>{s.name}</CardTitle>
+              <CardDescription className="break-all">
+                {s.domains.join(", ")} · {s.capabilities} capabilit
+                {s.capabilities === 1 ? "y" : "ies"}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center gap-2">
+              <code className="text-muted-foreground text-xs">{s.slug}</code>
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-muted-foreground inline-flex items-center gap-1 text-xs underline"
+              >
+                Open in Scrape Weaver <ExternalLink className="size-3" />
+              </a>
+              <span className="ml-auto">
+                {s.linkedId ? (
+                  <Link to="/sites/$siteId" params={{ siteId: s.linkedId }}>
+                    Linked
+                  </Link>
+                ) : (
+                  <Button disabled={link.isPending} onClick={() => link.mutate(s.id)}>
+                    Link
+                  </Button>
+                )}
               </span>
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="site-domains">Domains</Label>
-              <Input
-                id="site-domains"
-                placeholder="Default: the start page's domain"
-                value={domains}
-                onChange={(e) => setDomains(e.target.value)}
-              />
-              <span className="text-muted-foreground text-xs">
-                Each covers its subdomains. Pages outside them are never opened for you, and the
-                session is never sent outside them.
-              </span>
-            </div>
-            <details>
-              <summary className="cursor-pointer text-sm">
-                Start from a definition (optional)
-              </summary>
-              <Textarea
-                aria-label="Sign-in definition JSON"
-                className="mt-2 h-48 font-mono text-xs"
-                spellCheck={false}
-                placeholder="Paste a sign-in definition exported from another workspace"
-                value={definition}
-                onChange={(e) => setDefinition(e.target.value)}
-              />
-            </details>
-            <Label className="flex items-start gap-2 font-normal">
-              <Switch
-                checked={inspect && connected}
-                disabled={!connected}
-                onCheckedChange={setInspect}
-              />
-              <span className="grid gap-0.5">
-                <span className="font-medium">Inspect it now</span>
-                <span className="text-muted-foreground text-xs">
-                  {connected
-                    ? "Opens the website in the bridge's browser, finds the sign-in and drafts definitions."
-                    : "Needs the bridge running on your computer (Connections › Bridge)."}
-                </span>
-              </span>
-            </Label>
-            <div>
-              <Button type="submit" disabled={!name.trim() || !startUrl.trim() || create.isPending}>
-                Add website
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
+        ))
+      )}
     </div>
   );
 }

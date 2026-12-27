@@ -4,15 +4,16 @@ import { Button } from "@scrapbook/ui/components/button";
 import { Input } from "@scrapbook/ui/components/input";
 import { Label } from "@scrapbook/ui/components/label";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/errors";
 import { client, orpc } from "@/utils/orpc";
 
 /**
- * The OAuth app (client) a connector uses to connect accounts. Endpoints and scopes default
- * to the spec's oauth2 scheme when left empty; the client secret is write-only.
+ * The OAuth app (client) a connector uses to connect accounts, kept in Scrape Weaver (ADR 0038):
+ * saving creates or updates the app there. Endpoints and scopes default to the spec's oauth2
+ * scheme when left empty; the client secret goes to Weaver only and is write-only.
  */
 export function OAuthAppForm({ connector }: { connector: Connector }) {
   const queryClient = useQueryClient();
@@ -23,9 +24,6 @@ export function OAuthAppForm({ connector }: { connector: Connector }) {
   const [tokenUrl, setTokenUrl] = useState(current?.tokenUrl ?? "");
   const [scopes, setScopes] = useState(current?.scopes.join(" ") ?? "");
   const [error, setError] = useState<string | null>(null);
-  // The app URL is only known in the browser.
-  const [origin, setOrigin] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
 
   const save = useMutation({
     mutationFn: (remove: boolean) =>
@@ -69,13 +67,18 @@ export function OAuthAppForm({ connector }: { connector: Connector }) {
         save.mutate(false);
       }}
     >
-      <p className="text-muted-foreground text-xs">
-        Register this redirect URI with the provider:{" "}
-        <code className="text-foreground break-all">
-          {origin}
-          {connector.oauthRedirectPath}
-        </code>
-      </p>
+      {connector.oauthRedirectUri ? (
+        <p className="text-muted-foreground text-xs">
+          Register this redirect URI with the provider:{" "}
+          <code className="text-foreground break-all">{connector.oauthRedirectUri}</code>. Scrape
+          Weaver runs the sign-in and keeps the tokens.
+        </p>
+      ) : (
+        <p className="text-xs text-amber-600 dark:text-amber-500">
+          OAuth accounts need Scrape Weaver: set <code>SCRAPE_WEAVER_URL</code> and{" "}
+          <code>SCRAPE_WEAVER_TOKEN</code> on the server.
+        </p>
+      )}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

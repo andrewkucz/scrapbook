@@ -53,7 +53,6 @@ export type HelpId =
   | "app"
   | "account"
   | "website"
-  | "bridge"
   | "agent"
   | "apiKey"
   | "mapping";
@@ -504,8 +503,8 @@ const TOPICS: HelpTopic[] = [
   {
     id: "account",
     title: "Account",
-    tagline: "The credentials for one app: an API key, OAuth sign-in or login.",
-    what: "Accounts are encrypted and never shown again after you save them. A workspace can hold several per app (say, two Todoist logins). Destinations, lookups and imports pick which account to use.",
+    tagline: "The credentials for one app: an API key, an OAuth sign-in, or a website login.",
+    what: "Keys are encrypted and never shown again after you save them. OAuth accounts and website logins live in Scrape Weaver, which keeps their tokens and sessions; an account here only points at one. A workspace can hold several per app (say, two Todoist logins). Destinations, lookups and imports pick which account to use.",
     example: {
       title: "Recitree's API key",
       steps: [
@@ -520,36 +519,20 @@ const TOPICS: HelpTopic[] = [
   {
     id: "website",
     title: "Website",
-    tagline: "A site you sign in to, so the hub can use your session.",
-    what: "Add a website that has no API key, teach the hub how to sign in (detected automatically, or drafted by AI and tested first), and keep its session fresh. Imports, lookups and destinations can then reach pages behind the sign-in. Passwords are only ever typed by the bridge into the site's own page.",
+    tagline: "A site with no API, linked from Scrape Weaver.",
+    what: "Scrape Weaver keeps how to sign in to a website, your logins and their sessions, and the capabilities that read or change things there. Link a site here to use its capabilities in destinations, imports and lookups, and its logins as accounts. Passwords and sessions never leave Weaver.",
     example: {
       title: "Your library's loans page",
       steps: [
-        "Add the library's website and run Inspect through the bridge.",
-        "A sign-in draft is found; sign in once (you handle any CAPTCHA).",
-        "An API import can now fetch your current loans daily with that session.",
+        "In Scrape Weaver, add the library's site, a login, and a \u201cList loans\u201d capability.",
+        "Here, link the site and link your login as an account.",
+        "A website import can now read your current loans daily as that login.",
       ],
     },
     stage: "setup",
     apiName: "sites",
     page: "/sites",
-    related: ["bridge", "account", "import"],
-  },
-  {
-    id: "bridge",
-    title: "Bridge",
-    tagline: "A small app on your computer that runs a real browser for the hub.",
-    what: "The bridge connects out to the hub and runs a local browser for signing in to websites and inspecting pages. You can take over at any step. It only runs a fixed set of commands.",
-    example: {
-      title: "Pairing your laptop",
-      steps: [
-        "Create a bridge token on this page, then run the command shown here on your laptop.",
-        "Website sign-ins now open in that browser, so you can solve a CAPTCHA if one appears.",
-      ],
-    },
-    stage: "setup",
-    page: "/settings/bridge",
-    related: ["website"],
+    related: ["account", "import"],
   },
   {
     id: "agent",

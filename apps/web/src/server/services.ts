@@ -8,15 +8,14 @@ import path from "node:path";
 
 import { createAuth } from "@scrapbook/auth";
 import {
-  BridgeRegistry,
   DEFAULT_CLASSIFIER_MODEL,
-  DEFAULT_SITES_MODEL,
   type InboxDeps,
   JobRuntime,
   SecretBox,
+  type Weaver,
   WorkspaceScope,
-  accountRefreshJob,
   autoEnrichJob,
+  createWeaver,
   digestsJob,
   scheduledImportsJob,
   destinationSendJob,
@@ -25,9 +24,6 @@ import {
   workspaceExportJobs,
   inboxProcessJob,
   setUpAllWorkspaces,
-  siteRunJob,
-  siteSessionsCheckJob,
-  failInterruptedSiteRuns,
   systemJobs,
   typeMigrationJob,
 } from "@scrapbook/core";
@@ -45,28 +41,26 @@ function createServices() {
   const llm = ENV.OPENROUTER_API_KEY
     ? { apiKey: ENV.OPENROUTER_API_KEY, model: classifierModel }
     : null;
-  // Site drafts use their own, stronger model (ADR 0034).
-  const sitesModel = ENV.SITES_MODEL || DEFAULT_SITES_MODEL;
-  const sitesLlm = ENV.OPENROUTER_API_KEY
-    ? { apiKey: ENV.OPENROUTER_API_KEY, model: sitesModel }
-    : null;
+  // Websites, their logins and OAuth accounts live in Scrape Weaver (ADR 0038); null when
+  // SCRAPE_WEAVER_URL or SCRAPE_WEAVER_TOKEN isn't set.
+  const weaver: Weaver | null = createWeaver({
+    url: ENV.SCRAPE_WEAVER_URL,
+    token: ENV.SCRAPE_WEAVER_TOKEN,
+  });
   const exportDeps: { exportDir: string; jobs?: JobRuntime } = {
     exportDir: ENV.EXPORT_DIR || "./data/exports",
   };
   // The inbox job queues destination sends, so it needs the runtime it runs in.
   const inboxDeps: InboxDeps = { box, llm };
-  // Auto enrichment and digests queue sends, so they also get the runtime.
-  // Connected bridges (ADR 0032): sign-in jobs and API calls find them here.
-  const bridges = new BridgeRegistry();
-  // Browser capabilities (ADR 0035) run in the bridge, wherever they're used.
-  const enrichJobDeps: { box: SecretBox; jobs?: JobRuntime; bridges: BridgeRegistry } = {
+  // Auto enrichment and digests queue sends, so they also get the runtime. Website
+  // capabilities and Weaver accounts are used through Weaver, wherever they're used.
+  const enrichJobDeps: { box: SecretBox; jobs?: JobRuntime; weaver: Weaver | null } = {
     box,
-    bridges,
+    weaver,
   };
   const kernelJobs = [
     typeMigrationJob(scopeFor),
-    destinationSendJob(scopeFor, { box, bridges }),
-    accountRefreshJob(db, box),
+    destinationSendJob(scopeFor, { box, weaver }),
     inboxProcessJob(scopeFor, inboxDeps),
     evalJob(scopeFor, { llm }),
     importJob(scopeFor),
@@ -74,8 +68,6 @@ function createServices() {
     digestsJob(db, enrichJobDeps),
     scheduledImportsJob(db, enrichJobDeps),
     ...workspaceExportJobs(db, scopeFor, exportDeps),
-    siteRunJob(scopeFor, { box, bridges, llm: sitesLlm }),
-    siteSessionsCheckJob(db, { box }),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
     connectionString: ENV.DATABASE_URL,
@@ -89,12 +81,10 @@ function createServices() {
     auth,
     jobs,
     box,
-    bridges,
+    weaver,
     appUrl: ENV.BETTER_AUTH_URL,
     llm,
     classifierModel,
-    sitesLlm,
-    sitesModel,
     exportDir: exportDeps.exportDir,
     feedback: ENV.GITHUB_FEEDBACK_TOKEN
       ? {
@@ -114,7 +104,7 @@ const g = globalThis as typeof globalThis & { __scrapbook?: Services };
  */
 export const services: Services = (g.__scrapbook ??= createServices());
 
-export const { db, auth, jobs, box, bridges, appUrl, exportDir } = services;
+export const { db, auth, jobs, box, weaver, appUrl, exportDir } = services;
 
 /** Kernel migrations live in packages/db; resolved from the web app's working directory. */
 export const migrationsFolder =
@@ -125,7 +115,6 @@ export function boot(): Promise<void> {
   services.booted ??= (async () => {
     await migrateDb(db, migrationsFolder);
     await setUpAllWorkspaces(db);
-    await failInterruptedSiteRuns(db);
     await jobs.start();
     console.log(
       `[boot] migrations applied, jobs ${ENV.JOBS_ENABLED === false ? "send-only" : "running"}`,

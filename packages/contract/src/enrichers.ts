@@ -45,15 +45,15 @@ export const scrapeloomEnricherConfigSchema = z.object({
   urlField: z.string().max(60).optional(),
 });
 
-/** A site capability (ADR 0035) by key; `input` is JSONata giving its input. */
+/** A website capability (ADR 0038) by key; `input` is JSONata giving its input. */
 const capabilityCall = z.object({
   capability: z.string().min(1).max(80),
   input: z.string().min(1).max(5_000),
 });
 
 /**
- * `site`: a website's read capabilities run with the enricher's login account. The provider is
- * the site's key.
+ * `site`: a linked website's read capabilities, run in Scrape Weaver as the enricher's account
+ * (one of the site's connections). The provider is the site's key.
  */
 export const siteEnricherConfigSchema = z.object({
   /** `input` over `{query, record}`. */

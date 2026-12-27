@@ -18,7 +18,7 @@ import { listImporters } from "./importers";
 import { listRoutes } from "./routes";
 import { listRules } from "./rules";
 import type { WorkspaceScope } from "./scope";
-import { listSites } from "./sites";
+import { listLinkedSites } from "./sites";
 import { listTriggers } from "./triggers";
 import { listTypes } from "./types";
 import type { Workspace } from "./workspaces";
@@ -109,7 +109,7 @@ export async function getWorkspaceMap(
     listExporters(scope),
     listEnrichers(scope),
     listConnectors(scope),
-    listSites(scope),
+    listLinkedSites(scope),
     scope.findMany(schema.accounts),
     listAgentTokens(scope),
     scope.db
@@ -186,17 +186,8 @@ export async function getWorkspaceMap(
       }),
     );
   }
+  // Linked websites (ADR 0038): their sessions and capabilities' health live in Scrape Weaver.
   for (const s of sites) {
-    const health: MapHealth =
-      s.accountCount === 0
-        ? "idle"
-        : s.sessions.error > 0
-          ? "failing"
-          : s.sessions.expired > 0 ||
-              s.sessions.authenticated < s.accountCount ||
-              s.capabilities.degraded > 0
-            ? "degraded"
-            : "ok";
     add(
       node({
         id: mapNodeId.connection(s.provider),
@@ -205,27 +196,10 @@ export async function getWorkspaceMap(
         entityId: s.id,
         label: s.name,
         detail: s.domains.join(", "),
-        health,
-        problem:
-          s.sessions.error > 0
-            ? plural(s.sessions.error, "session") + " failed to sign in"
-            : s.sessions.expired > 0
-              ? plural(s.sessions.expired, "session") + " expired"
-              : s.capabilities.degraded > 0
-                ? `${plural(s.capabilities.degraded, "capability", "capabilities")} stopped working the way they did`
-                : !s.activeVersion
-                  ? "No active sign-in definition"
-                  : null,
-        facts: [
-          { label: "Login accounts", value: s.accountCount },
-          { label: "Signed in", value: s.sessions.authenticated },
-          {
-            label: "Sign-in version",
-            value: s.activeVersion ? `v${s.activeVersion.version}` : "—",
-          },
-          { label: "Capabilities", value: s.capabilities.active },
-        ],
-        lastActivityAt: s.lastRun?.finishedAt ?? s.lastRun?.createdAt ?? null,
+        health: s.accountCount === 0 ? "idle" : "ok",
+        problem: null,
+        facts: [{ label: "Linked logins", value: s.accountCount }],
+        lastActivityAt: null,
       }),
     );
   }

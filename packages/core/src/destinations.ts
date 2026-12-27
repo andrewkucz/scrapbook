@@ -20,14 +20,14 @@ import { schema } from "@scrapbook/db";
 import type { FieldDef } from "@scrapbook/fields";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { AccountCredentialResolver } from "./accounts";
+import { AccountCredentialResolver, type StoredCredential } from "./accounts";
 import { type IntegrationDeps, findAction } from "./connectors";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { type JobRuntime, defineJob } from "./jobs";
-import { oauthRefresher } from "./oauth";
 import { getRecord } from "./records";
 import type { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
+import { WeaverError } from "./weaver";
 
 export const DESTINATION_SEND_JOB = "destinations.send";
 /** pg-boss retries after the first attempt. */
@@ -158,6 +158,7 @@ async function requireDestination(scope: WorkspaceScope, id: string): Promise<De
 export async function listDestinations(
   scope: WorkspaceScope,
   filter: { typeId?: string } = {},
+  deps: IntegrationDeps = {},
 ): Promise<Destination[]> {
   const rows = await scope.findMany(schema.destinations, {
     orderBy: asc(schema.destinations.name),
@@ -166,11 +167,15 @@ export async function listDestinations(
   const shown = filter.typeId
     ? rows.filter((r) => r.typeId === null || r.typeId === filter.typeId)
     : rows;
-  return toDestinations(scope, shown);
+  return toDestinations(scope, shown, deps);
 }
 
-export async function getDestination(scope: WorkspaceScope, id: string): Promise<Destination> {
-  const [d] = await toDestinations(scope, [await requireDestination(scope, id)]);
+export async function getDestination(
+  scope: WorkspaceScope,
+  id: string,
+  deps: IntegrationDeps = {},
+): Promise<Destination> {
+  const [d] = await toDestinations(scope, [await requireDestination(scope, id)], deps);
   return d!;
 }
 
@@ -196,8 +201,12 @@ function checkExpression(field: string, expr: string) {
   }
 }
 
-async function checkDestination(scope: WorkspaceScope, input: DestinationInput) {
-  const found = await findAction(scope, input.actionId);
+async function checkDestination(
+  scope: WorkspaceScope,
+  input: DestinationInput,
+  deps: IntegrationDeps,
+) {
+  const found = await findAction(scope, input.actionId, deps);
   if (!found) {
     throw new ValidationError(`Unknown action "${input.actionId}"`, [
       { field: "actionId", message: "No connector in this workspace offers this action" },
@@ -238,8 +247,9 @@ function destinationValues(input: DestinationInput) {
 export async function createDestination(
   scope: WorkspaceScope,
   input: DestinationInput,
+  deps: IntegrationDeps = {},
 ): Promise<Destination> {
-  await checkDestination(scope, input);
+  await checkDestination(scope, input, deps);
   const row = await scope.insert(schema.destinations, destinationValues(input));
   return getDestination(scope, row.id);
 }
@@ -248,9 +258,10 @@ export async function updateDestination(
   scope: WorkspaceScope,
   id: string,
   input: DestinationInput,
+  deps: IntegrationDeps = {},
 ): Promise<Destination> {
   await requireDestination(scope, id);
-  await checkDestination(scope, input);
+  await checkDestination(scope, input, deps);
   await scope.update(schema.destinations, id, destinationValues(input));
   return getDestination(scope, id);
 }
@@ -275,8 +286,12 @@ export async function deleteDestination(scope: WorkspaceScope, id: string): Prom
   return true;
 }
 
-export async function suggestMapping(scope: WorkspaceScope, actionId: string): Promise<string> {
-  const found = await findAction(scope, actionId);
+export async function suggestMapping(
+  scope: WorkspaceScope,
+  actionId: string,
+  deps: IntegrationDeps = {},
+): Promise<string> {
+  const found = await findAction(scope, actionId, deps);
   if (!found) throw new NotFoundError(`Unknown action "${actionId}"`);
   return suggestFromSchema(found.action.input);
 }
@@ -306,9 +321,10 @@ async function mapInput(
 export async function previewMapping(
   scope: WorkspaceScope,
   input: { actionId: string; mapping: string; recordId?: string | null; url?: string | null },
+  deps: IntegrationDeps = {},
 ): Promise<{ context: MappingContext; input: unknown; issues: Issue[]; ok: boolean }> {
   const context = await mappingContext(scope, input);
-  const mapped = await mapInput(scope, input.actionId, input.mapping, context);
+  const mapped = await mapInput(scope, input.actionId, input.mapping, context, deps);
   return { context, ...mapped, ok: mapped.issues.length === 0 };
 }
 
@@ -321,6 +337,17 @@ export async function mapForDestination(
 ): Promise<{ input: unknown; issues: Issue[] }> {
   const dest = await requireDestination(scope, destinationId);
   return mapInput(scope, dest.actionId, dest.mapping, context, deps);
+}
+
+/**
+ * What a stored credential looks like on the wire, for placeholders: a Weaver OAuth account is a
+ * bearer token, a Weaver website login a session (its cookies are added by the proxy).
+ */
+function placeholderSource(stored: StoredCredential): Credential {
+  if (stored.type !== "weaver") return stored;
+  return stored.kind === "oauth"
+    ? { type: "oauth2", accessToken: "", scopes: [] }
+    : { type: "session", connectionId: stored.connectionId, domains: [] };
 }
 
 /** "Copy as curl": the request a send would make, with the secret replaced by placeholders. */
@@ -342,11 +369,11 @@ export async function renderCurl(
   if (dest.accountId) {
     // Only the credential's shape is used; its secret never leaves the box.
     const account = await scope.findById(schema.accounts, dest.accountId);
-    const stored = account
-      ? deps.box.open<Credential | { type: "login" }>(account.credentials)
-      : null;
-    // A login account's requests carry its session (ADR 0033): the site shows a placeholder.
-    if (stored && stored.type !== "login") credential = placeholderCredential(stored);
+    const stored =
+      account && account.credentialType !== "retired"
+        ? deps.box.open<StoredCredential>(account.credentials)
+        : null;
+    if (stored) credential = placeholderCredential(placeholderSource(stored));
   }
   const built = await found.provider.buildRequest(dest.actionId, mapped.input, credential);
   if (!built.ok) return { curl: null, request: null, issues: [{ path: "", message: built.error }] };
@@ -651,20 +678,21 @@ export async function executeRun(
   let credential: Credential = { type: "none" };
   if (dest.accountId) {
     try {
-      const resolver = new AccountCredentialResolver(
-        scope,
-        deps.box,
-        oauthRefresher(scope, deps.box),
-      );
+      const resolver = new AccountCredentialResolver(scope, deps.box, deps.weaver);
       credential = await resolver.resolve({
         workspaceId: scope.workspaceId,
         provider: found.connector.provider,
         accountId: dest.accountId,
       });
     } catch (e) {
-      return fail(`Couldn't read the account's credential: ${(e as Error).message}`, {
-        input: mapped.input,
-      });
+      const error = `Couldn't read the account's credential: ${(e as Error).message}`;
+      // Scrape Weaver down, or a token refresh the provider turned away for now: try again.
+      if (e instanceof WeaverError && e.retryable && attempt < run.maxAttempts) {
+        note(`Will retry: ${error}`);
+        await finish({ status: "retrying", error, input: mapped.input });
+        throw new RetryableRunError(error);
+      }
+      return fail(error, { input: mapped.input });
     }
   }
 

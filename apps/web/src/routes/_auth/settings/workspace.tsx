@@ -31,7 +31,7 @@ function WorkspaceSettings({
   ai,
 }: {
   workspace: Workspace;
-  ai: { configured: boolean; model: string; sitesModel: string };
+  ai: { configured: boolean; model: string };
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -116,8 +116,7 @@ function WorkspaceSettings({
                 <p className="text-muted-foreground text-xs">
                   AI is available on this server. The classifier uses{" "}
                   <code className="text-foreground">{ai.model}</code>: it only sees the candidate
-                  categories left after rules, and only outputs a category. Website sign-in drafts
-                  use <code className="text-foreground">{ai.sitesModel}</code>.
+                  categories left after rules, and only outputs a category.
                 </p>
               ) : (
                 <p className="text-xs text-amber-600 dark:text-amber-500">

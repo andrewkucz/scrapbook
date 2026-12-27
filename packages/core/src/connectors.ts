@@ -16,11 +16,11 @@ import { schema } from "@scrapbook/db";
 import { toKey } from "@scrapbook/fields";
 import { and, asc, count, eq, gte, inArray, like, ne, sql } from "drizzle-orm";
 
-import type { BridgeRegistry } from "./bridges";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
-import { oauthConfigOf } from "./oauth";
+import { oauthConfigOf, oauthRedirectUriFor } from "./oauth";
 import type { WorkspaceScope } from "./scope";
-import { type SiteCapabilityProvider, siteCapabilityProvider } from "./site-capabilities";
+import { type WeaverSiteProvider, siteCapabilityProvider } from "./sites";
+import type { Weaver } from "./weaver";
 
 type ConnectorRow = typeof schema.connectors.$inferSelect;
 type ConnectorConfig = {
@@ -31,16 +31,14 @@ type ConnectorConfig = {
 
 /** What every connector kind's provider offers. */
 export type HttpProvider = OpenApiProvider | WebhookProvider;
-/** Sites' capabilities (ADR 0035) are actions too. */
-export type AnyProvider = HttpProvider | SiteCapabilityProvider;
+/** Linked websites' capabilities (ADR 0038) are actions too. */
+export type AnyProvider = HttpProvider | WeaverSiteProvider;
 
 export type IntegrationDeps = {
   /** Used to load specs and call actions; tests pass a fake. */
   fetch?: typeof fetch;
-  /** Browser capabilities run in the workspace's bridge. */
-  bridges?: BridgeRegistry | null;
-  /** Least time between requests to one site (tests pass 0). */
-  paceMs?: number;
+  /** Scrape Weaver: websites' capabilities, website logins and OAuth accounts. */
+  weaver?: Weaver | null;
 };
 
 const MAX_SPEC_BYTES = 10 * 1024 * 1024;
@@ -201,7 +199,11 @@ export async function healthByProvider(
   return out;
 }
 
-async function toConnectors(scope: WorkspaceScope, rows: ConnectorRow[]): Promise<Connector[]> {
+async function toConnectors(
+  scope: WorkspaceScope,
+  rows: ConnectorRow[],
+  weaver: Weaver | null = null,
+): Promise<Connector[]> {
   const providers = rows.map((r) => r.provider);
   const [accounts, destinations, health] = await Promise.all([
     providers.length
@@ -260,15 +262,16 @@ async function toConnectors(scope: WorkspaceScope, rows: ConnectorRow[]): Promis
         const oauth = oauthConfigOf(row);
         return oauth
           ? {
+              weaverAppId: oauth.weaverAppId,
               clientId: oauth.clientId,
-              hasClientSecret: !!oauth.clientSecret,
+              hasClientSecret: oauth.hasClientSecret,
               authorizationUrl: oauth.authorizationUrl,
               tokenUrl: oauth.tokenUrl,
               scopes: oauth.scopes,
             }
           : null;
       })(),
-      oauthRedirectPath: `/api/connect/${encodeURIComponent(row.provider)}/callback`,
+      oauthRedirectUri: oauthRedirectUriFor(row, weaver),
       updatedAt: row.updatedAt.toISOString(),
     };
   });
@@ -280,17 +283,24 @@ async function requireConnector(scope: WorkspaceScope, id: string): Promise<Conn
   return row;
 }
 
-export async function listConnectors(scope: WorkspaceScope): Promise<Connector[]> {
-  // Sites (ADR 0033) are connectors too, with their own pages.
+export async function listConnectors(
+  scope: WorkspaceScope,
+  weaver: Weaver | null = null,
+): Promise<Connector[]> {
+  // Linked websites (ADR 0038) are connectors too, with their own pages.
   const rows = await scope.findMany(schema.connectors, {
     where: ne(schema.connectors.kind, "site"),
     orderBy: asc(schema.connectors.name),
   });
-  return toConnectors(scope, rows);
+  return toConnectors(scope, rows, weaver);
 }
 
-export async function getConnector(scope: WorkspaceScope, id: string): Promise<Connector> {
-  const [c] = await toConnectors(scope, [await requireConnector(scope, id)]);
+export async function getConnector(
+  scope: WorkspaceScope,
+  id: string,
+  weaver: Weaver | null = null,
+): Promise<Connector> {
+  const [c] = await toConnectors(scope, [await requireConnector(scope, id)], weaver);
   return c!;
 }
 
@@ -405,13 +415,14 @@ export async function deleteConnector(scope: WorkspaceScope, id: string): Promis
   return true;
 }
 
-/** A connector's actions; for a site (ADR 0035), its active capabilities. */
+/** A connector's actions; for a linked website (ADR 0038), its active capabilities. */
 export async function listConnectorActions(
   scope: WorkspaceScope,
   id: string,
+  deps: IntegrationDeps = {},
 ): Promise<ActionDescriptor[]> {
   const row = await scope.findById(schema.connectors, id);
-  if (row?.kind === "site") return (await siteCapabilityProvider(scope, row)).list();
+  if (row?.kind === "site") return (await siteCapabilityProvider(row, deps.weaver)).list();
   return providerFor(await requireConnector(scope, id)).list();
 }
 
@@ -432,7 +443,7 @@ export async function findAction(
   });
   if (!connector) return null;
   if (connector.kind === "site") {
-    const site = await siteCapabilityProvider(scope, connector, deps);
+    const site = await siteCapabilityProvider(connector, deps.weaver);
     const action = site.get(actionId);
     return action ? { connector, provider: site, action } : null;
   }

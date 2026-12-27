@@ -14,6 +14,7 @@ import {
   compileMapping,
   credentialRefusal,
   evaluateMapping,
+  fetchFor,
 } from "@scrapbook/connectors";
 import type { ImportPreviewRow, ImportRun, Importer } from "@scrapbook/contract";
 import { type Database, schema } from "@scrapbook/db";
@@ -28,15 +29,14 @@ import {
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { AccountCredentialResolver } from "./accounts";
-import type { BridgeRegistry } from "./bridges";
 import { parseCsv } from "./csv";
 import { NotFoundError, ValidationError } from "./errors";
 import { type JobRuntime, defineJob } from "./jobs";
 import { createRecord, updateRecord } from "./records";
 import { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
-import { activeCapabilities, runSiteCapability } from "./site-capabilities";
-import { siteForProvider } from "./site-sessions";
+import { checkReadCapabilities, runSiteCapability, siteForProvider } from "./sites";
+import type { Weaver } from "./weaver";
 
 export const IMPORT_JOB = "importers.run";
 export const SCHEDULED_IMPORTS_JOB = "importers.scheduled";
@@ -44,15 +44,14 @@ const MAX_FETCH_BYTES = 5_000_000;
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 /**
- * API and site importers need the credentials box and (in tests) a fake fetch; site importers
- * of browser capabilities also need the bridge.
+ * API and website importers need the credentials box and (in tests) a fake fetch; website
+ * importers, and API importers with a website login or OAuth account, need Scrape Weaver.
  */
 export type ImportDeps = {
   jobs?: JobRuntime;
   box?: SecretBox;
   fetch?: FetchFn;
-  bridges?: BridgeRegistry | null;
-  paceMs?: number;
+  weaver?: Weaver | null;
 };
 const MAX_ROWS = 20_000;
 const MAX_ERRORS = 50;
@@ -164,7 +163,11 @@ async function loadFields(scope: WorkspaceScope, typeId: string): Promise<FieldD
   return type.fields as FieldDef[];
 }
 
-async function checkConfig(scope: WorkspaceScope, input: ImporterConfig): Promise<FieldDef[]> {
+async function checkConfig(
+  scope: WorkspaceScope,
+  input: ImporterConfig,
+  deps: ImportDeps,
+): Promise<FieldDef[]> {
   const fields = await loadFields(scope, input.typeId);
   try {
     compileMapping(input.mapping);
@@ -189,7 +192,7 @@ async function checkConfig(scope: WorkspaceScope, input: ImporterConfig): Promis
       { field: "source.url", message: "Required" },
     ]);
   }
-  if (input.format === "site") await checkSiteSource(scope, input);
+  if (input.format === "site") await checkSiteSource(scope, input, deps);
   if (input.accountId && !(await scope.findById(schema.accounts, input.accountId))) {
     throw new ValidationError("Account not found", [{ field: "accountId", message: "Not found" }]);
   }
@@ -204,8 +207,8 @@ async function checkConfig(scope: WorkspaceScope, input: ImporterConfig): Promis
   return fields;
 }
 
-/** A site importer runs an active read capability with one of the site's login accounts. */
-async function checkSiteSource(scope: WorkspaceScope, input: ImporterConfig) {
+/** A website importer runs a linked site's active read capability as one of its logins. */
+async function checkSiteSource(scope: WorkspaceScope, input: ImporterConfig, deps: ImportDeps) {
   const { site: provider, capability } = input.source ?? {};
   if (!provider || !capability) {
     throw new ValidationError("Pick the website and the capability to import from", [
@@ -214,26 +217,17 @@ async function checkSiteSource(scope: WorkspaceScope, input: ImporterConfig) {
   }
   const site = await siteForProvider(scope, provider);
   if (!site) {
-    throw new ValidationError(`No website uses the key "${provider}"`, [
+    throw new ValidationError(`No linked website uses the key "${provider}"`, [
       { field: "source.site", message: "Not found" },
     ]);
   }
-  const found = (await activeCapabilities(scope, site)).find((c) => c.def.key === capability);
-  if (!found) {
-    throw new ValidationError(`${site.name} has no active capability "${capability}"`, [
-      { field: "source.capability", message: "Test and activate it first" },
-    ]);
-  }
-  if (found.def.effect !== "read") {
-    throw new ValidationError(
-      `"${found.def.name}" changes data; importers only run read capabilities`,
-      [{ field: "source.capability", message: "Not a read capability" }],
-    );
-  }
+  await checkReadCapabilities(scope, deps.weaver, provider, [
+    { key: capability, field: "source.capability", use: "importers" },
+  ]);
   if (input.accountId) {
     const account = await scope.findById(schema.accounts, input.accountId);
     if (account && account.provider !== site.provider) {
-      throw new ValidationError(`Account "${account.label}" isn't a ${site.name} account`, [
+      throw new ValidationError(`Account "${account.label}" isn't a ${site.name} login`, [
         { field: "accountId", message: "Wrong website" },
       ]);
     }
@@ -259,8 +253,9 @@ function configValues(input: ImporterConfig & { name: string }) {
 export async function createImporter(
   scope: WorkspaceScope,
   input: ImporterConfig & { name: string },
+  deps: ImportDeps = {},
 ): Promise<Importer> {
-  await checkConfig(scope, input);
+  await checkConfig(scope, input, deps);
   const row = await scope.insert(schema.importers, configValues(input));
   return getImporter(scope, row.id);
 }
@@ -269,9 +264,10 @@ export async function updateImporter(
   scope: WorkspaceScope,
   id: string,
   input: ImporterConfig & { name: string },
+  deps: ImportDeps = {},
 ): Promise<Importer> {
   await requireImporter(scope, id);
-  await checkConfig(scope, input);
+  await checkConfig(scope, input, deps);
   await scope.update(schema.importers, id, { ...configValues(input), updatedAt: new Date() });
   return getImporter(scope, id);
 }
@@ -353,7 +349,7 @@ export async function fetchImportSource(
     if (!deps.box) throw new ValidationError("Credentials aren't available here");
     const account = await scope.findById(schema.accounts, config.accountId);
     if (!account) throw new ValidationError("The importer's account was deleted");
-    credential = await new AccountCredentialResolver(scope, deps.box).resolve({
+    credential = await new AccountCredentialResolver(scope, deps.box, deps.weaver).resolve({
       workspaceId: scope.workspaceId,
       provider: account.provider,
       accountId: account.id,
@@ -365,11 +361,11 @@ export async function fetchImportSource(
     headers: new Headers({ accept: "application/json", ...config.source.headers }),
     body: null,
   };
-  // A site session only goes to its own domains (ADR 0033).
+  // A website login only goes to its own domains, through Scrape Weaver's proxy (ADR 0038).
   const refused = credentialRefusal(credential, request.url);
   if (refused) throw new ValidationError(refused);
   applyCredential(credential, request);
-  const fetchFn = deps.fetch ?? (globalThis.fetch as FetchFn);
+  const fetchFn = fetchFor(credential, deps.fetch);
   let res: Response;
   try {
     res = await fetchFn(request.url, {
@@ -430,7 +426,7 @@ async function siteSourceText(
       input: input.source?.input ?? {},
       effects: ["read"],
     },
-    { box: deps.box, bridges: deps.bridges, fetch: deps.fetch, paceMs: deps.paceMs },
+    { box: deps.box, weaver: deps.weaver },
   );
   return JSON.stringify(output ?? null);
 }
@@ -618,7 +614,7 @@ export async function previewImport(
   input: ImporterConfig & { file?: string | null; limit?: number },
   deps: ImportDeps = {},
 ): Promise<{ rows: ImportPreviewRow[]; total: number }> {
-  const fields = await checkConfig(scope, input);
+  const fields = await checkConfig(scope, input, deps);
   const table = await readRows(input, await sourceText(scope, input, deps));
   const index = await matchIndex(scope, input.typeId, input.matchField ?? null);
   const rows: ImportPreviewRow[] = [];

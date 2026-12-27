@@ -45,11 +45,7 @@ export default defineConfig({
     sortPackageJson: true,
   },
   test: {
-    include: [
-      "packages/*/src/**/*.test.ts",
-      "apps/web/src/**/*.test.ts",
-      "apps/bridge/src/**/*.test.ts",
-    ],
+    include: ["packages/*/src/**/*.test.ts", "apps/web/src/**/*.test.ts"],
     globalSetup: ["packages/test-postgres/src/global-setup.ts"],
     // Integration tests share one Postgres test database, on a server the global setup starts.
     fileParallelism: false,

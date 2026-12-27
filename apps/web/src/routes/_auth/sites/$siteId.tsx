@@ -1,6 +1,7 @@
-import type { Account, SiteAuthVersion } from "@scrapbook/contract";
+import type { Site, SiteConnection } from "@scrapbook/contract";
 import { Alert, AlertDescription, AlertTitle } from "@scrapbook/ui/components/alert";
-import { Button } from "@scrapbook/ui/components/button";
+import { Badge } from "@scrapbook/ui/components/badge";
+import { Button, buttonVariants } from "@scrapbook/ui/components/button";
 import {
   Card,
   CardAction,
@@ -10,126 +11,52 @@ import {
   CardTitle,
 } from "@scrapbook/ui/components/card";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@scrapbook/ui/components/dialog";
-import { Input } from "@scrapbook/ui/components/input";
-import { Label } from "@scrapbook/ui/components/label";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@scrapbook/ui/components/table";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { FileCode, Pencil, Plus, ScanSearch, Sparkles } from "lucide-react";
+import { ExternalLink, Link2, LogIn, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { BridgeMissing, useBridgeStatus } from "@/components/bridge";
 import { DeleteButton } from "@/components/confirm-dialog";
-import { CapabilitiesCard } from "@/components/site-capabilities";
-import {
-  AccountsTable,
-  DefinitionDialog,
-  DefinitionSummary,
-  LoginAccountDialog,
-  RunView,
-  RunsList,
-  VersionsTable,
-  useSiteInvalidate,
-} from "@/components/sites";
 import { errorMessage } from "@/lib/errors";
-import { exampleDefinition, isActiveRun, parseDomains } from "@/lib/sites";
+import { connectionStatus } from "@/lib/sites";
 import { client, orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/sites/$siteId")({
-  // `?run=<id>` shows that run live.
-  validateSearch: (s: Record<string, unknown>): { run?: string } => ({
-    run: typeof s.run === "string" && s.run ? s.run : undefined,
-  }),
-  loader: async ({ context, params }) => {
-    const input = { id: params.siteId };
-    await Promise.all([
-      context.queryClient.ensureQueryData(orpc.sites.get.queryOptions({ input })),
-      context.queryClient.ensureQueryData(orpc.sites.versions.queryOptions({ input })),
-      context.queryClient.ensureQueryData(orpc.sites.accounts.queryOptions({ input })),
-      context.queryClient.ensureQueryData(orpc.sites.runs.queryOptions({ input })),
-      context.queryClient.ensureQueryData(orpc.sites.capabilities.queryOptions({ input })),
-    ]);
-  },
+  loader: ({ context, params }) =>
+    context.queryClient.ensureQueryData(
+      orpc.sites.get.queryOptions({ input: { id: params.siteId } }),
+    ),
   component: SitePage,
 });
 
+/** A website linked from Scrape Weaver (ADR 0038): its logins and capabilities there. */
 function SitePage() {
   const { siteId } = Route.useParams();
-  const { run: openRun } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
-  const { me } = Route.useRouteContext();
-  const workspace = me.workspaces.find((w) => w.id === me.currentWorkspaceId);
-  const aiAvailable = me.ai.configured && workspace?.settings.aiEnabled !== false;
-  const input = { id: siteId };
-  const { data: site } = useSuspenseQuery(orpc.sites.get.queryOptions({ input }));
-  const { data: versions } = useSuspenseQuery(orpc.sites.versions.queryOptions({ input }));
-  const { data: accounts } = useSuspenseQuery({
-    ...orpc.sites.accounts.queryOptions({ input }),
-    refetchInterval: (q) => (q.state.data?.some((a) => a.activeRunId) ? 3_000 : false),
-  });
-  const { data: runs } = useSuspenseQuery({
-    ...orpc.sites.runs.queryOptions({ input }),
-    refetchInterval: (q) => (q.state.data?.some((r) => isActiveRun(r.status)) ? 3_000 : false),
-  });
-  const bridge = useBridgeStatus();
-  const connected = !!bridge.data?.connected;
-  const invalidate = useSiteInvalidate(siteId);
+  const { data: site } = useSuspenseQuery(orpc.sites.get.queryOptions({ input: { id: siteId } }));
+  const [error, setError] = useState<string | null>(null);
 
-  const [editingSite, setEditingSite] = useState(false);
-  const [addingAccount, setAddingAccount] = useState(false);
-  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
-  const [definitionText, setDefinitionText] = useState<string | null>(null);
-
-  const showRun = (id: string | undefined) =>
-    void navigate({ search: id ? { run: id } : {}, replace: true });
-
-  const inspect = useMutation({
-    mutationFn: () => client.sites.inspect({ id: siteId, useAi: aiAvailable }),
-    onSuccess: async (r) => {
-      showRun(r.id);
-      await invalidate();
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const propose = useMutation({
-    mutationFn: () => client.sites.propose({ id: siteId }),
-    onSuccess: async (v) => {
-      toast.success(`AI drafted v${v.version}: ${v.note ?? ""}`);
-      await invalidate();
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const signIn = useMutation({
-    mutationFn: (args: { accountId: string; versionId?: string; mode?: "auto" | "manual" }) =>
-      client.sites.signIn({ id: siteId, ...args }),
-    onSuccess: async (r) => {
-      showRun(r.id);
-      await invalidate();
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const remove = useMutation({
-    mutationFn: () => client.sites.delete({ id: siteId }),
+  const unlink = useMutation({
+    mutationFn: () => client.sites.unlink({ id: site.id }),
+    onMutate: () => setError(null),
     onSuccess: async () => {
-      toast.success(`Deleted ${site.name}`);
+      toast.success(`Unlinked ${site.name}`);
       await navigate({ to: "/sites" });
-      queryClient.removeQueries({ queryKey: orpc.sites.get.queryKey({ input }) });
+      queryClient.removeQueries({ queryKey: orpc.sites.get.queryKey({ input: { id: siteId } }) });
       await queryClient.invalidateQueries({ queryKey: orpc.sites.key() });
+      await queryClient.invalidateQueries({ queryKey: orpc.accounts.key() });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => setError(errorMessage(e)),
   });
-
-  const active = versions.find((v) => v.status === "active") ?? null;
-  const latest = versions[0] ?? null;
-  const editFrom = (v: SiteAuthVersion | null) =>
-    setDefinitionText(v ? JSON.stringify(v.definition, null, 2) : exampleDefinition(site.startUrl));
 
   return (
     <div className="mx-auto grid w-full max-w-5xl content-start gap-4 p-4">
@@ -137,268 +64,258 @@ function SitePage() {
         <h1 className="text-2xl font-semibold">{site.name}</h1>
         <code className="text-muted-foreground text-sm">{site.provider}</code>
         <span className="ml-auto flex gap-2">
-          <Button variant="outline" onClick={() => setEditingSite(true)}>
-            <Pencil /> Edit
-          </Button>
+          {site.weaverUrl && (
+            <a
+              href={site.weaverUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <ExternalLink /> Open in Scrape Weaver
+            </a>
+          )}
           <DeleteButton
-            title={`Delete ${site.name}?`}
-            pending={remove.isPending}
-            onConfirm={() => remove.mutate()}
+            label="Unlink"
+            title={`Unlink ${site.name}?`}
+            pending={unlink.isPending}
+            onConfirm={() => unlink.mutate()}
           >
-            Its definitions, sessions and runs are deleted. Its accounts stay.
+            Its accounts here are removed too. Scrape Weaver keeps the site and its logins.
+            Destinations using it must be changed first.
           </DeleteButton>
         </span>
       </div>
-      <p className="text-muted-foreground -mt-2 text-sm break-all">
-        {site.startUrl} · {site.domains.join(", ")}
+      <p className="text-muted-foreground text-sm">
+        {site.domains.join(", ")} · starts at <span className="break-all">{site.startUrl}</span>.
+        Its sign-in, logins and capabilities are managed in Scrape Weaver; requests with its
+        accounts go through Weaver, only to these domains.
       </p>
-
-      {!connected && bridge.data && <BridgeMissing />}
-
-      {openRun && (
-        <Card>
-          <CardContent>
-            <RunView
-              site={site}
-              runId={openRun}
-              aiAvailable={aiAvailable}
-              onClose={() => showRun(undefined)}
-            />
-          </CardContent>
-        </Card>
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>Not unlinked</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Sign-in</CardTitle>
-          <CardDescription>
-            {active
-              ? `v${active.version} signs accounts in.`
-              : versions.length
-                ? "No definition has worked yet: sign an account in with a draft (from its menu below) to test it."
-                : "Inspect the website: the bridge opens it, finds the sign-in, and drafts definitions."}
-          </CardDescription>
-          <CardAction className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              disabled={!connected || inspect.isPending}
-              onClick={() => inspect.mutate()}
-            >
-              <ScanSearch /> Inspect
-            </Button>
-            {aiAvailable && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={propose.isPending}
-                title={`Drafts a definition from the latest inspection (${me.ai.sitesModel})`}
-                onClick={() => propose.mutate()}
-              >
-                <Sparkles /> {propose.isPending ? "Asking…" : "Ask AI"}
-              </Button>
-            )}
-            <Button size="sm" variant="outline" onClick={() => editFrom(active ?? latest)}>
-              <FileCode /> Write one
-            </Button>
-          </CardAction>
-        </CardHeader>
-        {active && (
-          <CardContent>
-            <DefinitionSummary site={site} definition={active.definition} />
-          </CardContent>
-        )}
-        {!aiAvailable && (
-          <CardContent>
-            <p className="text-muted-foreground text-xs">
-              AI is {me.ai.configured ? "off for this workspace" : "not configured on the server"}:
-              drafts come from detection only.
-            </p>
-          </CardContent>
-        )}
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Accounts</CardTitle>
-          <CardDescription>
-            Each account signs in once and keeps its session; it's checked every few hours. Use it
-            in imports and lookups like any account.
-          </CardDescription>
-          <CardAction>
-            <Button size="sm" onClick={() => setAddingAccount(true)}>
-              <Plus /> Add account
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="px-0">
-          <AccountsTable
-            site={site}
-            accounts={accounts}
-            canRun={connected}
-            onSignIn={(accountId, mode) => signIn.mutate({ accountId, mode })}
-            onEdit={setEditingAccount}
-            onOpenRun={(id) => showRun(id)}
-          />
-        </CardContent>
-      </Card>
-
-      <CapabilitiesCard
-        site={site}
-        accounts={accounts}
-        connected={connected}
-        aiAvailable={aiAvailable}
-        onOpenRun={(id) => showRun(id)}
-      />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Sign-in definitions</CardTitle>
-          <CardDescription>
-            Versions of how to sign in. Drafts come from detection, AI or you; one becomes the one
-            in use after a sign-in works with it.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-0">
-          <VersionsTable
-            site={site}
-            versions={versions}
-            accounts={connected ? accounts : []}
-            onEdit={editFrom}
-            onSignIn={(accountId, versionId) => signIn.mutate({ accountId, versionId })}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Runs</CardTitle>
-        </CardHeader>
-        <CardContent className="px-0">
-          <RunsList runs={runs} onOpen={(id) => showRun(id)} />
-        </CardContent>
-      </Card>
-
-      {versions.some((v) => v.status === "active") &&
-        site.sessions.expired + site.sessions.error > 0 && (
-          <Alert>
-            <AlertTitle>Some sessions need a sign-in</AlertTitle>
-            <AlertDescription>
-              Imports and lookups using those accounts fail until they're signed in again.
-            </AlertDescription>
-          </Alert>
-        )}
-
-      <LoginAccountDialog site={site} open={addingAccount} onOpenChange={setAddingAccount} />
-      {editingAccount && (
-        <LoginAccountDialog
-          key={editingAccount.id}
-          site={site}
-          account={editingAccount}
-          open
-          onOpenChange={(o) => !o && setEditingAccount(null)}
-        />
+      {site.weaverError ? (
+        <Alert>
+          <AlertDescription>{site.weaverError}</AlertDescription>
+        </Alert>
+      ) : (
+        <>
+          <ConnectionsCard site={site} />
+          <CapabilitiesCard site={site} />
+        </>
       )}
-      <DefinitionDialog
-        site={site}
-        initial={definitionText ?? ""}
-        open={definitionText !== null}
-        onOpenChange={(o) => !o && setDefinitionText(null)}
-      />
-      <EditSiteDialog open={editingSite} onOpenChange={setEditingSite} siteId={siteId} />
     </div>
   );
 }
 
-function EditSiteDialog({
-  siteId,
-  open,
-  onOpenChange,
-}: {
-  siteId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { data: site } = useSuspenseQuery(orpc.sites.get.queryOptions({ input: { id: siteId } }));
-  const invalidate = useSiteInvalidate(siteId);
-  const [name, setName] = useState(site.name);
-  const [startUrl, setStartUrl] = useState(site.startUrl);
-  const [domains, setDomains] = useState(site.domains.join(", "));
-  const [error, setError] = useState<string | null>(null);
-  const save = useMutation({
-    mutationFn: () =>
-      client.sites.update({
-        id: siteId,
-        name: name.trim(),
-        startUrl: startUrl.trim(),
-        domains: parseDomains(domains),
-      }),
-    onMutate: () => setError(null),
-    onSuccess: async () => {
-      toast.success("Website saved");
-      await invalidate();
-      onOpenChange(false);
+function ConnectionsCard({ site }: { site: Site }) {
+  const queryClient = useQueryClient();
+  const input = { id: site.id };
+  const connections = useQuery(orpc.sites.connections.queryOptions({ input }));
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: orpc.sites.connections.queryKey({ input }) });
+
+  const link = useMutation({
+    mutationFn: (c: SiteConnection) =>
+      client.accounts.link({ provider: site.provider, connectionId: c.id }),
+    onSuccess: async (account) => {
+      toast.success(`Linked ${account.label} as an account`);
+      await refresh();
+      await queryClient.invalidateQueries({ queryKey: orpc.accounts.key() });
+      await queryClient.invalidateQueries({ queryKey: orpc.sites.get.queryKey({ input }) });
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => toast.error(errorMessage(e)),
   });
+  const check = useMutation({
+    mutationFn: (c: SiteConnection) => client.sites.check({ id: site.id, connectionId: c.id }),
+    onSuccess: async (c) => {
+      toast.message(`${c.label}: ${connectionStatus(c.status).label}`);
+      await refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const signIn = useMutation({
+    // The sign-in runs in the owner's bridge; it's watched (and helped) on Weaver's page.
+    mutationFn: async ({ c, tab }: { c: SiteConnection; tab: Window | null }) => {
+      const started = await client.sites.signIn({ id: site.id, connectionId: c.id });
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = started.url;
+      } else {
+        window.open(started.url, "_blank", "noreferrer");
+      }
+      return started;
+    },
+    onSuccess: () => void refresh(),
+    onError: (e, { tab }) => {
+      tab?.close();
+      toast.error(errorMessage(e));
+    },
+  });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (o) {
-          setName(site.name);
-          setStartUrl(site.startUrl);
-          setDomains(site.domains.join(", "));
-        }
-        onOpenChange(o);
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit {site.name}</DialogTitle>
-        </DialogHeader>
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save.mutate();
-          }}
-        >
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <div className="grid gap-1">
-            <Label htmlFor="edit-site-name">Name</Label>
-            <Input id="edit-site-name" value={name} onChange={(e) => setName(e.target.value)} />
+    <Card>
+      <CardHeader>
+        <CardTitle>Logins</CardTitle>
+        <CardDescription>
+          The site's logins in Scrape Weaver. Link one as an account to use it here; its password
+          and session stay in Weaver.
+        </CardDescription>
+        {site.weaverUrl && (
+          <CardAction>
+            <a
+              href={site.weaverUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+            >
+              <ExternalLink /> Add a login
+            </a>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-2 text-sm">
+        {connections.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage(connections.error)}</AlertDescription>
+          </Alert>
+        )}
+        {connections.data?.length === 0 && (
+          <p className="text-muted-foreground">No logins yet: add one in Scrape Weaver.</p>
+        )}
+        <ul className="divide-border grid divide-y">
+          {connections.data?.map((c) => {
+            const status = connectionStatus(c.status);
+            return (
+              <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="grid min-w-0">
+                  <a href={c.url} target="_blank" rel="noreferrer" className="font-medium">
+                    {c.label}
+                  </a>
+                  <span className="text-muted-foreground truncate text-xs">{c.hint}</span>
+                  {c.statusDetail && (
+                    <span className="text-muted-foreground text-xs">{c.statusDetail}</span>
+                  )}
+                </span>
+                <Badge variant={status.tone}>{status.label}</Badge>
+                {c.session?.expiresAt && (
+                  <span className="text-muted-foreground text-xs">
+                    until {new Date(c.session.expiresAt).toLocaleString()}
+                  </span>
+                )}
+                <span className="ml-auto flex flex-wrap items-center gap-2">
+                  {c.accountId ? (
+                    <span className="text-muted-foreground text-xs">
+                      Account: <span className="text-foreground">{c.accountLabel}</span>
+                    </span>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={link.isPending}
+                      onClick={() => link.mutate(c)}
+                    >
+                      <Link2 /> Link as account
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={check.isPending}
+                    onClick={() => check.mutate(c)}
+                  >
+                    <RefreshCw /> Check
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={signIn.isPending}
+                    // Opened now, while it's still a click, so it isn't blocked as a pop-up.
+                    onClick={() => signIn.mutate({ c, tab: window.open("", "_blank") })}
+                  >
+                    <LogIn /> Sign in
+                  </Button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CapabilitiesCard({ site }: { site: Site }) {
+  const capabilities = useQuery(orpc.sites.capabilities.queryOptions({ input: { id: site.id } }));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Capabilities</CardTitle>
+        <CardDescription>
+          What can be done on the site, recorded and tested in Scrape Weaver. Destinations and
+          triggers call them by action id; importers and lookups use the read ones.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-2 text-sm">
+        {capabilities.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage(capabilities.error)}</AlertDescription>
+          </Alert>
+        )}
+        {capabilities.data?.length === 0 && (
+          <p className="text-muted-foreground">
+            No active capability yet: record and activate one in Scrape Weaver.
+          </p>
+        )}
+        {!!capabilities.data?.length && (
+          <div className="border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Action id</TableHead>
+                  <TableHead>Effect</TableHead>
+                  <TableHead>Runs</TableHead>
+                  <TableHead>Health</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {capabilities.data.map((c) => (
+                  <TableRow key={c.key}>
+                    <TableCell>
+                      <span className="font-medium">{c.name}</span>
+                      {c.description && (
+                        <span className="text-muted-foreground block text-xs">{c.description}</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <code className="text-xs">{c.actionId}</code>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={c.effect === "read" ? "secondary" : "outline"}>
+                        {c.effect}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-xs">
+                      {c.kind === "browser" ? "in the bridge" : "over HTTP"} · v{c.version}
+                    </TableCell>
+                    <TableCell>
+                      {c.health === "ok" ? (
+                        <Badge variant="secondary">ok</Badge>
+                      ) : (
+                        <Badge variant="destructive" title={c.healthError ?? undefined}>
+                          degraded
+                        </Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
-          <div className="grid gap-1">
-            <Label htmlFor="edit-site-start">Start page</Label>
-            <Input
-              id="edit-site-start"
-              value={startUrl}
-              onChange={(e) => setStartUrl(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-1">
-            <Label htmlFor="edit-site-domains">Domains</Label>
-            <Input
-              id="edit-site-domains"
-              value={domains}
-              onChange={(e) => setDomains(e.target.value)}
-            />
-            <span className="text-muted-foreground text-xs">
-              Changing them doesn't change saved definitions; ones that leave the domains stop
-              working.
-            </span>
-          </div>
-          <DialogFooter>
-            <Button type="submit" disabled={!name.trim() || save.isPending}>
-              Save
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        )}
+      </CardContent>
+    </Card>
   );
 }

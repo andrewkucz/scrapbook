@@ -22,7 +22,7 @@ Each phase aims at the shortest path to daily use, not completeness.
 ## Phase 2 — One destination ✅
 
 - `ActionProvider` contract + generic OpenAPI connector ([0009](decisions/0009-connector-contract.md))
-- Accounts: API keys first, then Arctic OAuth
+- Accounts: API keys first, then OAuth (now through Scrape Weaver, [0038](decisions/0038-scrape-weaver.md))
 - Recitree `importUrl`, triggered manually from a record or URL
 - Destination config: action + account + JSONata mapping
 - Job log and connector health ([0017](decisions/0017-connectors-destinations-runs.md))
@@ -131,6 +131,8 @@ Each phase aims at the shortest path to daily use, not completeness.
 
 ## Phase 16 — Sites and the bridge ✅
 
+_Moved to Scrape Weaver in Phase 18 ([0038](decisions/0038-scrape-weaver.md))._
+
 - The bridge: a local Playwright browser that connects out to the hub over a WebSocket with a workspace token, and only runs a closed set of commands
 - Sites: inspect (detection + an AI draft), versioned sign-in definitions, login accounts, sign-in runs that hand over to the person for CAPTCHAs and codes, sessions checked over HTTP every 6 hours
 - Sessions are a credential: API importers, HTTP enrichers and destinations reach what's behind a sign-in
@@ -146,11 +148,21 @@ Each phase aims at the shortest path to daily use, not completeness.
 
 ## Phase 17 — Site capabilities ✅
 
+_Moved to Scrape Weaver in Phase 18 ([0038](decisions/0038-scrape-weaver.md))._
+
 - Capabilities: versioned, tested operations on a site (HTTP requests with a prelude and pagination; browser workflows with `select` and `extract`), exposed as actions `site:<provider>:<key>`, the `site` importer source and the `site` lookup kind
 - Discovery: record a task once in the bridge; detection drafts same-site JSON, GraphQL and form requests, and the AI proposer drafts too. Tests keep redacted fixtures that replay offline
 - Drift: runs check their output; a capability that worked and stops is marked degraded with the failing shape, and Ask AI to fix drafts a repair
 - As built: [0035](decisions/0035-site-capabilities.md) (built in one pass: HTTP, discovery, browser, drift)
 - **Done when** doing a task once on a signed-in site yields a tested capability that an importer or destination uses on a schedule.
+
+## Phase 18 — Websites and OAuth through Scrape Weaver ✅
+
+- Sites, sign-ins, logins, sessions, the bridge, capabilities and OAuth tokens move to Scrape Weaver; the hub links sites and connections and calls `@scrapeloom/client`
+- Weaver accounts: OAuth tokens fetched fresh on each use, website requests through Weaver's proxy, capabilities as `site:<provider>:<key>` actions, importers and lookups
+- The hub's own site, bridge and OAuth code and tables are removed; Phases 16 and 17 live on in Weaver
+- As built: [0038](decisions/0038-scrape-weaver.md)
+- **Done when** a site linked from Weaver feeds a scheduled importer and a destination, and an OAuth account connected through Weaver sends with a fresh token, with no password, session or token stored in the hub.
 
 ## Later (unordered)
 
@@ -158,5 +170,5 @@ Each phase aims at the shortest path to daily use, not completeness.
 - n8n sidecar
 - Off-site (S3) export target; paged API importer sources
 - Mirror and index integrated apps into the hub for unified search
-- Local daemon for jobs that need home LAN or local files (the bridge is a start: [0032](decisions/0032-local-bridge.md))
+- Local daemon for jobs that need home LAN or local files (Scrape Weaver's bridge is a start: [0038](decisions/0038-scrape-weaver.md))
 - Far future: shareable **packs** (types, routes, rules, mappings, importers, ScrapeLoom definitions)

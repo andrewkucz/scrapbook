@@ -294,7 +294,7 @@ export function EnricherEditor({
           </div>
           <p className="text-muted-foreground text-xs">
             {kind === "site"
-              ? "A login account of the website; its session is used."
+              ? "A login of the website, linked from Scrape Weaver; the capability runs there as it."
               : (credential?.help ??
                 (provider ? (
                   <>
@@ -535,7 +535,8 @@ export function EnricherTestPanel({ enricher }: { enricher: Enricher }) {
 /** Picks a website (by its key) with active capabilities, for a `site` enricher. */
 function SitePicker({ value, onChange }: { value: string; onChange: (provider: string) => void }) {
   const sites = useQuery(orpc.sites.list.queryOptions({ input: {} }));
-  const usable = sites.data?.filter((s) => s.capabilities.active > 0 || s.provider === value) ?? [];
+  const usable =
+    sites.data?.filter((s) => (s.live?.capabilities ?? 0) > 0 || s.provider === value) ?? [];
   return (
     <NativeSelect
       id="enricher-provider"
@@ -561,7 +562,7 @@ function SiteConfigHelp({ provider }: { provider: string }) {
     ...orpc.sites.capabilities.queryOptions({ input: { id: site?.id ?? "" } }),
     enabled: !!site,
   });
-  const reads = (capabilities.data ?? []).filter((c) => c.active && c.effect === "read");
+  const reads = (capabilities.data ?? []).filter((c) => c.effect === "read");
   return (
     <div className="text-muted-foreground grid gap-1 text-xs">
       <p>

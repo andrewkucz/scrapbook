@@ -2,7 +2,6 @@ import { implement, ORPCError } from "@orpc/server";
 import { WORKSPACE_COOKIE, WORKSPACE_HEADER, contract } from "@scrapbook/contract";
 import {
   DEFAULT_CLASSIFIER_MODEL,
-  DEFAULT_SITES_MODEL,
   createTrigger,
   deleteTrigger,
   fireTriggers,
@@ -87,9 +86,11 @@ import {
   deleteAccount,
   deleteConnector,
   deleteDestination,
+  fromWeaverError,
   getConnector,
   getDestination,
   getRun,
+  linkConnection,
   listAccounts,
   listConnectorActions,
   listConnectors,
@@ -147,39 +148,19 @@ import {
   updateTrait,
   updateType,
   updateWorkspace,
-  listBridgeTokens,
-  createBridgeToken,
-  deleteBridgeToken,
-  tryBridge,
   listSites,
+  listWeaverSites,
   getSite,
-  createSite,
-  updateSite,
-  deleteSite,
-  listSiteVersions,
-  saveSiteVersion,
-  activateSiteVersion,
-  deleteSiteVersion,
-  siteAccounts,
-  startSiteRun,
-  proposeSiteDefinition,
-  checkAccountSession,
-  forgetSession,
-  listSiteRuns,
-  getSiteRun,
-  controlSiteRun,
+  linkSite,
+  unlinkSite,
+  siteCapabilities,
+  siteConnections,
+  signInSiteConnection,
+  checkSiteConnection,
   getWorkspaceMap,
-  listSiteCapabilities,
-  saveCapabilityVersion,
-  activateCapabilityVersion,
-  retireCapabilityVersion,
-  deleteCapabilityVersion,
-  testCapabilityVersion,
-  capabilityCurl,
-  proposeSiteCapability,
+  WeaverError,
 } from "@scrapbook/core";
 import type { Workspace } from "@scrapbook/core";
-import { BridgeError } from "@scrapbook/sites/protocol";
 
 import type { RequestContext } from "./context";
 import { FeedbackError, fileFeedbackIssue } from "./feedback";
@@ -190,15 +171,13 @@ const os = implement(contract).$context<RequestContext>();
 const base = os.use(async ({ next }) => {
   try {
     return await next();
-  } catch (e) {
+  } catch (caught) {
+    // Scrape Weaver's errors that reach here become the hub's own (ADR 0038).
+    const e = caught instanceof WeaverError ? fromWeaverError(caught) : caught;
     if (e instanceof NotFoundError) throw new ORPCError("NOT_FOUND", { message: e.message });
     if (e instanceof ConflictError) throw new ORPCError("CONFLICT", { message: e.message });
     if (e instanceof ValidationError) {
       throw new ORPCError("BAD_REQUEST", { message: e.message, data: { issues: e.issues } });
-    }
-    // The bridge answered with an error (page didn't load, blocked domain, timed out).
-    if (e instanceof BridgeError) {
-      throw new ORPCError("BAD_GATEWAY", { message: e.message, data: { code: e.code } });
     }
     throw e;
   }
@@ -241,22 +220,23 @@ const toWorkspace = (w: Workspace) => ({
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
+/** Website capabilities and Weaver accounts (ADR 0038) need Scrape Weaver wherever they're used. */
+const weaverDeps = (context: RequestContext) => ({ weaver: context.weaver });
 const enrichDeps = (context: RequestContext) => ({
   box: context.box,
   fetch: context.webFetch,
-  bridges: context.bridges,
+  weaver: context.weaver,
 });
 const importDeps = (context: RequestContext) => ({
   box: context.box,
   jobs: context.jobs,
   fetch: context.webFetch,
-  bridges: context.bridges,
+  weaver: context.weaver,
 });
-/** Site capabilities (ADR 0035): the session's box, the bridge for browser ones, web fetch. */
-const capabilityDeps = (context: RequestContext) => ({
+const sendDeps = (context: RequestContext) => ({
   box: context.box,
-  bridges: context.bridges,
-  fetch: context.webFetch,
+  jobs: context.jobs,
+  weaver: context.weaver,
 });
 
 /** What the inbox needs from the request: job runtime, credentials box, LLM, web fetch. */
@@ -265,6 +245,7 @@ const inboxDeps = (context: RequestContext) => ({
   jobs: context.jobs,
   llm: context.llm,
   webFetch: context.webFetch,
+  weaver: context.weaver,
 });
 
 export const router = os.router({
@@ -309,8 +290,8 @@ export const router = os.router({
         ai: {
           configured: !!context.llm,
           model: context.classifierModel ?? DEFAULT_CLASSIFIER_MODEL,
-          sitesModel: context.sitesModel ?? DEFAULT_SITES_MODEL,
         },
+        weaver: { configured: !!context.weaver, url: context.weaver?.url ?? null },
       };
     }),
   },
@@ -436,9 +417,11 @@ export const router = os.router({
     }),
   },
   connectors: {
-    list: scoped.connectors.list.handler(({ context }) => listConnectors(context.scope)),
+    list: scoped.connectors.list.handler(({ context }) =>
+      listConnectors(context.scope, context.weaver),
+    ),
     get: scoped.connectors.get.handler(({ input, context }) =>
-      getConnector(context.scope, input.id),
+      getConnector(context.scope, input.id, context.weaver),
     ),
     create: scoped.connectors.create.handler(({ input, context }) =>
       createConnector(context.scope, input),
@@ -453,11 +436,11 @@ export const router = os.router({
       ok: await deleteConnector(context.scope, input.id),
     })),
     setOAuth: scoped.connectors.setOAuth.handler(async ({ input, context }) => {
-      await setConnectorOAuth(context.scope, context.box, input.id, input.oauth);
-      return getConnector(context.scope, input.id);
+      await setConnectorOAuth(context.scope, context.weaver, input.id, input.oauth);
+      return getConnector(context.scope, input.id, context.weaver);
     }),
     actions: scoped.connectors.actions.handler(({ input, context }) =>
-      listConnectorActions(context.scope, input.id),
+      listConnectorActions(context.scope, input.id, weaverDeps(context)),
     ),
   },
   accounts: {
@@ -470,8 +453,11 @@ export const router = os.router({
     update: scoped.accounts.update.handler(({ input: { id, ...input }, context }) =>
       updateAccount(context.scope, context.box, id, input),
     ),
+    link: scoped.accounts.link.handler(({ input, context }) =>
+      linkConnection(context.scope, context.box, context.weaver, input),
+    ),
     startOAuth: scoped.accounts.startOAuth.handler(({ input, context }) =>
-      startOAuth(context.scope, context.box, {
+      startOAuth(context.scope, context.box, context.weaver, {
         ...input,
         userId: context.user.id,
         appUrl: context.appUrl,
@@ -483,38 +469,38 @@ export const router = os.router({
   },
   destinations: {
     list: scoped.destinations.list.handler(({ input, context }) =>
-      listDestinations(context.scope, input),
+      listDestinations(context.scope, input, weaverDeps(context)),
     ),
     get: scoped.destinations.get.handler(({ input, context }) =>
-      getDestination(context.scope, input.id),
+      getDestination(context.scope, input.id, weaverDeps(context)),
     ),
     create: scoped.destinations.create.handler(({ input, context }) =>
-      createDestination(context.scope, input),
+      createDestination(context.scope, input, weaverDeps(context)),
     ),
     update: scoped.destinations.update.handler(({ input: { id, ...input }, context }) =>
-      updateDestination(context.scope, id, input),
+      updateDestination(context.scope, id, input, weaverDeps(context)),
     ),
     delete: scoped.destinations.delete.handler(async ({ input, context }) => ({
       ok: await deleteDestination(context.scope, input.id),
     })),
     suggestMapping: scoped.destinations.suggestMapping.handler(async ({ input, context }) => ({
-      mapping: await suggestMapping(context.scope, input.actionId),
+      mapping: await suggestMapping(context.scope, input.actionId, weaverDeps(context)),
     })),
     preview: scoped.destinations.preview.handler(({ input, context }) =>
-      previewMapping(context.scope, input),
+      previewMapping(context.scope, input, weaverDeps(context)),
     ),
     curl: scoped.destinations.curl.handler(({ input, context }) =>
-      renderCurl(context.scope, input, { box: context.box, bridges: context.bridges }),
+      renderCurl(context.scope, input, { box: context.box, weaver: context.weaver }),
     ),
     send: scoped.destinations.send.handler(({ input, context }) =>
-      sendToDestination(context.scope, input, { box: context.box, jobs: context.jobs }),
+      sendToDestination(context.scope, input, sendDeps(context)),
     ),
   },
   runs: {
     list: scoped.runs.list.handler(({ input, context }) => listRuns(context.scope, input)),
     get: scoped.runs.get.handler(({ input, context }) => getRun(context.scope, input.id)),
     retry: scoped.runs.retry.handler(({ input, context }) =>
-      retryRun(context.scope, input.id, { box: context.box, jobs: context.jobs }),
+      retryRun(context.scope, input.id, sendDeps(context)),
     ),
   },
   routes: {
@@ -616,10 +602,10 @@ export const router = os.router({
     ),
     get: scoped.enrichers.get.handler(({ input, context }) => getEnricher(context.scope, input.id)),
     create: scoped.enrichers.create.handler(({ input, context }) =>
-      createEnricher(context.scope, input),
+      createEnricher(context.scope, input, weaverDeps(context)),
     ),
     update: scoped.enrichers.update.handler(({ input: { id, ...input }, context }) =>
-      updateEnricher(context.scope, id, input),
+      updateEnricher(context.scope, id, input, weaverDeps(context)),
     ),
     delete: scoped.enrichers.delete.handler(async ({ input, context }) => ({
       ok: await deleteEnricher(context.scope, input.id),
@@ -648,10 +634,10 @@ export const router = os.router({
     list: scoped.importers.list.handler(({ context }) => listImporters(context.scope)),
     get: scoped.importers.get.handler(({ input, context }) => getImporter(context.scope, input.id)),
     create: scoped.importers.create.handler(({ input, context }) =>
-      createImporter(context.scope, input),
+      createImporter(context.scope, input, importDeps(context)),
     ),
     update: scoped.importers.update.handler(({ input: { id, ...input }, context }) =>
-      updateImporter(context.scope, id, input),
+      updateImporter(context.scope, id, input, importDeps(context)),
     ),
     delete: scoped.importers.delete.handler(async ({ input, context }) => ({
       ok: await deleteImporter(context.scope, input.id),
@@ -708,152 +694,31 @@ export const router = os.router({
       ok: await deleteAgentToken(context.scope, input.id),
     })),
   },
-  bridge: {
-    status: scoped.bridge.status.handler(({ context }) =>
-      context.bridges.status(context.scope.workspaceId),
-    ),
-    tokens: scoped.bridge.tokens.handler(({ context }) => listBridgeTokens(context.scope)),
-    createToken: scoped.bridge.createToken.handler(({ input, context }) =>
-      createBridgeToken(context.scope, context.user.id, input),
-    ),
-    deleteToken: scoped.bridge.deleteToken.handler(async ({ input, context }) => ({
-      ok: await deleteBridgeToken(context.scope, input.id, context.bridges),
-    })),
-    try: scoped.bridge.try.handler(({ input, context }) =>
-      tryBridge(context.bridges, context.scope.workspaceId, input.url),
-    ),
-  },
   sites: {
-    list: scoped.sites.list.handler(({ context }) => listSites(context.scope)),
-    get: scoped.sites.get.handler(({ input, context }) => getSite(context.scope, input.id)),
-    create: scoped.sites.create.handler(({ input, context }) => createSite(context.scope, input)),
-    update: scoped.sites.update.handler(({ input: { id, ...input }, context }) =>
-      updateSite(context.scope, id, input),
+    list: scoped.sites.list.handler(({ context }) => listSites(context.scope, context.weaver)),
+    available: scoped.sites.available.handler(({ context }) =>
+      listWeaverSites(context.scope, context.weaver),
     ),
-    delete: scoped.sites.delete.handler(async ({ input, context }) => ({
-      ok: await deleteSite(context.scope, input.id),
+    get: scoped.sites.get.handler(({ input, context }) =>
+      getSite(context.scope, context.weaver, input.id),
+    ),
+    link: scoped.sites.link.handler(({ input, context }) =>
+      linkSite(context.scope, context.weaver, input),
+    ),
+    unlink: scoped.sites.unlink.handler(async ({ input, context }) => ({
+      ok: await unlinkSite(context.scope, input.id),
     })),
-    versions: scoped.sites.versions.handler(({ input, context }) =>
-      listSiteVersions(context.scope, input.id),
+    capabilities: scoped.sites.capabilities.handler(({ input, context }) =>
+      siteCapabilities(context.scope, context.weaver, input.id),
     ),
-    saveVersion: scoped.sites.saveVersion.handler(({ input, context }) =>
-      saveSiteVersion(context.scope, input.id, {
-        definition: input.definition,
-        note: input.note,
-        source: "manual",
-      }),
-    ),
-    activateVersion: scoped.sites.activateVersion.handler(({ input, context }) =>
-      activateSiteVersion(context.scope, input.id, input.versionId, { force: input.force }),
-    ),
-    deleteVersion: scoped.sites.deleteVersion.handler(async ({ input, context }) => ({
-      ok: await deleteSiteVersion(context.scope, input.id, input.versionId),
-    })),
-    accounts: scoped.sites.accounts.handler(({ input, context }) =>
-      siteAccounts(context.scope, context.box, input.id),
-    ),
-    inspect: scoped.sites.inspect.handler(({ input, context }) =>
-      startSiteRun(
-        context.scope,
-        { siteId: input.id, kind: "inspect", useAi: input.useAi },
-        { jobs: context.jobs, bridges: context.bridges },
-      ),
-    ),
-    propose: scoped.sites.propose.handler(({ input, context }) =>
-      proposeSiteDefinition(
-        context.scope,
-        input.id,
-        { runId: input.runId, versionId: input.versionId },
-        { llm: context.sitesLlm },
-      ),
+    connections: scoped.sites.connections.handler(({ input, context }) =>
+      siteConnections(context.scope, context.box, context.weaver, input.id),
     ),
     signIn: scoped.sites.signIn.handler(({ input, context }) =>
-      startSiteRun(
-        context.scope,
-        {
-          siteId: input.id,
-          kind: "login",
-          accountId: input.accountId,
-          versionId: input.versionId,
-          mode: input.mode,
-        },
-        { jobs: context.jobs, bridges: context.bridges },
-      ),
+      signInSiteConnection(context.scope, context.weaver, input),
     ),
-    checkSession: scoped.sites.checkSession.handler(({ input, context }) =>
-      checkAccountSession(context.scope, input.id, input.accountId, {
-        box: context.box,
-        bridges: context.bridges,
-        fetch: context.webFetch,
-      }),
-    ),
-    forgetSession: scoped.sites.forgetSession.handler(async ({ input, context }) => ({
-      ok: await forgetSession(context.scope, input.id, input.accountId),
-    })),
-    runs: scoped.sites.runs.handler(({ input, context }) => listSiteRuns(context.scope, input.id)),
-    run: scoped.sites.run.handler(({ input, context }) => getSiteRun(context.scope, input.runId)),
-    controlRun: scoped.sites.controlRun.handler(({ input, context }) =>
-      controlSiteRun(context.scope, input.runId, input.action),
-    ),
-    capabilities: scoped.sites.capabilities.handler(({ input, context }) =>
-      listSiteCapabilities(context.scope, input.id),
-    ),
-    saveCapability: scoped.sites.saveCapability.handler(({ input, context }) =>
-      saveCapabilityVersion(context.scope, input.id, {
-        definition: input.definition,
-        note: input.note,
-        source: "manual",
-      }),
-    ),
-    activateCapability: scoped.sites.activateCapability.handler(({ input, context }) =>
-      activateCapabilityVersion(context.scope, input.id, input.versionId, { force: input.force }),
-    ),
-    retireCapability: scoped.sites.retireCapability.handler(({ input, context }) =>
-      retireCapabilityVersion(context.scope, input.id, input.versionId),
-    ),
-    deleteCapability: scoped.sites.deleteCapability.handler(async ({ input, context }) => ({
-      ok: await deleteCapabilityVersion(context.scope, input.id, input.versionId),
-    })),
-    testCapability: scoped.sites.testCapability.handler(({ input, context }) =>
-      testCapabilityVersion(
-        context.scope,
-        {
-          siteId: input.id,
-          versionId: input.versionId,
-          accountId: input.accountId,
-          input: input.input,
-          confirm: input.confirm,
-        },
-        capabilityDeps(context),
-      ),
-    ),
-    capabilityCurl: scoped.sites.capabilityCurl.handler(({ input, context }) =>
-      capabilityCurl(context.scope, {
-        siteId: input.id,
-        versionId: input.versionId,
-        input: input.input,
-      }),
-    ),
-    record: scoped.sites.record.handler(({ input, context }) =>
-      startSiteRun(
-        context.scope,
-        {
-          siteId: input.id,
-          kind: "record",
-          accountId: input.accountId,
-          url: input.url,
-          useAi: input.useAi,
-        },
-        { jobs: context.jobs, bridges: context.bridges },
-      ),
-    ),
-    proposeCapability: scoped.sites.proposeCapability.handler(({ input, context }) =>
-      proposeSiteCapability(
-        context.scope,
-        input.id,
-        { runId: input.runId, versionId: input.versionId },
-        { llm: context.sitesLlm },
-      ),
+    check: scoped.sites.check.handler(({ input, context }) =>
+      checkSiteConnection(context.scope, context.box, context.weaver, input),
     ),
   },
   views: {

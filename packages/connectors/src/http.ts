@@ -4,10 +4,7 @@
  */
 import { createHmac } from "node:crypto";
 
-import { cookieHeaderFor } from "@scrapbook/sites/cookies";
-import { urlInDomains } from "@scrapbook/sites/domains";
-
-import type { ActionContext, ActionResult, Credential } from "./index";
+import type { ActionContext, ActionResult, Credential, FetchLike } from "./index";
 
 /** A fully resolved request: what would go over the wire. */
 export type HttpRequest = {
@@ -31,9 +28,36 @@ export function signBody(secret: string, timestamp: string, body: string): strin
   return createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
 }
 
+/** Lower-cased, without a leading dot or `www.`. */
+export function normalizeDomain(domain: string): string {
+  return domain
+    .trim()
+    .toLowerCase()
+    .replace(/^\.+/, "")
+    .replace(/^www\./, "")
+    .replace(/\.+$/, "");
+}
+
+/** True when `url` is http(s) and its host is one of `domains` or a subdomain of one. */
+export function urlInDomains(url: string, domains: readonly string[]): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+  const host = u.hostname.toLowerCase().replace(/\.+$/, "");
+  return domains.some((d) => {
+    const n = normalizeDomain(d);
+    return n.length > 0 && (host === n || host.endsWith(`.${n}`));
+  });
+}
+
 /**
- * Why a credential can't go to `url`, or null when it can. Site sessions only go to their own
- * domains, so a mistyped importer or destination URL can't leak them (ADR 0033).
+ * Why a credential can't go to `url`, or null when it can. Website sessions only go to their
+ * own domains, so a mistyped importer or destination URL fails here, before Scrape Weaver's
+ * proxy refuses it too (ADR 0038).
  */
 export function credentialRefusal(credential: Credential, url: string): string | null {
   if (credential.type !== "session" || urlInDomains(url, credential.domains)) return null;
@@ -82,15 +106,11 @@ export function applyCredential(credential: Credential, request: HttpRequest): v
       headers.set(SIGNATURE_HEADER, `sha256=${signature}`);
       break;
     }
-    case "session": {
-      const cookie = credential.cookieHeader ?? cookieHeaderFor(credential.cookies, request.url);
-      if (cookie) headers.set("cookie", cookie);
-      for (const [name, value] of Object.entries(credential.headers)) headers.set(name, value);
-      if (credential.userAgent && !headers.has("user-agent")) {
-        headers.set("user-agent", credential.userAgent);
-      }
+    case "session":
+      // Scrape Weaver's proxy adds the session's cookies and headers; only "copy as curl"
+      // shows where they go.
+      if (credential.cookieHeader) headers.set("cookie", credential.cookieHeader);
       break;
-    }
   }
   request.url = url.toString();
 }
@@ -116,16 +136,9 @@ export function placeholderCredential(credential: Credential): Credential {
     case "session":
       return {
         type: "session",
+        connectionId: credential.connectionId,
         domains: credential.domains,
-        ...(credential.userAgent ? { userAgent: credential.userAgent } : {}),
-        cookies: [],
         cookieHeader: "$SESSION_COOKIES",
-        headers: Object.fromEntries(
-          Object.keys(credential.headers).map((name) => [
-            name,
-            `$${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`,
-          ]),
-        ),
       };
   }
 }
@@ -142,18 +155,34 @@ function errorMessage(status: number, statusText: string, body: unknown): string
   return `${status} ${detail || statusText || "Request failed"}`.trim();
 }
 
-/** Sends a request; network errors, 408/425/429 and 5xx are retryable. */
+/**
+ * The fetch a request with `credential` goes through: a website connection's proxy, else
+ * `fallback`. A session without a proxy (a "copy as curl" placeholder) can't be sent.
+ */
+export function fetchFor(credential: Credential, fallback?: FetchLike): FetchLike {
+  if (credential.type === "session") {
+    const proxy = credential.fetch;
+    if (!proxy) throw new Error("This website connection can't send requests from here");
+    return proxy;
+  }
+  return fallback ?? ((input, init) => globalThis.fetch(input, init));
+}
+
+/**
+ * Sends a request; network errors, 408/425/429 and 5xx are retryable. Errors that say whether
+ * they're retryable (Scrape Weaver's: "sign in again" isn't) keep their answer.
+ */
 export async function sendHttp(
   request: HttpRequest,
   ctx: ActionContext,
-  opts: { fetch?: typeof fetch; timeoutMs?: number } = {},
+  opts: { fetch?: FetchLike; timeoutMs?: number } = {},
 ): Promise<ActionResult> {
   const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(opts.timeoutMs ?? 60_000)]);
   const url = new URL(request.url);
   ctx.log(`${request.method} ${url.origin}${url.pathname}`);
   let res: Response;
   try {
-    res = await (opts.fetch ?? fetch)(url, {
+    res = await fetchFor(ctx.credential, opts.fetch)(url.toString(), {
       method: request.method,
       headers: request.headers,
       body: request.body ?? undefined,
@@ -161,7 +190,12 @@ export async function sendHttp(
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return { ok: false, error: `Request failed: ${msg}`, retryable: true };
+    const retryable = (e as { retryable?: unknown }).retryable;
+    return {
+      ok: false,
+      error: `Request failed: ${msg}`,
+      retryable: typeof retryable === "boolean" ? retryable : true,
+    };
   }
   const text = await res.text().catch(() => "");
   let parsed: unknown = text || null;

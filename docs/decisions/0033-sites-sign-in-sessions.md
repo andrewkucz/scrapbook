@@ -1,6 +1,6 @@
 # 0033 — Sites: sign-in definitions, login accounts and sessions
 
-Accepted
+Superseded by [0038](0038-scrape-weaver.md): sites, sign-ins, logins and sessions live in Scrape Weaver.
 
 ## Decision
 

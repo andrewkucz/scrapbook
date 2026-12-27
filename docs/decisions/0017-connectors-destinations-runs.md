@@ -1,6 +1,6 @@
 # 0017 — Connectors, destinations and runs as built
 
-Accepted
+Accepted. The **OAuth** part of Accounts and credentials is superseded by [0038](0038-scrape-weaver.md): the OAuth app and tokens live in Scrape Weaver.
 
 Implements [0009](0009-connector-contract.md) and the account half of [0012](0012-tanstack-start-better-auth-arctic.md) for Phase 2.
 

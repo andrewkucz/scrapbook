@@ -40,8 +40,6 @@ export type WorkspaceExportJson = {
   rules?: Row[];
   views?: Row[];
   connectors?: Row[];
-  siteAuthVersions?: Row[];
-  siteCapabilityVersions?: Row[];
   destinations?: Row[];
   triggers?: Row[];
   importers?: Row[];
@@ -155,8 +153,6 @@ export async function restoreWorkspace(
     data.rules,
     data.views,
     data.connectors,
-    data.siteAuthVersions,
-    data.siteCapabilityVersions,
     data.destinations,
     data.triggers,
     data.importers,
@@ -207,18 +203,6 @@ export async function restoreWorkspace(
       await insertAll(schema.traits, "traits", data.traits);
       await insertAll(schema.typeDefs, "types", data.types);
       await insertAll(schema.connectors, "connectors", data.connectors);
-      await insertAll(
-        schema.siteAuthVersions,
-        "siteAuthVersions",
-        data.siteAuthVersions,
-        (r) => `v${String(r.version)}`,
-      );
-      await insertAll(
-        schema.siteCapabilityVersions,
-        "siteCapabilityVersions",
-        data.siteCapabilityVersions,
-        (r) => `${String(r.key)} v${String(r.version)}`,
-      );
       await insertAll(schema.destinations, "destinations", data.destinations);
       await insertAll(schema.routes, "routes", data.routes && parentsFirst(data.routes));
       await insertAll(schema.rules, "rules", data.rules);

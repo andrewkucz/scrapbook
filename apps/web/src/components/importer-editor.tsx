@@ -514,8 +514,8 @@ function parseInputJson(text: string): Record<string, unknown> | null {
 }
 
 /**
- * A website importer's source (ADR 0035): one of the site's active read capabilities, its
- * input, and the signed-in account it runs as.
+ * A website importer's source (ADR 0038): one of the linked site's active read capabilities in
+ * Scrape Weaver, its input, and the login (account) it runs as.
  */
 function SiteSourceFields({
   site,
@@ -545,8 +545,8 @@ function SiteSourceFields({
     enabled: !!picked,
   });
   const accounts = useQuery(orpc.accounts.list.queryOptions({ input: {} }));
-  const reads = (capabilities.data ?? []).filter((c) => c.active && c.effect === "read");
-  const usable = sites.data?.filter((s) => s.capabilities.active > 0) ?? [];
+  const reads = (capabilities.data ?? []).filter((c) => c.effect === "read");
+  const usable = sites.data?.filter((s) => (s.live?.capabilities ?? 0) > 0) ?? [];
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="grid content-start gap-1">
@@ -566,8 +566,8 @@ function SiteSourceFields({
         </NativeSelect>
         <p className="text-muted-foreground text-xs">
           {sites.data && usable.length === 0
-            ? "No website has an active capability yet: record a task on one first."
-            : "Websites with an active capability."}
+            ? "No linked website has an active capability yet: add one in Scrape Weaver."
+            : "Linked websites with an active capability."}
         </p>
       </div>
       <div className="grid content-start gap-1">
@@ -621,7 +621,7 @@ function SiteSourceFields({
             ))}
         </NativeSelect>
         <p className="text-muted-foreground text-xs">
-          Its session is used; the site's sign-in renews it when it expires.
+          A login linked from Scrape Weaver; it runs there, and Weaver renews its session.
         </p>
       </div>
     </div>

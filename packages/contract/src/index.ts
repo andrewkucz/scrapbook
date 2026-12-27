@@ -142,11 +142,13 @@ const me = {
         user: userSchema,
         workspaces: z.array(workspaceSchema),
         currentWorkspaceId: z.uuid(),
+        /** Whether the LLM is available on this server (OPENROUTER_API_KEY) and the classifier's model (`CLASSIFIER_MODEL`). */
+        ai: z.object({ configured: z.boolean(), model: z.string() }),
         /**
-         * Whether the LLM is available on this server (OPENROUTER_API_KEY), the classifier's
-         * model (`CLASSIFIER_MODEL`) and the model for site drafts (`SITES_MODEL`).
+         * Scrape Weaver (ADR 0038), which websites and OAuth accounts need: whether
+         * `SCRAPE_WEAVER_URL` and `SCRAPE_WEAVER_TOKEN` are set, and its URL.
          */
-        ai: z.object({ configured: z.boolean(), model: z.string(), sitesModel: z.string() }),
+        weaver: z.object({ configured: z.boolean(), url: z.string().nullable() }),
       }),
     ),
 };

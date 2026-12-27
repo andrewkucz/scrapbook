@@ -1,6 +1,6 @@
 # 0035 — Site capabilities
 
-Accepted, as built (Part 2 of the website integration plan; Phase 17). Builds on [0032](0032-local-bridge.md), [0033](0033-sites-sign-in-sessions.md) and [0034](0034-ai-drafts-site-sign-ins.md).
+Superseded by [0038](0038-scrape-weaver.md): capabilities live in Scrape Weaver; the hub runs them as actions through its API.
 
 ## Decision
 

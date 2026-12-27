@@ -36,7 +36,7 @@ export const importSourceSchema = z.object({
     .max(2_000)
     .optional(),
   headers: z.record(z.string(), z.string().max(2_000)).optional(),
-  /** `site` (ADR 0035): the website's key and the read capability run on each run. */
+  /** `site` (ADR 0038): the linked website's key and the read capability run on each run. */
   site: z.string().min(1).max(60).optional(),
   capability: z.string().min(1).max(80).optional(),
   /** The capability's input. */
@@ -50,7 +50,8 @@ export const importerSchema = z.object({
   typeName: z.string().nullable(),
   /**
    * `csv` and `json` import an uploaded file; `api` fetches `source.url` on each run; `site`
-   * runs a website's read capability (`source.site`, `source.capability`) with the account.
+   * runs a linked website's read capability in Scrape Weaver (`source.site`, `source.capability`)
+   * as the account's connection.
    */
   format: importFormatSchema,
   /**

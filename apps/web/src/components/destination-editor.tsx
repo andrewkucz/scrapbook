@@ -84,7 +84,7 @@ export function DestinationEditor({
 
   const connectorList = useQuery(orpc.connectors.list.queryOptions());
   const sites = useQuery(orpc.sites.list.queryOptions({ input: {} }));
-  // Apps are connectors, plus websites with active capabilities (ADR 0035).
+  // Apps are connectors, plus linked websites with active capabilities in Scrape Weaver (ADR 0038).
   const apps: App[] | undefined = connectorList.data && [
     ...connectorList.data.map((c) => ({
       id: c.id,
@@ -97,14 +97,17 @@ export function DestinationEditor({
           : `${c.actionCount} action${c.actionCount === 1 ? "" : "s"}`,
     })),
     ...(sites.data ?? [])
-      .filter((s) => s.capabilities.active > 0)
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        provider: s.provider,
-        site: true,
-        label: `website, ${s.capabilities.active} capabilit${s.capabilities.active === 1 ? "y" : "ies"}`,
-      })),
+      .filter((s) => (s.live?.capabilities ?? 0) > 0)
+      .map((s) => {
+        const n = s.live?.capabilities ?? 0;
+        return {
+          id: s.id,
+          name: s.name,
+          provider: s.provider,
+          site: true,
+          label: `website, ${n} capabilit${n === 1 ? "y" : "ies"}`,
+        };
+      }),
   ];
   const provider = providerOf(actionId);
   const [pickedConnectorId, setConnectorId] = useState<string | null>(null);

@@ -453,7 +453,9 @@ function AccountsCard({ connector }: { connector: Connector }) {
                 <span className="font-medium">{a.label}</span>
                 <span className="text-muted-foreground truncate font-mono text-xs">{a.hint}</span>
               </span>
-              <Badge variant="secondary">{a.credentialType}</Badge>
+              <Badge variant={a.credentialType === "retired" ? "destructive" : "secondary"}>
+                {credentialLabel(a)}
+              </Badge>
               {a.expiresAt && (
                 <span className="text-muted-foreground text-xs">
                   expires {new Date(a.expiresAt).toLocaleString()}
@@ -470,8 +472,9 @@ function AccountsCard({ connector }: { connector: Connector }) {
                 pending={remove.isPending}
                 onConfirm={() => remove.mutate(a)}
               >
-                The stored credential is deleted. Destinations using this account must be changed
-                first.
+                {a.connection
+                  ? "It's unlinked here; Scrape Weaver keeps the connection. Destinations using this account must be changed first."
+                  : "The stored credential is deleted. Destinations using this account must be changed first."}
               </DeleteButton>
             </li>
           ))}
@@ -489,6 +492,15 @@ function AccountsCard({ connector }: { connector: Connector }) {
       )}
     </Card>
   );
+}
+
+/** What kind of credential an account holds; Weaver accounts say they live there (ADR 0038). */
+function credentialLabel(a: Account): string {
+  if (a.credentialType === "weaver") {
+    return a.connection?.kind === "oauth" ? "OAuth · Scrape Weaver" : "login · Scrape Weaver";
+  }
+  if (a.credentialType === "retired") return "retired: connect again";
+  return a.credentialType;
 }
 
 function ActionsCard({ connector }: { connector: Connector }) {

@@ -1,6 +1,6 @@
 # 0034 — AI drafts site sign-ins
 
-Accepted. Amends [0002](0002-ai-is-optional.md).
+Superseded by [0038](0038-scrape-weaver.md): sign-in drafts are Scrape Weaver's, and the hub's only AI is the classifier again ([0002](0002-ai-is-optional.md)).
 
 ## Decision
 
