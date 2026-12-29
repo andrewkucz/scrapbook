@@ -14,6 +14,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
+import { WeaverProblemText, useWeaverProblem } from "@/components/weaver-ready";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/sites/")({
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/_auth/sites/")({
 function SitesIndex() {
   const navigate = Route.useNavigate();
   const { data: sites } = useSuspenseQuery(orpc.sites.list.queryOptions({ input: {} }));
+  const problem = useWeaverProblem();
   // The same problem on every row (Weaver not set up or unreachable) is shown once.
   const shared = sites.length > 0 && sites.every((s) => s.weaverError === sites[0]!.weaverError);
   const sharedError = shared ? sites[0]!.weaverError : null;
@@ -44,10 +46,19 @@ function SitesIndex() {
         use its capabilities in destinations, imports and lookups, and the logins you share as
         accounts. Passwords and sessions stay in Weaver.
       </p>
-      {sharedError && (
+      {/* Weaver not set up or not connected says so even before any site is linked. */}
+      {problem ? (
         <Alert>
-          <AlertDescription>{sharedError}</AlertDescription>
+          <AlertDescription>
+            <WeaverProblemText problem={problem} />
+          </AlertDescription>
         </Alert>
+      ) : (
+        sharedError && (
+          <Alert>
+            <AlertDescription>{sharedError}</AlertDescription>
+          </Alert>
+        )
       )}
       {sites.length === 0 ? (
         <Empty className="border">

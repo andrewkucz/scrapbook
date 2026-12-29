@@ -3,7 +3,7 @@ import { RPCLink } from "@orpc/client/fetch";
 import { createAuth } from "@scrapbook/auth";
 import type { ApiClient } from "@scrapbook/contract";
 import { JobRuntime, SecretBox, systemJobs } from "@scrapbook/core";
-import { FakeWeaver } from "@scrapbook/core/weaver-fake";
+import { FakeWeaver, fakeCapability, fakeConnection, fakeSite } from "@scrapbook/core/weaver-fake";
 import { TEST_DATABASE_URL, createTestDb } from "@scrapbook/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -167,6 +167,113 @@ describe("REST /api/v1", () => {
     });
     expect(off.status).toBe(409);
     expect((await off.json()).message).toMatch(/SCRAPE_WEAVER_URL/);
+  });
+
+  it("says Scrape Weaver isn't set up, without failing, once SCRAPE_WEAVER_URL is gone", async () => {
+    // A workspace that linked a website and its login while the server had Weaver.
+    const fake = new FakeWeaver(box);
+    fake.addSite(
+      fakeSite({
+        id: "site_1",
+        slug: "shelf",
+        name: "Shelf",
+        capabilities: [fakeCapability({ key: "books", name: "List books" })],
+      }),
+    );
+    fake.addConnection(
+      fakeConnection({
+        id: "conn_1",
+        label: "Ann",
+        site: { id: "site_1", slug: "shelf", name: "Shelf" },
+      }),
+    );
+    const withWeaver = createApi({
+      db,
+      auth,
+      jobs,
+      box,
+      appUrl: "http://localhost:3000",
+      llm: null,
+      weaver: fake.server,
+      feedback: null,
+    });
+    const ws = await (
+      await rest("/workspaces", {
+        method: "POST",
+        headers: { "x-api-key": apiKey, "content-type": "application/json" },
+        body: JSON.stringify({ name: "Weaver gone" }),
+      })
+    ).json();
+    const headers = {
+      "x-api-key": apiKey,
+      "x-workspace-id": ws.id,
+      "content-type": "application/json",
+    };
+    const via =
+      (handle: (r: Request) => Promise<Response>) =>
+      async (path: string, init: RequestInit = {}) => {
+        const res = await handle(new Request(`${BASE}/api/v1${path}`, { ...init, headers }));
+        return { status: res.status, body: await res.json() };
+      };
+    const before = via((r) => withWeaver.handleRest(r));
+    const paired = await before("/weaver/pair", { method: "POST", body: "{}" });
+    fake.approve(fake.latestSession()!.id);
+    await before(`/weaver?sessionId=${paired.body.sessionId}`);
+    const added = await before("/accounts/connect", {
+      method: "POST",
+      body: JSON.stringify({ kind: "newSite" }),
+    });
+    fake.approve(fake.latestSession()!.id, ["conn_1"]);
+    const linked = await before(`/accounts/connect/${added.body.sessionId}`);
+    expect(linked.body).toMatchObject({ status: "completed", siteId: expect.any(String) });
+    const siteId: string = linked.body.siteId;
+    const accountId: string = linked.body.accounts[0].id;
+
+    // The same workspace on a server without SCRAPE_WEAVER_URL.
+    const call = via((r) => api.handleRest(r));
+    expect((await call("/me")).body.weaver).toEqual({
+      configured: false,
+      url: null,
+      connected: false,
+    });
+    expect((await call("/weaver")).body).toEqual({
+      configured: false,
+      url: null,
+      grant: null,
+      session: null,
+    });
+    // Lists and pages load, and say why Weaver's side is missing.
+    const sites = await call("/sites");
+    expect(sites.status).toBe(200);
+    expect(sites.body).toMatchObject([
+      { id: siteId, live: null, weaverError: expect.stringContaining("SCRAPE_WEAVER_URL") },
+    ]);
+    const site = await call(`/sites/${siteId}`);
+    expect(site.status).toBe(200);
+    expect(site.body.weaverError).toMatch(/SCRAPE_WEAVER_URL/);
+    for (const path of ["/accounts", "/connectors", "/destinations", "/map"]) {
+      expect((await call(path)).status, path).toBe(200);
+    }
+    expect((await call("/accounts")).body).toMatchObject([
+      { id: accountId, credentialType: "weaver" },
+    ]);
+    // Anything that needs Weaver is a 409 that names the setting, never a 500.
+    const needsWeaver: Array<[string, RequestInit?]> = [
+      [`/sites/${siteId}/connections`],
+      [`/sites/${siteId}/capabilities`],
+      [`/connectors/${siteId}/actions`],
+      ["/weaver/pair", { method: "POST", body: "{}" }],
+      ["/accounts/connect", { method: "POST", body: JSON.stringify({ kind: "newSite" }) }],
+      [
+        "/accounts/connect",
+        { method: "POST", body: JSON.stringify({ kind: "repair", accountId }) },
+      ],
+    ];
+    for (const [path, init] of needsWeaver) {
+      const res = await call(path, init);
+      expect(res.status, path).toBe(409);
+      expect(res.body.message, path).toMatch(/SCRAPE_WEAVER_URL/);
+    }
   });
 
   it("rejects missing and invalid keys with 401", async () => {

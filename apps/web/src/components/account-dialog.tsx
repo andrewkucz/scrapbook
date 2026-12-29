@@ -24,6 +24,7 @@ import {
   generateSecret,
   hmacSecretProblem,
 } from "@/lib/automation";
+import { WeaverProblemText, useWeaverProblem } from "@/components/weaver-ready";
 import { pollConnect, useWeaverSession } from "@/components/weaver-session";
 import { errorMessage } from "@/lib/errors";
 import { type CredentialOption, credentialOptions } from "@/lib/integrations";
@@ -237,6 +238,7 @@ export function AccountDialog({
 }) {
   const queryClient = useQueryClient();
   const weaver = useWeaverSession();
+  const weaverProblem = useWeaverProblem();
   const all = credentialOptions(connector.securitySchemes, connector.kind);
   // An OAuth account's tokens can only be replaced by connecting again.
   const options = account ? all.filter((o) => o.type !== "oauth2") : all;
@@ -308,8 +310,9 @@ export function AccountDialog({
     onError: (e) => setError(errorMessage(e)),
   });
 
-  // OAuth accounts belong to a connector (its spec prefills Weaver's app form).
-  const oauthBlocked = isOAuth && !connector.id;
+  // OAuth accounts belong to a connector (its spec prefills Weaver's app form), and need the
+  // workspace connected to Scrape Weaver.
+  const oauthBlocked = isOAuth && (!connector.id || !!weaverProblem);
   const canSave =
     (isOAuth || !!label.trim()) &&
     !save.isPending &&
@@ -384,9 +387,15 @@ export function AccountDialog({
                   </NativeSelect>
                 </div>
                 <CredentialFields option={option} secrets={secrets} onChange={setSecrets} />
-                {oauthBlocked && (
+                {isOAuth && !connector.id && (
                   <p className="text-xs text-amber-600">
                     Connect OAuth accounts from the app's page.
+                  </p>
+                )}
+                {isOAuth && !!connector.id && weaverProblem && (
+                  <p className="text-xs text-amber-600">
+                    OAuth accounts live in Scrape Weaver.{" "}
+                    <WeaverProblemText problem={weaverProblem} />
                   </p>
                 )}
                 {isOAuth && !oauthBlocked && (

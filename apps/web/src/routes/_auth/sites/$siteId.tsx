@@ -25,6 +25,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { DeleteButton } from "@/components/confirm-dialog";
+import { WeaverProblemText, useWeaverProblem } from "@/components/weaver-ready";
 import { pollConnect, useWeaverSession } from "@/components/weaver-session";
 import { errorMessage } from "@/lib/errors";
 import { connectionStatus } from "@/lib/sites";
@@ -44,6 +45,7 @@ function SitePage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const { data: site } = useSuspenseQuery(orpc.sites.get.queryOptions({ input: { id: siteId } }));
+  const problem = useWeaverProblem();
   const [error, setError] = useState<string | null>(null);
 
   const unlink = useMutation({
@@ -98,10 +100,18 @@ function SitePage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {site.weaverError && (
+      {problem ? (
         <Alert>
-          <AlertDescription>{site.weaverError}</AlertDescription>
+          <AlertDescription>
+            <WeaverProblemText problem={problem} />
+          </AlertDescription>
         </Alert>
+      ) : (
+        site.weaverError && (
+          <Alert>
+            <AlertDescription>{site.weaverError}</AlertDescription>
+          </Alert>
+        )
       )}
       {/* Kept with the alert: a site whose logins aren't shared any more is fixed from here. */}
       <ConnectionsCard site={site} />
@@ -113,8 +123,13 @@ function SitePage() {
 function ConnectionsCard({ site }: { site: Site }) {
   const queryClient = useQueryClient();
   const weaver = useWeaverSession();
+  // Weaver not set up or not connected: the page says so, and nothing here asks it.
+  const off = useWeaverProblem() !== null;
   const input = { id: site.id };
-  const connections = useQuery(orpc.sites.connections.queryOptions({ input }));
+  const connections = useQuery({
+    ...orpc.sites.connections.queryOptions({ input }),
+    enabled: !off,
+  });
   const accounts = useQuery(
     orpc.accounts.list.queryOptions({ input: { provider: site.provider } }),
   );
@@ -168,7 +183,12 @@ function ConnectionsCard({ site }: { site: Site }) {
           session stay in Scrape Weaver.
         </CardDescription>
         <CardAction>
-          <Button size="sm" variant="outline" disabled={add.isPending} onClick={() => add.mutate()}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={off || add.isPending}
+            onClick={() => add.mutate()}
+          >
             <Plus /> Add a login
           </Button>
         </CardAction>
@@ -178,6 +198,11 @@ function ConnectionsCard({ site }: { site: Site }) {
           <Alert variant="destructive">
             <AlertDescription>{errorMessage(connections.error)}</AlertDescription>
           </Alert>
+        )}
+        {off && unshared.length === 0 && (
+          <p className="text-muted-foreground">
+            Its logins are listed from Scrape Weaver, once this workspace can use it.
+          </p>
         )}
         {connections.data?.length === 0 && unshared.length === 0 && (
           <p className="text-muted-foreground">No logins shared with this workspace yet.</p>
@@ -221,7 +246,7 @@ function ConnectionsCard({ site }: { site: Site }) {
                   {c.accountId && (
                     <Button
                       size="sm"
-                      disabled={signIn.isPending}
+                      disabled={off || signIn.isPending}
                       onClick={() => signIn.mutate(c.accountId!)}
                     >
                       <LogIn /> Sign in
@@ -243,7 +268,7 @@ function ConnectionsCard({ site }: { site: Site }) {
               </span>
               <Badge variant="destructive">Removed in Scrape Weaver</Badge>
               <span className="ml-auto">
-                <Button size="sm" disabled={add.isPending} onClick={() => add.mutate()}>
+                <Button size="sm" disabled={off || add.isPending} onClick={() => add.mutate()}>
                   <LogIn /> Connect again
                 </Button>
               </span>

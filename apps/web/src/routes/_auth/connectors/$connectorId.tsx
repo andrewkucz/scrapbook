@@ -28,6 +28,7 @@ import { DeleteButton } from "@/components/confirm-dialog";
 import { ConnectorForm } from "@/components/connector-form";
 import { HealthBadge } from "@/components/integration-badges";
 import { RunsTable } from "@/components/runs-table";
+import { useWeaverProblem } from "@/components/weaver-ready";
 import { pollConnect, useWeaverSession } from "@/components/weaver-session";
 import { SIGNATURE_HEADERS, WEBHOOK_HEADERS, webhookActionId } from "@/lib/automation";
 import { errorMessage } from "@/lib/errors";
@@ -378,6 +379,7 @@ function AccountsCard({ connector }: { connector: Connector }) {
   const [editing, setEditing] = useState<Account | null>(null);
   const [error, setError] = useState<string | null>(null);
   const weaver = useWeaverSession();
+  const weaverOff = useWeaverProblem() !== null;
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: orpc.accounts.key() }),
@@ -463,7 +465,10 @@ function AccountsCard({ connector }: { connector: Connector }) {
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={reconnect.isPending}
+                  disabled={weaverOff || reconnect.isPending}
+                  title={
+                    weaverOff ? "Scrape Weaver isn't available: see Workspace settings" : undefined
+                  }
                   onClick={() => reconnect.mutate(a)}
                 >
                   {a.credentialType === "removed" ? "Connect again" : "Reconnect"}

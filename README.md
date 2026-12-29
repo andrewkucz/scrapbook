@@ -150,7 +150,7 @@ Types copy a trait's fields when they're created, and editing a trait never chan
 | `vp test`                              | Unit + integration tests (they start their own Postgres)         |
 | `pnpm db:generate` / `pnpm db:migrate` | Generate a migration from the Drizzle schema / apply migrations  |
 | `pnpm auth:generate`                   | Regenerate Better Auth tables (then re-apply the `auth_` prefix) |
-| `docker compose up -d --build`         | Full stack (web + Postgres), as deployed with Dokploy            |
+| `docker compose up -d --build`         | Full stack (web + Postgres), as Dokploy deploys it               |
 
 Job handlers are registered when the dev server boots, so restart `pnpm dev` after changing a job's code.
 
@@ -158,11 +158,11 @@ Integration tests need no running database: `vp test` starts a throwaway Postgre
 
 ## Environment
 
-Each app declares its environment in `.env.schema` ([varlock](https://varlock.dev)); `src/env.ts` is generated from it on install (`pnpm env:generate`). See [docs/index.md](docs/index.md#environment) for the variables. Secrets go in ignored `.env` files locally and in the Dokploy project environment in production.
+Each app declares its environment in `.env.schema` ([varlock](https://varlock.dev)); `src/env.ts` is generated from it on install (`pnpm env:generate`). See [docs/index.md](docs/index.md#environment) for the variables. Locally, secrets go in ignored `.env` files. Production's env lives in the akvps repo (`../akvps`): names and plain values in `services/andrewkucz/scrapbook.yaml`, secret values in Infisical.
 
 ## Deploy
 
-`docker-compose.yml` is ready for Dokploy (web + Postgres). Production runs at `https://scrapbook.akucz.com`. Set `BETTER_AUTH_URL=https://scrapbook.akucz.com`, `BETTER_AUTH_SECRET`, `SECRETS_MASTER_KEY`, `SIGNUP_ALLOWED_EMAILS` and `POSTGRES_PASSWORD` in the environment; the defaults in the file are for local use only.
+Production runs at `https://scrapbook.akucz.com`: Dokploy builds `docker-compose.yml` (web + Postgres) on every push to `main`. Set its env in akvps, not in Dokploy's UI: plain values such as `BETTER_AUTH_URL=https://scrapbook.akucz.com` and `SCRAPE_WEAVER_URL` in `services/andrewkucz/scrapbook.yaml`, and secrets such as `BETTER_AUTH_SECRET`, `SECRETS_MASTER_KEY`, `SIGNUP_ALLOWED_EMAILS` and `POSTGRES_PASSWORD` in Infisical. The defaults in the compose file are for local use only.
 
 ## License
 

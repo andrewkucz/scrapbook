@@ -5,7 +5,7 @@ Accepted. Supersedes the **config**, **OAuth apps** and **linking** parts of [00
 ## Decision
 
 - **Scrape Weaver is an external service.** Every step a person takes happens on Weaver's own pages: connecting an OAuth account, picking or adding a website and its logins, and signing in again. Weaver doesn't need to know the hub's URL: there are no redirects back and no return origins. The hub starts a **connect session**, sends the person to its `url` (with a short `code` to compare), and **long-polls** it (`connectSessions.get(id, {wait})`, up to 15 s a poll).
-- **Config:** only `SCRAPE_WEAVER_URL`. `SCRAPE_WEAVER_TOKEN` is gone. Without the URL, `createWeaverServer` returns null and anything that needs Weaver fails with a `ConflictError` that names it.
+- **Config:** only `SCRAPE_WEAVER_URL`. `SCRAPE_WEAVER_TOKEN` is gone. Without the URL, `createWeaverServer` returns null and anything that needs Weaver fails with a `ConflictError` that names it. Pages read `me.weaver` and say so before anything is clicked: Workspace settings, Websites, a website's logins, and a connector's OAuth accounts (their Weaver buttons are disabled). Lists still load.
 - **Pairing: one grant per workspace.** Workspace settings › Scrape Weaver › Connect calls `weaver.pair`.
   - It creates a session without a token (`client: {name: "scrapbook", detail: <workspace name>}`). Weaver shows the person who is asking, marked unverified, and the code.
   - Once the person allows it, the next poll carries a **scoped token** (`swk_`). Weaver sends it once. The hub seals it into the workspace's **grant**: an `accounts` row with `provider = 'scrape-weaver'` and `{type: "bearer", token}`. The grant's `label` is the Weaver user's email ("Connected as …").
@@ -55,7 +55,10 @@ Accepted. Supersedes the **config**, **OAuth apps** and **linking** parts of [00
   The migration clears `config.oauth` (keeping its `weaverAppId` as `config.weaverAppId`) and marks the old `weaver` accounts `removed`. They aren't deleted: destinations restrict the delete, and connecting again revives them.
 
 - **The migration is one-way.** It drops `config.oauth` and turns `weaver` accounts into `removed`. Going back to 0038's code needs a forward fix (a migration that restores what that code expects), not a rollback.
-- **Ops, once deployed:** revoke the old full-access `SCRAPE_WEAVER_TOKEN` in Scrape Weaver (Settings › API tokens) and remove it from Dokploy. Nothing reads it any more, and it can reach the whole Weaver account. Then pair each workspace (Workspace settings › Scrape Weaver) and connect its accounts again.
+- **Ops, once deployed:**
+  - `SCRAPE_WEAVER_URL` is a plain value in the akvps repo (`services/andrewkucz/scrapbook.yaml`), not an Infisical secret. `SCRAPE_WEAVER_TOKEN` was never set there, so there's nothing to remove.
+  - If Scrape Weaver still has an old full-access API token made for the hub (Settings › API tokens), revoke it. Nothing reads it any more, and it can reach the whole Weaver account.
+  - Then pair each workspace (Workspace settings › Scrape Weaver) and connect its accounts again.
 
 - **`@scrapeloom/client` 2.0** adds `connectSessions`, `grant` and `me().token.scope`. It's pinned in the catalog at 2.0.0, with `@scrapeloom/core` and `@scrapeloom/definitions`, each with a `minimumReleaseAgeExclude` entry ([0015](0015-deployment-access-scrapeloom.md)).
 

@@ -1,6 +1,7 @@
 # Local dev: `pnpm db:start` runs only Postgres (host port 5436).
 # Full stack / Dokploy: `docker compose up -d --build`. Set real secrets in the environment
-# (Dokploy: project env). The defaults below are for local use only.
+# (production: the akvps repo, `services/andrewkucz/scrapbook.yaml` plus Infisical). The
+# defaults below are for local use only.
 name: scrapbook
 
 services:
