@@ -36,7 +36,7 @@ import { createRecord, updateRecord } from "./records";
 import { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
 import { checkReadCapabilities, runSiteCapability, siteForProvider } from "./sites";
-import type { Weaver } from "./weaver";
+import type { WeaverServer } from "./weaver";
 
 export const IMPORT_JOB = "importers.run";
 export const SCHEDULED_IMPORTS_JOB = "importers.scheduled";
@@ -51,7 +51,7 @@ export type ImportDeps = {
   jobs?: JobRuntime;
   box?: SecretBox;
   fetch?: FetchFn;
-  weaver?: Weaver | null;
+  weaver?: WeaverServer | null;
 };
 const MAX_ROWS = 20_000;
 const MAX_ERRORS = 50;

@@ -27,8 +27,8 @@ import { ActionList } from "@/components/action-list";
 import { DeleteButton } from "@/components/confirm-dialog";
 import { ConnectorForm } from "@/components/connector-form";
 import { HealthBadge } from "@/components/integration-badges";
-import { OAuthAppForm } from "@/components/oauth-app-form";
 import { RunsTable } from "@/components/runs-table";
+import { pollConnect, useWeaverSession } from "@/components/weaver-session";
 import { SIGNATURE_HEADERS, WEBHOOK_HEADERS, webhookActionId } from "@/lib/automation";
 import { errorMessage } from "@/lib/errors";
 import { formatDuration, isPending, pollWhilePending } from "@/lib/integrations";
@@ -37,10 +37,6 @@ import { client, orpc } from "@/utils/orpc";
 const RECENT_RUNS = 10;
 
 export const Route = createFileRoute("/_auth/connectors/$connectorId")({
-  // Set by the OAuth callback after an account was connected.
-  validateSearch: (s: Record<string, unknown>): { connected?: string } => ({
-    connected: typeof s.connected === "string" && s.connected ? s.connected : undefined,
-  }),
   loader: async ({ context, params }) => {
     const connector = await context.queryClient.ensureQueryData(
       orpc.connectors.get.queryOptions({ input: { id: params.connectorId } }),
@@ -63,7 +59,6 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "ne
 
 function ConnectorPage() {
   const { connectorId } = Route.useParams();
-  const { connected } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const { data: connector } = useSuspenseQuery(
@@ -71,12 +66,6 @@ function ConnectorPage() {
   );
   const [editing, setEditing] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!connected) return;
-    toast.success("Account connected");
-    void navigate({ search: {}, replace: true });
-  }, [connected, navigate]);
 
   const reload = useMutation({
     mutationFn: () => client.connectors.reload({ id: connectorId }),
@@ -102,8 +91,6 @@ function ConnectorPage() {
     },
     onError: (e) => setDeleteError(errorMessage(e)),
   });
-
-  const hasOAuthScheme = connector.securitySchemes.some((s) => s.credential?.type === "oauth2");
 
   return (
     <div className="mx-auto grid w-full max-w-5xl content-start gap-4 p-4">
@@ -161,20 +148,6 @@ function ConnectorPage() {
 
       <RecentRuns connector={connector} />
       <AccountsCard connector={connector} />
-
-      {(hasOAuthScheme || connector.oauth) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>OAuth app</CardTitle>
-            <CardDescription>
-              Needed to connect OAuth accounts. The client secret is stored encrypted.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <OAuthAppForm key={connector.updatedAt} connector={connector} />
-          </CardContent>
-        </Card>
-      )}
 
       <ActionsCard connector={connector} />
     </div>
@@ -404,6 +377,22 @@ function AccountsCard({ connector }: { connector: Connector }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const weaver = useWeaverSession();
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: orpc.accounts.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.connectors.key() }),
+    ]);
+  // Authorize an OAuth account again, or connect a removed one again, on Weaver's page.
+  const reconnect = useMutation({
+    mutationFn: (account: Account) =>
+      weaver.start(
+        () => client.accounts.connect({ kind: "repair", accountId: account.id }),
+        pollConnect,
+        refresh,
+      ),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
 
   const remove = useMutation({
     mutationFn: (account: Account) => client.accounts.delete({ id: account.id }),
@@ -453,7 +442,13 @@ function AccountsCard({ connector }: { connector: Connector }) {
                 <span className="font-medium">{a.label}</span>
                 <span className="text-muted-foreground truncate font-mono text-xs">{a.hint}</span>
               </span>
-              <Badge variant={a.credentialType === "retired" ? "destructive" : "secondary"}>
+              <Badge
+                variant={
+                  a.credentialType === "retired" || a.credentialType === "removed"
+                    ? "destructive"
+                    : "secondary"
+                }
+              >
                 {credentialLabel(a)}
               </Badge>
               {a.expiresAt && (
@@ -464,6 +459,16 @@ function AccountsCard({ connector }: { connector: Connector }) {
               <span className="text-muted-foreground ml-auto text-xs">
                 {a.destinationCount} destination{a.destinationCount === 1 ? "" : "s"}
               </span>
+              {a.connection && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={reconnect.isPending}
+                  onClick={() => reconnect.mutate(a)}
+                >
+                  {a.credentialType === "removed" ? "Connect again" : "Reconnect"}
+                </Button>
+              )}
               <Button size="sm" variant="outline" onClick={() => setEditing(a)}>
                 Edit
               </Button>
@@ -473,13 +478,14 @@ function AccountsCard({ connector }: { connector: Connector }) {
                 onConfirm={() => remove.mutate(a)}
               >
                 {a.connection
-                  ? "It's unlinked here; Scrape Weaver keeps the connection. Destinations using this account must be changed first."
+                  ? "It's unlinked here and no longer shared with this workspace; Scrape Weaver keeps the connection. Destinations using this account must be changed first."
                   : "The stored credential is deleted. Destinations using this account must be changed first."}
               </DeleteButton>
             </li>
           ))}
         </ul>
       </CardContent>
+      {weaver.dialog}
       <AccountDialog connector={connector} open={adding} onOpenChange={setAdding} />
       {editing && (
         <AccountDialog
@@ -499,6 +505,7 @@ function credentialLabel(a: Account): string {
   if (a.credentialType === "weaver") {
     return a.connection?.kind === "oauth" ? "OAuth · Scrape Weaver" : "login · Scrape Weaver";
   }
+  if (a.credentialType === "removed") return "removed in Scrape Weaver";
   if (a.credentialType === "retired") return "retired: connect again";
   return a.credentialType;
 }

@@ -196,7 +196,12 @@ export const accounts = pgTable(
     label: text("label").notNull(),
     /**
      * Credential discriminator: `apiKey`, `bearer`, `basic`, `hmac`, `weaver` (a Scrape Weaver
-     * connection, ADR 0038) or `retired` (a login or OAuth account from before 0038).
+     * connection, ADR 0038), `removed` (a Weaver connection that Weaver no longer shares with
+     * this workspace), `revoked` (the workspace's Weaver grant after Weaver turned its token
+     * away, ADR 0039) or `retired` (a login or OAuth account from before 0038).
+     *
+     * The workspace's Scrape Weaver grant is the account with provider `scrape-weaver` (ADR
+     * 0039): a scoped `swk_` token, read only through `WeaverGrantResolver`.
      */
     credentialType: text("credential_type").notNull(),
     /** AES-256-GCM ciphertext of the credential JSON. Never returned by the API. */
@@ -711,4 +716,45 @@ export const digests = pgTable(
     ...timestamps(),
   },
   (t) => [index("digests_ws_idx").on(t.workspaceId)],
+);
+
+/**
+ * Scrape Weaver connect sessions in progress (ADR 0039): pairing the workspace with a Weaver
+ * account, or connecting, picking or repairing accounts there. The person acts on Weaver's
+ * page; the hub polls the session and, once it completes, stores the grant or links the
+ * connections as accounts in this row's workspace.
+ */
+export const weaverSessions = pgTable(
+  "weaver_sessions",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** `pair` (made without a token) or `connect` (made with the workspace's grant). */
+    purpose: text("purpose").notNull(),
+    /** The session's id in Scrape Weaver. */
+    weaverSessionId: text("weaver_session_id").notNull(),
+    /** Pairing: the sealed poll token (`swp_…`). Wiped once the session settles. */
+    pollToken: text("poll_token"),
+    /** The grant a connect session was made with: only that token can read it. */
+    grantId: uuid("grant_id"),
+    /** What the result is for: `{kind, connectorId?, accountId?, siteId?, label?}`. */
+    target: jsonb("target").$type<Record<string, unknown>>().notNull().default({}),
+    /** The last status seen: Weaver's (`pending`, `working`, `waiting`, …). */
+    status: text("status").notNull(),
+    /** Weaver's page for the person. */
+    url: text("url").notNull(),
+    /** Shown on both sides, so the person can tell the request is theirs. */
+    code: text("code").notNull(),
+    waitingFor: text("waiting_for"),
+    error: text("error"),
+    /** Once completed: `{accountIds, siteId, user}`. */
+    result: jsonb("result").$type<Record<string, unknown>>(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [index("weaver_sessions_ws_idx").on(t.workspaceId, t.createdAt)],
 );

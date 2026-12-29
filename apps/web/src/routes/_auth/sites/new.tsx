@@ -7,50 +7,80 @@ import {
   CardHeader,
   CardTitle,
 } from "@scrapbook/ui/components/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@scrapbook/ui/components/empty";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Input } from "@scrapbook/ui/components/input";
+import { Label } from "@scrapbook/ui/components/label";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { pollConnect, useWeaverSession } from "@/components/weaver-session";
 import { errorMessage } from "@/lib/errors";
 import { client, orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/sites/new")({
-  loader: ({ context }) =>
-    context.queryClient.ensureQueryData(orpc.sites.available.queryOptions({ input: {} })),
-  component: LinkSite,
+  component: AddSite,
 });
 
-/** Picks a Scrape Weaver site to link to this workspace (ADR 0038). */
-function LinkSite() {
+/**
+ * Adds a website (ADR 0039): it continues on Scrape Weaver's page, where the person picks or
+ * adds the site and its logins (passwords are typed there) and can sign in. The site is linked
+ * here once a login is shared with the workspace.
+ */
+function AddSite() {
+  const { me } = Route.useRouteContext();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
-  const { data } = useSuspenseQuery(orpc.sites.available.queryOptions({ input: {} }));
-  const [error, setError] = useState<string | null>(null);
+  const weaver = useWeaverSession();
+  const [name, setName] = useState("");
+  const [startUrl, setStartUrl] = useState("");
 
-  const link = useMutation({
-    mutationFn: (weaverSite: string) => client.sites.link({ weaverSite }),
-    onMutate: () => setError(null),
-    onSuccess: async (site) => {
-      toast.success(`Linked ${site.name}`);
-      await queryClient.invalidateQueries({ queryKey: orpc.sites.key() });
-      await queryClient.invalidateQueries({ queryKey: orpc.connectors.key() });
-      await navigate({ to: "/sites/$siteId", params: { siteId: site.id } });
-    },
-    onError: (e) => setError(errorMessage(e)),
+  const add = useMutation({
+    mutationFn: () =>
+      weaver.start(
+        () =>
+          client.accounts.connect({
+            kind: "newSite",
+            name: name.trim() || undefined,
+            startUrl: startUrl.trim() || undefined,
+          }),
+        pollConnect,
+        async (session) => {
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: orpc.sites.key() }),
+            queryClient.invalidateQueries({ queryKey: orpc.accounts.key() }),
+          ]);
+          if (session.siteId) {
+            toast.success("Website added");
+            await navigate({ to: "/sites/$siteId", params: { siteId: session.siteId } });
+          }
+        },
+      ),
+    onError: (e) => toast.error(errorMessage(e)),
   });
 
-  if (!data.configured) {
+  if (!me.weaver.configured || !me.weaver.connected) {
     return (
       <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
-        <h1 className="text-2xl font-semibold">Link a website</h1>
+        <h1 className="text-2xl font-semibold">Add a website</h1>
         <Alert>
-          <AlertTitle>Scrape Weaver isn't set up</AlertTitle>
+          <AlertTitle>
+            {me.weaver.configured ? "Connect Scrape Weaver first" : "Scrape Weaver isn't set up"}
+          </AlertTitle>
           <AlertDescription>
-            Websites live in Scrape Weaver. Set <code>SCRAPE_WEAVER_URL</code> and{" "}
-            <code>SCRAPE_WEAVER_TOKEN</code> (an API token made in Scrape Weaver) on the server.
+            {me.weaver.configured ? (
+              <>
+                Websites live in Scrape Weaver. Connect this workspace to it in{" "}
+                <Link to="/settings/workspace" className="underline">
+                  Workspace settings
+                </Link>
+                .
+              </>
+            ) : (
+              <>
+                Websites live in Scrape Weaver. Set <code>SCRAPE_WEAVER_URL</code> on the server.
+              </>
+            )}
           </AlertDescription>
         </Alert>
       </div>
@@ -59,67 +89,54 @@ function LinkSite() {
 
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
-      <h1 className="text-2xl font-semibold">Link a website</h1>
-      <p className="text-muted-foreground text-sm">
-        Add a site, its sign-in and its logins in{" "}
-        <a href={data.url ?? undefined} target="_blank" rel="noreferrer" className="underline">
-          Scrape Weaver
-        </a>
-        , then link it here. Its key here is its slug.
-      </p>
-      {error && (
-        <Alert variant="destructive">
-          <AlertTitle>Not linked</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {data.sites.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>No sites in Scrape Weaver yet</EmptyTitle>
-            <EmptyDescription>
-              <a href={data.url ?? undefined} target="_blank" rel="noreferrer">
-                Add one there
-              </a>
-              , then come back.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        data.sites.map((s) => (
-          <Card key={s.id}>
-            <CardHeader>
-              <CardTitle>{s.name}</CardTitle>
-              <CardDescription className="break-all">
-                {s.domains.join(", ")} · {s.capabilities} capabilit
-                {s.capabilities === 1 ? "y" : "ies"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap items-center gap-2">
-              <code className="text-muted-foreground text-xs">{s.slug}</code>
-              <a
-                href={s.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-muted-foreground inline-flex items-center gap-1 text-xs underline"
-              >
-                Open in Scrape Weaver <ExternalLink className="size-3" />
-              </a>
-              <span className="ml-auto">
-                {s.linkedId ? (
-                  <Link to="/sites/$siteId" params={{ siteId: s.linkedId }}>
-                    Linked
-                  </Link>
-                ) : (
-                  <Button disabled={link.isPending} onClick={() => link.mutate(s.id)}>
-                    Link
-                  </Button>
-                )}
-              </span>
-            </CardContent>
-          </Card>
-        ))
-      )}
+      <h1 className="text-2xl font-semibold">Add a website</h1>
+      <Card>
+        <CardHeader>
+          <CardTitle>Continue in Scrape Weaver</CardTitle>
+          <CardDescription>
+            Pick a site you already have there, or add it, with its logins. Passwords are typed into
+            Scrape Weaver only. The logins you share with this workspace become its accounts here.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add.mutate();
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1">
+                <Label htmlFor="site-name">Name (optional)</Label>
+                <Input
+                  id="site-name"
+                  placeholder="e.g. Shelf"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="site-url">Sign-in page (optional)</Label>
+                <Input
+                  id="site-url"
+                  type="url"
+                  placeholder="https://example.com/login"
+                  value={startUrl}
+                  onChange={(e) => setStartUrl(e.target.value)}
+                />
+              </div>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              These only prefill a new site in Scrape Weaver.
+            </p>
+            <Button type="submit" className="w-fit" disabled={add.isPending}>
+              Continue in Scrape Weaver
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+      {weaver.dialog}
     </div>
   );
 }

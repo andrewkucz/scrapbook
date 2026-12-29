@@ -223,14 +223,14 @@ catalogs:
       specifier: ^1.17.3
       version: 1.17.3
     '@scrapeloom/client':
-      specifier: 1.5.0
-      version: 1.5.0
+      specifier: 2.0.0
+      version: 2.0.0
     '@scrapeloom/core':
-      specifier: 1.5.0
-      version: 1.5.0
+      specifier: 2.0.0
+      version: 2.0.0
     '@scrapeloom/definitions':
-      specifier: 1.5.0
-      version: 1.5.0
+      specifier: 2.0.0
+      version: 2.0.0
     '@tanstack/react-form':
       specifier: ^1.33.5
       version: 1.33.6
@@ -717,7 +717,7 @@ importers:
         version: link:../signals
       '@scrapeloom/client':
         specifier: 'catalog:'
-        version: 1.5.0
+        version: 2.0.0
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
@@ -832,10 +832,10 @@ importers:
     dependencies:
       '@scrapeloom/core':
         specifier: 'catalog:'
-        version: 1.5.0
+        version: 2.0.0
       '@scrapeloom/definitions':
         specifier: 'catalog:'
-        version: 1.5.0(@scrapeloom/core@1.5.0)
+        version: 2.0.0(@scrapeloom/core@2.0.0)
       normalize-url:
         specifier: 'catalog:'
         version: 10.0.0
@@ -2713,12 +2713,12 @@ packages:
   '@rsc-parser/react-client@1.1.2':
     resolution: {integrity: sha512-IXW7ViicNACwI1vxAQgndtRKZlM9HgGpxSZdqnXn8fCY2VvUkqas03WuHv4LnVlCdC3HGwhbh3r3TBLxRrYSgw==}
 
-  '@scrapeloom/client@1.5.0':
-    resolution: {integrity: sha512-fwkYFeC0pJeOvx+HCSS3bpA4iC71fH5p8nbptNxAsQn6zxdgpWAYZHQSNopR3miDbjZkTljRmXEhM1c5U52Bow==}
+  '@scrapeloom/client@2.0.0':
+    resolution: {integrity: sha512-IphZyizR6kRiKb+S7XF/W/Sj9pwQpe8FV8KUYBA3Bm7z/up3l+gEj677HpSyna4AGd56VCWzs2kybUdouJYGDA==}
     engines: {node: '>=22.18.0'}
 
-  '@scrapeloom/core@1.5.0':
-    resolution: {integrity: sha512-+sTTCT9qL5VG7DbWpEW5M8FKaaDVrC1WXtFILKxKnEwjybW26EmJyerasf1P+HPQV9fC9HMjVm0YjiJ8g/LM9w==}
+  '@scrapeloom/core@2.0.0':
+    resolution: {integrity: sha512-e67bsomghUHhOJyzkuh2vzXKxlcSe0qmAlHHQ8E2uM3HjUvQ0ndnMpOXEJ08w8RBqsn0gB+S51dQCxzyvEXgQw==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       '@mozilla/readability': '>=0.5.0'
@@ -2732,11 +2732,11 @@ packages:
       yaml:
         optional: true
 
-  '@scrapeloom/definitions@1.5.0':
-    resolution: {integrity: sha512-ec6P6IEky91cNP4kCRZXsR/uc9u8N9InjhNhJ+m74Y2DUKwShKc5fvmIVhOgTiO6HAsRA+9bsrmvhQuK90Jb1w==}
+  '@scrapeloom/definitions@2.0.0':
+    resolution: {integrity: sha512-aKejyMq8kHDX25JIK7VPQBj4ZgkPCdLqOSIQrpUyGx5/qrD69duSi88pujUKcFQ4y7dleW+vQkWezdUMn/3dJg==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
-      '@scrapeloom/core': ^1.5.0
+      '@scrapeloom/core': ^2.0.0
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -9240,9 +9240,9 @@ snapshots:
 
   '@rsc-parser/react-client@1.1.2': {}
 
-  '@scrapeloom/client@1.5.0': {}
+  '@scrapeloom/client@2.0.0': {}
 
-  '@scrapeloom/core@1.5.0':
+  '@scrapeloom/core@2.0.0':
     dependencies:
       '@cfworker/json-schema': 4.1.8
       '@rsc-parser/react-client': 1.1.2
@@ -9257,9 +9257,9 @@ snapshots:
       urlpattern-polyfill: 10.1.0
       xpath: 0.0.36
 
-  '@scrapeloom/definitions@1.5.0(@scrapeloom/core@1.5.0)':
+  '@scrapeloom/definitions@2.0.0(@scrapeloom/core@2.0.0)':
     dependencies:
-      '@scrapeloom/core': 1.5.0
+      '@scrapeloom/core': 2.0.0
 
   '@sec-ant/readable-stream@0.4.1': {}
 

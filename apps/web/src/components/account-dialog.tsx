@@ -24,6 +24,7 @@ import {
   generateSecret,
   hmacSecretProblem,
 } from "@/lib/automation";
+import { pollConnect, useWeaverSession } from "@/components/weaver-session";
 import { errorMessage } from "@/lib/errors";
 import { type CredentialOption, credentialOptions } from "@/lib/integrations";
 import { client, orpc } from "@/utils/orpc";
@@ -216,7 +217,7 @@ const EMPTY: Secrets = { value: "", name: "", in: "header", username: "" };
  */
 export type AccountTarget = Pick<
   Connector,
-  "id" | "provider" | "name" | "kind" | "securitySchemes" | "oauth"
+  "id" | "provider" | "name" | "kind" | "securitySchemes"
 >;
 
 /**
@@ -235,6 +236,7 @@ export function AccountDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const weaver = useWeaverSession();
   const all = credentialOptions(connector.securitySchemes, connector.kind);
   // An OAuth account's tokens can only be replaced by connecting again.
   const options = account ? all.filter((o) => o.type !== "oauth2") : all;
@@ -260,14 +262,27 @@ export function AccountDialog({
     }
   };
 
+  const invalidate = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: orpc.accounts.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.connectors.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.destinations.key() }),
+    ]);
+
   const save = useMutation({
     mutationFn: async () => {
       if (isOAuth) {
-        const { url } = await client.accounts.startOAuth({
-          connectorId: connector.id,
-          label: label.trim(),
-        });
-        window.location.assign(url);
+        // The person connects (or picks) the account on Scrape Weaver's page (ADR 0039).
+        await weaver.start(
+          () =>
+            client.accounts.connect({
+              kind: "oauth",
+              connectorId: connector.id,
+              label: label.trim() || undefined,
+            }),
+          pollConnect,
+          invalidate,
+        );
         return null;
       }
       return account
@@ -284,111 +299,113 @@ export function AccountDialog({
     },
     onMutate: () => setError(null),
     onSuccess: async (saved) => {
-      if (!saved) return; // Leaving for the provider's consent page.
-      toast.success(account ? "Account saved" : `Added ${saved.label}`);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: orpc.accounts.key() }),
-        queryClient.invalidateQueries({ queryKey: orpc.connectors.key() }),
-        queryClient.invalidateQueries({ queryKey: orpc.destinations.key() }),
-      ]);
       reset();
       onOpenChange(false);
+      if (!saved) return; // Continued in Scrape Weaver; its dialog waits for the result.
+      toast.success(account ? "Account saved" : `Added ${saved.label}`);
+      await invalidate();
     },
     onError: (e) => setError(errorMessage(e)),
   });
 
-  const oauthBlocked = isOAuth && !connector.oauth;
+  // OAuth accounts belong to a connector (its spec prefills Weaver's app form).
+  const oauthBlocked = isOAuth && !connector.id;
   const canSave =
-    !!label.trim() &&
+    (isOAuth || !!label.trim()) &&
     !save.isPending &&
     (isOAuth ? !oauthBlocked : replace ? credential !== null : true);
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) reset();
-        onOpenChange(o);
-      }}
-    >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {account ? `Edit ${account.label}` : `Add a ${connector.name} account`}
-          </DialogTitle>
-          <DialogDescription>
-            Credentials are stored encrypted and are never shown again
-            {account ? `; the current one is ${account.hint}` : ""}.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (canSave) save.mutate();
-          }}
-        >
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <div className="grid gap-1">
-            <Label htmlFor="account-label">Label</Label>
-            <Input
-              id="account-label"
-              placeholder="e.g. Personal"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              autoFocus
-            />
-          </div>
-          {account && (
-            <Label className="flex items-center gap-2 text-sm">
-              <Switch checked={replace} onCheckedChange={setReplace} />
-              Replace the credential
-            </Label>
-          )}
-          {replace && (
-            <>
-              <div className="grid gap-1">
-                <Label htmlFor="account-method">Authentication</Label>
-                <NativeSelect
-                  id="account-method"
-                  className="w-full"
-                  value={option.id}
-                  onChange={(e) => {
-                    setOptionId(e.target.value);
-                    setSecrets(EMPTY);
-                  }}
-                >
-                  {options.map((o) => (
-                    <NativeSelectOption key={o.id} value={o.id}>
-                      {o.label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-              <CredentialFields option={option} secrets={secrets} onChange={setSecrets} />
-              {isOAuth &&
-                (oauthBlocked ? (
+    <>
+      {weaver.dialog}
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          if (!o) reset();
+          onOpenChange(o);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {account ? `Edit ${account.label}` : `Add a ${connector.name} account`}
+            </DialogTitle>
+            <DialogDescription>
+              Credentials are stored encrypted and are never shown again
+              {account ? `; the current one is ${account.hint}` : ""}.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (canSave) save.mutate();
+            }}
+          >
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <div className="grid gap-1">
+              <Label htmlFor="account-label">Label</Label>
+              <Input
+                id="account-label"
+                placeholder="e.g. Personal"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                autoFocus
+              />
+            </div>
+            {account && (
+              <Label className="flex items-center gap-2 text-sm">
+                <Switch checked={replace} onCheckedChange={setReplace} />
+                Replace the credential
+              </Label>
+            )}
+            {replace && (
+              <>
+                <div className="grid gap-1">
+                  <Label htmlFor="account-method">Authentication</Label>
+                  <NativeSelect
+                    id="account-method"
+                    className="w-full"
+                    value={option.id}
+                    onChange={(e) => {
+                      setOptionId(e.target.value);
+                      setSecrets(EMPTY);
+                    }}
+                  >
+                    {options.map((o) => (
+                      <NativeSelectOption key={o.id} value={o.id}>
+                        {o.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <CredentialFields option={option} secrets={secrets} onChange={setSecrets} />
+                {oauthBlocked && (
                   <p className="text-xs text-amber-600">
-                    Set up the OAuth app first (below on the app's page).
+                    Connect OAuth accounts from the app's page.
                   </p>
-                ) : (
+                )}
+                {isOAuth && !oauthBlocked && (
                   <p className="text-muted-foreground text-xs">
-                    You'll be sent to the provider to sign in and come back here when it's done.
+                    It continues in Scrape Weaver, which keeps OAuth apps and tokens: pick an
+                    account there, or connect a new one (its OAuth app's client secret is typed into
+                    Scrape Weaver only). The label names a new account.
                   </p>
-                ))}
-            </>
-          )}
-          <DialogFooter>
-            <Button type="submit" disabled={!canSave}>
-              {isOAuth ? "Connect" : account ? "Save" : "Add account"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+                )}
+              </>
+            )}
+            <DialogFooter>
+              <Button type="submit" disabled={!canSave}>
+                {isOAuth ? "Continue in Scrape Weaver" : account ? "Save" : "Add account"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

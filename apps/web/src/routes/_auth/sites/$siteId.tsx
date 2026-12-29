@@ -20,11 +20,12 @@ import {
 } from "@scrapbook/ui/components/table";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ExternalLink, Link2, LogIn, RefreshCw } from "lucide-react";
+import { ExternalLink, LogIn, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { DeleteButton } from "@/components/confirm-dialog";
+import { pollConnect, useWeaverSession } from "@/components/weaver-session";
 import { errorMessage } from "@/lib/errors";
 import { connectionStatus } from "@/lib/sites";
 import { client, orpc } from "@/utils/orpc";
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/_auth/sites/$siteId")({
   component: SitePage,
 });
 
-/** A website linked from Scrape Weaver (ADR 0038): its logins and capabilities there. */
+/** A website from Scrape Weaver (ADRs 0038, 0039): its logins and capabilities there. */
 function SitePage() {
   const { siteId } = Route.useParams();
   const navigate = Route.useNavigate();
@@ -80,8 +81,9 @@ function SitePage() {
             pending={unlink.isPending}
             onConfirm={() => unlink.mutate()}
           >
-            Its accounts here are removed too. Scrape Weaver keeps the site and its logins.
-            Destinations using it must be changed first.
+            Its accounts here are removed too, and this workspace stops being able to use its
+            logins. Scrape Weaver keeps the site and its logins. Destinations using it must be
+            changed first.
           </DeleteButton>
         </span>
       </div>
@@ -96,36 +98,56 @@ function SitePage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {site.weaverError ? (
+      {site.weaverError && (
         <Alert>
           <AlertDescription>{site.weaverError}</AlertDescription>
         </Alert>
-      ) : (
-        <>
-          <ConnectionsCard site={site} />
-          <CapabilitiesCard site={site} />
-        </>
       )}
+      {/* Kept with the alert: a site whose logins aren't shared any more is fixed from here. */}
+      <ConnectionsCard site={site} />
+      {!site.weaverError && <CapabilitiesCard site={site} />}
     </div>
   );
 }
 
 function ConnectionsCard({ site }: { site: Site }) {
   const queryClient = useQueryClient();
+  const weaver = useWeaverSession();
   const input = { id: site.id };
   const connections = useQuery(orpc.sites.connections.queryOptions({ input }));
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: orpc.sites.connections.queryKey({ input }) });
+  const accounts = useQuery(
+    orpc.accounts.list.queryOptions({ input: { provider: site.provider } }),
+  );
+  // Accounts here whose login Weaver doesn't list (removed there, or not shared any more).
+  const listed = new Set(connections.data?.map((c) => c.id));
+  const unshared = (accounts.data ?? []).filter(
+    (a) =>
+      a.connection &&
+      (a.credentialType === "removed" || (connections.data && !listed.has(a.connection.id))),
+  );
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: orpc.sites.connections.queryKey({ input }) });
+    await queryClient.invalidateQueries({ queryKey: orpc.accounts.key() });
+    await queryClient.invalidateQueries({ queryKey: orpc.sites.get.queryKey({ input }) });
+  };
 
-  const link = useMutation({
-    mutationFn: (c: SiteConnection) =>
-      client.accounts.link({ provider: site.provider, connectionId: c.id }),
-    onSuccess: async (account) => {
-      toast.success(`Linked ${account.label} as an account`);
-      await refresh();
-      await queryClient.invalidateQueries({ queryKey: orpc.accounts.key() });
-      await queryClient.invalidateQueries({ queryKey: orpc.sites.get.queryKey({ input }) });
-    },
+  // Adding a login, or signing in again, happens on Scrape Weaver's page (ADR 0039).
+  const add = useMutation({
+    mutationFn: () =>
+      weaver.start(
+        () => client.accounts.connect({ kind: "site", siteId: site.id }),
+        pollConnect,
+        refresh,
+      ),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const signIn = useMutation({
+    mutationFn: (accountId: string) =>
+      weaver.start(
+        () => client.accounts.connect({ kind: "repair", accountId }),
+        pollConnect,
+        refresh,
+      ),
     onError: (e) => toast.error(errorMessage(e)),
   });
   const check = useMutation({
@@ -136,45 +158,20 @@ function ConnectionsCard({ site }: { site: Site }) {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const signIn = useMutation({
-    // The sign-in runs in the owner's bridge; it's watched (and helped) on Weaver's page.
-    mutationFn: async ({ c, tab }: { c: SiteConnection; tab: Window | null }) => {
-      const started = await client.sites.signIn({ id: site.id, connectionId: c.id });
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = started.url;
-      } else {
-        window.open(started.url, "_blank", "noreferrer");
-      }
-      return started;
-    },
-    onSuccess: () => void refresh(),
-    onError: (e, { tab }) => {
-      tab?.close();
-      toast.error(errorMessage(e));
-    },
-  });
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Logins</CardTitle>
         <CardDescription>
-          The site's logins in Scrape Weaver. Link one as an account to use it here; its password
-          and session stay in Weaver.
+          The site's logins this workspace may use. Each is an account here; its password and
+          session stay in Scrape Weaver.
         </CardDescription>
-        {site.weaverUrl && (
-          <CardAction>
-            <a
-              href={site.weaverUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonVariants({ size: "sm", variant: "outline" })}
-            >
-              <ExternalLink /> Add a login
-            </a>
-          </CardAction>
-        )}
+        <CardAction>
+          <Button size="sm" variant="outline" disabled={add.isPending} onClick={() => add.mutate()}>
+            <Plus /> Add a login
+          </Button>
+        </CardAction>
       </CardHeader>
       <CardContent className="grid gap-2 text-sm">
         {connections.error && (
@@ -182,8 +179,8 @@ function ConnectionsCard({ site }: { site: Site }) {
             <AlertDescription>{errorMessage(connections.error)}</AlertDescription>
           </Alert>
         )}
-        {connections.data?.length === 0 && (
-          <p className="text-muted-foreground">No logins yet: add one in Scrape Weaver.</p>
+        {connections.data?.length === 0 && unshared.length === 0 && (
+          <p className="text-muted-foreground">No logins shared with this workspace yet.</p>
         )}
         <ul className="divide-border grid divide-y">
           {connections.data?.map((c) => {
@@ -211,14 +208,7 @@ function ConnectionsCard({ site }: { site: Site }) {
                       Account: <span className="text-foreground">{c.accountLabel}</span>
                     </span>
                   ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={link.isPending}
-                      onClick={() => link.mutate(c)}
-                    >
-                      <Link2 /> Link as account
-                    </Button>
+                    <span className="text-muted-foreground text-xs">Not an account here</span>
                   )}
                   <Button
                     size="sm"
@@ -228,20 +218,40 @@ function ConnectionsCard({ site }: { site: Site }) {
                   >
                     <RefreshCw /> Check
                   </Button>
-                  <Button
-                    size="sm"
-                    disabled={signIn.isPending}
-                    // Opened now, while it's still a click, so it isn't blocked as a pop-up.
-                    onClick={() => signIn.mutate({ c, tab: window.open("", "_blank") })}
-                  >
-                    <LogIn /> Sign in
-                  </Button>
+                  {c.accountId && (
+                    <Button
+                      size="sm"
+                      disabled={signIn.isPending}
+                      onClick={() => signIn.mutate(c.accountId!)}
+                    >
+                      <LogIn /> Sign in
+                    </Button>
+                  )}
                 </span>
               </li>
             );
           })}
+          {unshared.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
+              <span className="grid min-w-0">
+                <span className="font-medium">{a.label}</span>
+                <span className="text-muted-foreground text-xs">
+                  {a.credentialType === "removed"
+                    ? "Removed in Scrape Weaver, or not shared with this workspace any more."
+                    : "Not shared with this workspace any more."}
+                </span>
+              </span>
+              <Badge variant="destructive">Removed in Scrape Weaver</Badge>
+              <span className="ml-auto">
+                <Button size="sm" disabled={add.isPending} onClick={() => add.mutate()}>
+                  <LogIn /> Connect again
+                </Button>
+              </span>
+            </li>
+          ))}
         </ul>
       </CardContent>
+      {weaver.dialog}
     </Card>
   );
 }

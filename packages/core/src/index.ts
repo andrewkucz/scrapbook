@@ -34,4 +34,5 @@ export * from "./email";
 export * from "./digests";
 export * from "./sites";
 export * from "./weaver";
+export * from "./weaver-sessions";
 export * from "./map";

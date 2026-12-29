@@ -1,11 +1,11 @@
 /**
- * Websites (ADR 0038). A website lives in Scrape Weaver: its domains, sign-in definition,
- * logins, sessions and capabilities, and the bridge that signs in. A workspace links one as a
- * connector of kind `site`, so its capabilities are actions (`site:<provider>:<key>`) and its
- * Weaver connections can be linked as accounts. Passwords and sessions never reach the hub.
+ * Websites (ADR 0038, 0039). A website lives in Scrape Weaver: its domains, sign-in definition,
+ * logins, sessions and capabilities, and the bridge that signs in. A workspace links one, as a
+ * connector of kind `site`, when the person shares one of its logins with the workspace on
+ * Weaver's page (`accounts.connect`): its capabilities become actions (`site:<provider>:<key>`)
+ * and its logins accounts. Passwords and sessions never reach the hub.
  */
 import { oc } from "@orpc/contract";
-import { keySchema } from "@scrapbook/fields/defs";
 import { z } from "zod";
 
 const jsonSchema = z.record(z.string(), z.unknown());
@@ -96,27 +96,6 @@ export const siteConnectionSchema = z.object({
 });
 export type SiteConnection = z.infer<typeof siteConnectionSchema>;
 
-export const weaverSitesSchema = z.object({
-  /** False when `SCRAPE_WEAVER_URL` / `SCRAPE_WEAVER_TOKEN` aren't set. */
-  configured: z.boolean(),
-  /** Scrape Weaver's sites page (to add or sign in to one there). */
-  url: z.string().nullable(),
-  sites: z.array(
-    z.object({
-      id: z.string(),
-      slug: z.string(),
-      name: z.string(),
-      startUrl: z.string(),
-      domains: z.array(z.string()),
-      url: z.string(),
-      capabilities: z.number().int(),
-      /** The link in this workspace, if it has one. */
-      linkedId: z.uuid().nullable(),
-    }),
-  ),
-});
-export type WeaverSites = z.infer<typeof weaverSitesSchema>;
-
 const idInput = z.object({ id: z.uuid() });
 const connectionInput = z.object({ id: z.uuid(), connectionId: z.string().min(1).max(100) });
 
@@ -125,34 +104,14 @@ const sites = {
     .route({ method: "GET", path: "/sites", tags: ["sites"], summary: "List linked websites" })
     .input(z.object({}))
     .output(z.array(siteSchema)),
-  /** Scrape Weaver's sites, to pick one to link. */
-  available: oc
-    .route({
-      method: "GET",
-      path: "/sites/available",
-      tags: ["sites"],
-      summary: "Websites in Scrape Weaver",
-    })
-    .input(z.object({}))
-    .output(weaverSitesSchema),
   get: oc
     .route({ method: "GET", path: "/sites/{id}", tags: ["sites"], summary: "Get a website" })
     .input(idInput)
     .output(siteSchema),
-  /** Links a Scrape Weaver site (id or slug) to this workspace. `provider` defaults to its slug. */
-  link: oc
-    .route({ method: "POST", path: "/sites", tags: ["sites"], summary: "Link a website" })
-    .input(
-      z.object({
-        weaverSite: z.string().min(1).max(100),
-        provider: keySchema.optional(),
-        name: z.string().min(1).max(100).optional(),
-      }),
-    )
-    .output(siteSchema),
   /**
-   * Unlinks the site and its accounts here. Scrape Weaver keeps the site and its logins.
-   * Fails with 409 while a destination uses its actions or accounts.
+   * Unlinks the site and its accounts here, and stops sharing its logins with the workspace in
+   * Scrape Weaver, which keeps the site and its logins. Fails with 409 while a destination uses
+   * its actions or accounts.
    */
   unlink: oc
     .route({ method: "DELETE", path: "/sites/{id}", tags: ["sites"], summary: "Unlink a website" })
@@ -167,7 +126,10 @@ const sites = {
     })
     .input(idInput)
     .output(z.array(siteCapabilitySchema)),
-  /** The site's Scrape Weaver logins; link one as an account with `accounts.link`. */
+  /**
+   * The site's logins shared with this workspace, with the account each is linked as. Add one
+   * with `accounts.connect` (`site`); sign one in again with `repair`.
+   */
   connections: oc
     .route({
       method: "GET",
@@ -177,19 +139,6 @@ const sites = {
     })
     .input(idInput)
     .output(z.array(siteConnectionSchema)),
-  /**
-   * Starts a sign-in in the owner's bridge. The person watches it, and steps in for CAPTCHAs
-   * and codes, on the returned Scrape Weaver page.
-   */
-  signIn: oc
-    .route({
-      method: "POST",
-      path: "/sites/{id}/connections/{connectionId}/sign-in",
-      tags: ["sites"],
-      summary: "Sign a login in again",
-    })
-    .input(connectionInput.extend({ mode: z.enum(["auto", "manual"]).optional() }))
-    .output(z.object({ url: z.string(), status: z.string(), waitingFor: z.string().nullable() })),
   /** Checks the login's session now. */
   check: oc
     .route({

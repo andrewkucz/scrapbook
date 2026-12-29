@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_auth/sites/")({
   component: SitesIndex,
 });
 
-/** Websites linked from Scrape Weaver (ADR 0038). */
+/** Websites from Scrape Weaver (ADRs 0038, 0039). */
 function SitesIndex() {
   const navigate = Route.useNavigate();
   const { data: sites } = useSuspenseQuery(orpc.sites.list.queryOptions({ input: {} }));
@@ -35,14 +35,14 @@ function SitesIndex() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Websites</h1>
         <Link to="/sites/new" className={buttonVariants()}>
-          <Plus /> Link website
+          <Plus /> Add website
         </Link>
       </div>
       <p className="text-muted-foreground text-sm">
         Websites with no API, from Scrape Weaver. Weaver keeps how to sign in, your logins and their
-        sessions, and the capabilities that read or change things there. Link a site to use its
-        capabilities in destinations, imports and lookups, and its logins as accounts. Passwords and
-        sessions stay in Weaver.
+        sessions, and the capabilities that read or change things there. Add a site, in Weaver, to
+        use its capabilities in destinations, imports and lookups, and the logins you share as
+        accounts. Passwords and sessions stay in Weaver.
       </p>
       {sharedError && (
         <Alert>
@@ -52,9 +52,9 @@ function SitesIndex() {
       {sites.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>No websites linked</EmptyTitle>
+            <EmptyTitle>No websites yet</EmptyTitle>
             <EmptyDescription>
-              <Link to="/sites/new">Link one</Link> from Scrape Weaver.
+              <Link to="/sites/new">Add one</Link> from Scrape Weaver.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

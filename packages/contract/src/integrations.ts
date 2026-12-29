@@ -6,6 +6,8 @@ import { oc } from "@orpc/contract";
 import { keySchema } from "@scrapbook/fields/defs";
 import { z } from "zod";
 
+import { weaverSessionSchema, weaverSessionStartedSchema } from "./weaver";
+
 const jsonSchema = z.record(z.string(), z.unknown());
 
 // ---------- Connectors ----------
@@ -64,25 +66,6 @@ export const connectorSchema = z.object({
   accountCount: z.number().int(),
   destinationCount: z.number().int(),
   health: connectorHealthSchema,
-  /**
-   * The OAuth app accounts are connected with (ADR 0038). It lives in Scrape Weaver, which holds
-   * the client secret and the tokens; the hub keeps this copy of its settings.
-   */
-  oauth: z
-    .object({
-      weaverAppId: z.string(),
-      clientId: z.string(),
-      hasClientSecret: z.boolean(),
-      authorizationUrl: z.string(),
-      tokenUrl: z.string(),
-      scopes: z.array(z.string()),
-    })
-    .nullable(),
-  /**
-   * Register this as the redirect URI with the provider: Scrape Weaver's OAuth callback. Null
-   * when Scrape Weaver isn't set up, so accounts can't be connected with OAuth.
-   */
-  oauthRedirectUri: z.string().nullable(),
   updatedAt: z.iso.datetime(),
 });
 export type Connector = z.infer<typeof connectorSchema>;
@@ -169,33 +152,6 @@ const connectors = {
     })
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ ok: z.boolean() })),
-  /**
-   * Sets the OAuth app for connecting accounts: creates or updates it in Scrape Weaver.
-   * Endpoints and scopes default to the spec's oauth2 security scheme. Omit `clientSecret` to
-   * keep the stored one. `oauth: null` unlinks it here (Weaver keeps the app and its accounts).
-   */
-  setOAuth: oc
-    .route({
-      method: "PUT",
-      path: "/connectors/{id}/oauth",
-      tags: ["connectors"],
-      summary: "Configure a connector's OAuth client",
-    })
-    .input(
-      z.object({
-        id: z.uuid(),
-        oauth: z
-          .object({
-            clientId: z.string().min(1).max(500),
-            clientSecret: z.string().max(2000).nullish(),
-            authorizationUrl: z.url().nullish(),
-            tokenUrl: z.url().nullish(),
-            scopes: z.array(z.string()).nullish(),
-          })
-          .nullable(),
-      }),
-    )
-    .output(connectorSchema),
   actions: oc
     .route({
       method: "GET",
@@ -230,17 +186,20 @@ export type CredentialInput = z.infer<typeof credentialInputSchema>;
 /**
  * Accounts never expose their secrets; `hint` shows enough to tell them apart.
  *
- * - `weaver`: a Scrape Weaver connection (ADR 0038): a website login or an OAuth account. The
- *   hub stores only its id; Weaver holds the password, session or tokens.
+ * - `weaver`: a Scrape Weaver connection (ADR 0038, 0039): a website login or an OAuth account
+ *   the person shared with this workspace on Weaver's page. The hub stores only its id; Weaver
+ *   holds the password, session or tokens.
+ * - `removed`: Weaver doesn't share that connection with the workspace any more (it was
+ *   removed there, or unshared). Connect it again (`accounts.connect`) to bring it back.
  * - `retired`: stored before websites and OAuth moved to Scrape Weaver; it can't be used. Delete
- *   it and link or connect the account again.
+ *   it and connect the account again.
  */
 export const accountSchema = z.object({
   id: z.uuid(),
   provider: z.string(),
   label: z.string(),
-  credentialType: z.enum(["apiKey", "bearer", "basic", "hmac", "weaver", "retired"]),
-  /** `weaver` accounts: the connection in Scrape Weaver. */
+  credentialType: z.enum(["apiKey", "bearer", "basic", "hmac", "weaver", "removed", "retired"]),
+  /** `weaver` and `removed` accounts: the connection in Scrape Weaver. */
   connection: z.object({ id: z.string(), kind: z.enum(["site", "oauth"]) }).nullable(),
   hint: z.string(),
   scopes: z.array(z.string()),
@@ -283,40 +242,56 @@ const accounts = {
     )
     .output(accountSchema),
   /**
-   * Links a Scrape Weaver connection as an account (ADR 0038): a login of a linked website
-   * (`provider` is the site's key) or an OAuth account of the connector's app. Linking the same
-   * connection again returns the existing account.
+   * Connects accounts through Scrape Weaver (ADR 0039): starts a connect session and returns
+   * Weaver's page to send the person to, with a code shown on both sides. The person connects,
+   * picks or signs in the accounts there (passwords and OAuth client secrets are typed into
+   * Weaver only); poll `accounts.connectStatus` until it settles.
+   *
+   * - `oauth`: OAuth accounts for a connector. Weaver's new-app form is prefilled from its spec.
+   * - `site`: another login for a linked website.
+   * - `newSite`: a website to link (and its logins), prefilled from `name` and `startUrl`.
+   * - `repair`: sign a website login in again, or authorize an OAuth account again. A `removed`
+   *   account connects again instead.
    */
-  link: oc
+  connect: oc
     .route({
       method: "POST",
-      path: "/accounts/link",
+      path: "/accounts/connect",
       tags: ["accounts"],
-      summary: "Link a Scrape Weaver connection as an account",
+      summary: "Connect accounts through Scrape Weaver",
     })
     .input(
-      z.object({
-        provider: z.string().min(1).max(100),
-        connectionId: z.string().min(1).max(100),
-        /** Default: the connection's label. */
-        label: z.string().min(1).max(100).optional(),
-      }),
+      z.discriminatedUnion("kind", [
+        z.object({
+          kind: z.literal("oauth"),
+          connectorId: z.uuid(),
+          /** The new account's name in Weaver. */
+          label: z.string().min(1).max(100).optional(),
+        }),
+        z.object({ kind: z.literal("site"), siteId: z.uuid() }),
+        z.object({
+          kind: z.literal("newSite"),
+          name: z.string().min(1).max(100).optional(),
+          startUrl: z.url().optional(),
+        }),
+        z.object({ kind: z.literal("repair"), accountId: z.uuid() }),
+      ]),
     )
-    .output(accountSchema),
+    .output(weaverSessionStartedSchema),
   /**
-   * Starts connecting an OAuth account: returns the link to send the browser to. Scrape Weaver
-   * runs the flow and keeps the tokens; the browser comes back to `/api/connect/<provider>/return`,
-   * which links the new connection as an account and lands on the connector page.
+   * The connect session, after waiting up to 15 s for a change. Once it completes, the
+   * connections the person shared are linked as accounts in this workspace (linking again does
+   * nothing) and listed in `accounts`.
    */
-  startOAuth: oc
+  connectStatus: oc
     .route({
-      method: "POST",
-      path: "/accounts/oauth/start",
+      method: "GET",
+      path: "/accounts/connect/{sessionId}",
       tags: ["accounts"],
-      summary: "Start connecting an OAuth account",
+      summary: "Wait for a Scrape Weaver connect session",
     })
-    .input(z.object({ connectorId: z.uuid(), label: z.string().min(1).max(100) }))
-    .output(z.object({ url: z.string() })),
+    .input(z.object({ sessionId: z.uuid() }))
+    .output(weaverSessionSchema),
   /** Fails with 409 while a destination uses the account. */
   delete: oc
     .route({

@@ -504,7 +504,7 @@ const TOPICS: HelpTopic[] = [
     id: "account",
     title: "Account",
     tagline: "The credentials for one app: an API key, an OAuth sign-in, or a website login.",
-    what: "Keys are encrypted and never shown again after you save them. OAuth accounts and website logins live in Scrape Weaver, which keeps their tokens and sessions; an account here only points at one. A workspace can hold several per app (say, two Todoist logins). Destinations, lookups and imports pick which account to use.",
+    what: "Keys are encrypted and never shown again after you save them. OAuth accounts and website logins live in Scrape Weaver, which keeps their tokens and sessions; you connect them on Weaver's page, and an account here only points at one. A workspace can hold several per app (say, two Todoist logins). Destinations, lookups and imports pick which account to use.",
     example: {
       title: "Recitree's API key",
       steps: [
@@ -519,13 +519,13 @@ const TOPICS: HelpTopic[] = [
   {
     id: "website",
     title: "Website",
-    tagline: "A site with no API, linked from Scrape Weaver.",
-    what: "Scrape Weaver keeps how to sign in to a website, your logins and their sessions, and the capabilities that read or change things there. Link a site here to use its capabilities in destinations, imports and lookups, and its logins as accounts. Passwords and sessions never leave Weaver.",
+    tagline: "A site with no API, from Scrape Weaver.",
+    what: "Scrape Weaver keeps how to sign in to a website, your logins and their sessions, and the capabilities that read or change things there. Connect the workspace to Weaver once (Workspace settings), then add a website: Weaver's page asks which logins to share, and those become accounts here. Passwords and sessions never leave Weaver.",
     example: {
       title: "Your library's loans page",
       steps: [
         "In Scrape Weaver, add the library's site, a login, and a \u201cList loans\u201d capability.",
-        "Here, link the site and link your login as an account.",
+        "Here, add the website: on Weaver's page, pick the site and share your login.",
         "A website import can now read your current loans daily as that login.",
       ],
     },

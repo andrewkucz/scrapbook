@@ -9,6 +9,7 @@ import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { WeaverConnectionCard } from "@/components/weaver-connection";
 import { errorMessage } from "@/lib/errors";
 import { parseList } from "@/lib/workspace-settings";
 import { client } from "@/utils/orpc";
@@ -129,8 +130,8 @@ function WorkspaceSettings({
                 <span className="grid gap-0.5">
                   <span className="font-medium">Use AI for ambiguous items</span>
                   <span className="text-muted-foreground text-xs">
-                    With AI off, items that rules don't decide go straight to triage, and websites
-                    only get detection's drafts. Rules always apply either way.
+                    With AI off, items that rules don't decide go straight to triage. Rules always
+                    apply either way.
                   </span>
                 </span>
               </Label>
@@ -221,6 +222,7 @@ function WorkspaceSettings({
           </form>
         </CardContent>
       </Card>
+      <WeaverConnectionCard />
     </div>
   );
 }

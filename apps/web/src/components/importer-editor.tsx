@@ -773,7 +773,6 @@ function ApiSourceFields({
             name: provider,
             kind: "openapi",
             securitySchemes: [],
-            oauth: null,
           }}
           open={addingKey}
           onOpenChange={setAddingKey}

@@ -12,10 +12,10 @@ import {
   type InboxDeps,
   JobRuntime,
   SecretBox,
-  type Weaver,
+  type WeaverServer,
   WorkspaceScope,
   autoEnrichJob,
-  createWeaver,
+  createWeaverServer,
   digestsJob,
   scheduledImportsJob,
   destinationSendJob,
@@ -26,6 +26,7 @@ import {
   setUpAllWorkspaces,
   systemJobs,
   typeMigrationJob,
+  weaverSweepJob,
 } from "@scrapbook/core";
 import { createDb, migrateDb } from "@scrapbook/db";
 
@@ -41,12 +42,9 @@ function createServices() {
   const llm = ENV.OPENROUTER_API_KEY
     ? { apiKey: ENV.OPENROUTER_API_KEY, model: classifierModel }
     : null;
-  // Websites, their logins and OAuth accounts live in Scrape Weaver (ADR 0038); null when
-  // SCRAPE_WEAVER_URL or SCRAPE_WEAVER_TOKEN isn't set.
-  const weaver: Weaver | null = createWeaver({
-    url: ENV.SCRAPE_WEAVER_URL,
-    token: ENV.SCRAPE_WEAVER_TOKEN,
-  });
+  // Websites, their logins and OAuth accounts live in Scrape Weaver (ADR 0038, 0039); null
+  // when SCRAPE_WEAVER_URL isn't set. Each workspace pairs with it and keeps its own grant.
+  const weaver: WeaverServer | null = createWeaverServer({ url: ENV.SCRAPE_WEAVER_URL, box });
   const exportDeps: { exportDir: string; jobs?: JobRuntime } = {
     exportDir: ENV.EXPORT_DIR || "./data/exports",
   };
@@ -54,7 +52,7 @@ function createServices() {
   const inboxDeps: InboxDeps = { box, llm };
   // Auto enrichment and digests queue sends, so they also get the runtime. Website
   // capabilities and Weaver accounts are used through Weaver, wherever they're used.
-  const enrichJobDeps: { box: SecretBox; jobs?: JobRuntime; weaver: Weaver | null } = {
+  const enrichJobDeps: { box: SecretBox; jobs?: JobRuntime; weaver: WeaverServer | null } = {
     box,
     weaver,
   };
@@ -67,6 +65,8 @@ function createServices() {
     autoEnrichJob(scopeFor, enrichJobDeps),
     digestsJob(db, enrichJobDeps),
     scheduledImportsJob(db, enrichJobDeps),
+    // Links or gives back connect sessions that completed in Weaver while nobody watched.
+    weaverSweepJob(db, { box, weaver }),
     ...workspaceExportJobs(db, scopeFor, exportDeps),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {

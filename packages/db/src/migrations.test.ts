@@ -17,6 +17,7 @@ const KERNEL_TABLES = [
   "accounts",
   "views",
   "decision_log",
+  "weaver_sessions",
 ];
 
 describe("kernel migrations", () => {

@@ -27,6 +27,7 @@ import { integrations } from "./integrations";
 import { mapContract } from "./map";
 import { sitesContract } from "./sites";
 import { viewsContract } from "./views";
+import { weaverContract } from "./weaver";
 
 export * from "./agents";
 export * from "./dashboard";
@@ -39,6 +40,7 @@ export * from "./integrations";
 export * from "./map";
 export * from "./sites";
 export * from "./views";
+export * from "./weaver";
 
 export const WORKSPACE_HEADER = "x-workspace-id";
 /** The web app remembers the selected workspace in this cookie (read when the header is absent). */
@@ -145,10 +147,15 @@ const me = {
         /** Whether the LLM is available on this server (OPENROUTER_API_KEY) and the classifier's model (`CLASSIFIER_MODEL`). */
         ai: z.object({ configured: z.boolean(), model: z.string() }),
         /**
-         * Scrape Weaver (ADR 0038), which websites and OAuth accounts need: whether
-         * `SCRAPE_WEAVER_URL` and `SCRAPE_WEAVER_TOKEN` are set, and its URL.
+         * Scrape Weaver (ADR 0038, 0039), which websites and OAuth accounts need: whether
+         * `SCRAPE_WEAVER_URL` is set, its URL, and whether the current workspace is connected
+         * to it.
          */
-        weaver: z.object({ configured: z.boolean(), url: z.string().nullable() }),
+        weaver: z.object({
+          configured: z.boolean(),
+          url: z.string().nullable(),
+          connected: z.boolean(),
+        }),
       }),
     ),
 };
@@ -658,6 +665,7 @@ export const contract = {
   ...enrichersContract,
   ...feedbackContract,
   ...sitesContract,
+  ...weaverContract,
   ...mapContract,
 };
 

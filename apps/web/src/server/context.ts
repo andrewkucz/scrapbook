@@ -1,5 +1,5 @@
 import type { Auth, Session } from "@scrapbook/auth";
-import type { InboxDeps, JobRuntime, LlmConfig, SecretBox, Weaver } from "@scrapbook/core";
+import type { InboxDeps, JobRuntime, LlmConfig, SecretBox, WeaverServer } from "@scrapbook/core";
 import type { Database } from "@scrapbook/db";
 
 import type { FeedbackConfig } from "./feedback";
@@ -14,9 +14,12 @@ export type RequestContext = {
   jobs: JobRuntime;
   /** Encrypts and decrypts account credentials (`SECRETS_MASTER_KEY`). */
   box: SecretBox;
-  /** Scrape Weaver (ADR 0038): websites, their logins, OAuth accounts. Null when not set up. */
-  weaver: Weaver | null;
-  /** Public URL of the app (OAuth redirect URIs). */
+  /**
+   * Scrape Weaver (ADR 0038, 0039): websites, their logins, OAuth accounts. Each workspace uses
+   * it with its own grant (`weaverFor`). Null when not set up.
+   */
+  weaver: WeaverServer | null;
+  /** Public URL of the app. */
   appUrl: string;
   /** The classifier's LLM step; null when no API key is configured (AI off). */
   llm: LlmConfig | null;
@@ -40,7 +43,7 @@ export type Services = {
   // would silently turn the feature off, so it has to fail the type check instead.
   llm: LlmConfig | null;
   classifierModel?: string;
-  weaver: Weaver | null;
+  weaver: WeaverServer | null;
   webFetch?: FetchFn;
   exportDir?: string;
   feedback: FeedbackConfig | null;

@@ -1,6 +1,6 @@
 # 0038 — Websites, logins and OAuth accounts live in Scrape Weaver
 
-Accepted. Supersedes [0032](0032-local-bridge.md), [0033](0033-sites-sign-in-sessions.md), [0034](0034-ai-drafts-site-sign-ins.md) and [0035](0035-site-capabilities.md), the Arctic half of [0012](0012-tanstack-start-better-auth-arctic.md) and the OAuth part of [0017](0017-connectors-destinations-runs.md).
+Accepted. Its **config**, **OAuth apps** and **linking** parts are superseded by [0039](0039-weaver-connect-sessions.md): connect sessions on Weaver's pages and a scoped grant per workspace. Supersedes [0032](0032-local-bridge.md), [0033](0033-sites-sign-in-sessions.md), [0034](0034-ai-drafts-site-sign-ins.md) and [0035](0035-site-capabilities.md), the Arctic half of [0012](0012-tanstack-start-better-auth-arctic.md) and the OAuth part of [0017](0017-connectors-destinations-runs.md).
 
 ## Decision
 
@@ -9,20 +9,20 @@ Accepted. Supersedes [0032](0032-local-bridge.md), [0033](0033-sites-sign-in-ses
   - the bridge and site capabilities;
   - OAuth apps, the OAuth flow and its tokens.
 
-  The hub keeps none of it. It calls Weaver's `/api/v1` through **`@scrapeloom/client`** with one API token.
+  The hub keeps none of it. It calls Weaver's `/api/v1` through **`@scrapeloom/client`**, with each workspace's scoped grant ([0039](0039-weaver-connect-sessions.md)).
 
-- **Config:** `SCRAPE_WEAVER_URL` and `SCRAPE_WEAVER_TOKEN` (an `swk_` token made in Weaver). Both are optional. Without them `createWeaver` returns null, and anything that needs Weaver fails with a `ConflictError` naming the two variables. Everything else works.
+- **Config:** _superseded by [0039](0039-weaver-connect-sessions.md)._ Only `SCRAPE_WEAVER_URL` remains; each workspace pairs for its own token.
 - **A linked website is a `site` connector.** Its `config` is `{weaverSiteId, slug, startUrl, domains, weaverUrl}`, a copy refreshed whenever the site is opened. Its `provider` key defaults to the Weaver slug.
   - Linking adds no tables. Unlinking deletes the connector and its accounts here; Weaver keeps the site and its logins. Unlinking is refused while a destination uses the site's actions or accounts.
-  - The UI (**Websites**) lists linked sites with Weaver's live counts, links new ones from Weaver's list, and shows each site's logins and active capabilities. Adding sites, logins, sign-ins and capabilities happens in Weaver: the hub links there.
-- **Weaver accounts.** An `accounts` row with `credential_type = 'weaver'` seals `{type: "weaver", connectionId, kind: "site" | "oauth"}`: a pointer to a Weaver connection, not a secret. `accounts.link` links a connection as an account. The connection must belong to that provider's site or OAuth app, and linking it twice returns the same account. `AccountCredentialResolver` stays the only reader:
+  - The UI (**Websites**) lists linked sites with Weaver's live counts and shows each site's logins and active capabilities. Adding a site or a login, and signing in, are connect sessions ([0039](0039-weaver-connect-sessions.md)); capabilities are made in Weaver.
+- **Weaver accounts.** An `accounts` row with `credential_type = 'weaver'` seals `{type: "weaver", connectionId, kind: "site" | "oauth"}`: a pointer to a Weaver connection, not a secret. A completed connect session links the connections the person shared ([0039](0039-weaver-connect-sessions.md)); linking one twice returns the same account. `AccountCredentialResolver` stays the only reader:
   - **oauth** → `{type: "oauth2", accessToken}`, from `connections.token(id)` on every use. Weaver refreshes the token; the hub never stores it.
   - **site** → `{type: "session", connectionId, domains, fetch}`. `fetch` is `connectionFetch` (Weaver's proxy), which adds the cookies there. `domains` come from the link, so a URL off the site is refused before Weaver is asked. Session state never reaches the hub. Copy as curl shows a `$SESSION_COOKIES` placeholder.
 - **Capabilities are actions** `site:<provider>:<key>`, served by `WeaverSiteProvider` (an `ActionProvider`, [0009](0009-connector-contract.md)). Each run calls `capabilities.run(site, key, {connection, input})` with the account's connection.
   - The capability list is cached for 30 s per site.
   - Weaver's `retryable` flag decides whether a destination retries ([0017](0017-connectors-destinations-runs.md)).
   - `site` importers and `site` enrichers run read capabilities in the same way. Saving one checks that the capability exists and is `read`.
-- **OAuth apps.** The connector's OAuth form creates or updates a Weaver OAuth app; the client secret goes to Weaver only.
+- **OAuth apps:** _superseded by [0039](0039-weaver-connect-sessions.md)._ Apps are made on Weaver's pages; the hub only suggests a new app's settings from the spec. What follows is history.
   - The app's endpoints and scopes default to the spec's `oauth2` scheme, and its API domains to the connector's base URL host.
   - `config.oauth` keeps `{weaverAppId, clientId, hasClientSecret, endpoints, scopes, redirectUri}`. The redirect URI to register with the provider is Weaver's callback.
   - **Connect:**
@@ -40,7 +40,7 @@ Accepted. Supersedes [0032](0032-local-bridge.md), [0033](0033-sites-sign-in-ses
   - it deletes `site` connectors, which have no Weaver link;
   - it clears connectors' old `config.oauth`;
   - it marks `login` and `oauth2` accounts `retired`. Their blobs stay sealed, the resolver refuses them, and the UI says to connect again.
-- **`@scrapeloom/client`** is pinned in the catalog with `@scrapeloom/core` and `@scrapeloom/definitions` (1.5.0, the release that added it). When the hub needs a client change, use a `link:` to `../scrapeloom/packages/client` while it settles, then pin the published version before deploying ([0015](0015-deployment-access-scrapeloom.md)).
+- **`@scrapeloom/client`** is pinned in the catalog, with `@scrapeloom/core` and `@scrapeloom/definitions` at the same version: 1.5.0 added it, and 2.0.0 added connect sessions ([0039](0039-weaver-connect-sessions.md)). While a client change settles, link `../scrapeloom/packages/client`, and pin the published version before deploying ([0015](0015-deployment-access-scrapeloom.md)).
 
 ## Why
 

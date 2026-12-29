@@ -1,9 +1,13 @@
 /**
- * Websites (ADR 0038): sites in Scrape Weaver, linked into a workspace as connectors of kind
- * `site`. Weaver keeps the sign-in definitions, the logins and their sessions, the bridge and
- * the capabilities. The hub keeps the link (`config: {weaverSiteId, slug, startUrl, domains}`),
- * the accounts that use the site's logins, and what runs the capabilities: destinations and
- * triggers (actions `site:<provider>:<key>`), importers and enrichers.
+ * Websites (ADR 0038, 0039): sites in Scrape Weaver, linked into a workspace as connectors of
+ * kind `site`. Weaver keeps the sign-in definitions, the logins and their sessions, the bridge
+ * and the capabilities. The hub keeps the link (`config: {weaverSiteId, slug, startUrl,
+ * domains}`), the accounts that use the site's logins, and what runs the capabilities:
+ * destinations and triggers (actions `site:<provider>:<key>`), importers and enrichers.
+ *
+ * A site is linked when the person shares one of its logins with the workspace on Weaver's
+ * page (a `site` connect session): the workspace's grant can see a site only through its
+ * logins.
  */
 import type {
   ActionContext,
@@ -11,12 +15,18 @@ import type {
   ActionResult,
   HttpRequest,
 } from "@scrapbook/connectors";
-import type { Site, SiteCapability, SiteConnection, WeaverSites } from "@scrapbook/contract";
+import type { Site, SiteCapability, SiteConnection } from "@scrapbook/contract";
 import { schema } from "@scrapbook/db";
 import { toKey } from "@scrapbook/fields";
 import { and, asc, count, eq, inArray, like } from "drizzle-orm";
 
-import { weaverConnectionOf } from "./accounts";
+import {
+  markConnectionRemoved,
+  markConnectionRemovedEverywhere,
+  releaseConnections,
+  removedMessage,
+  weaverConnectionOf,
+} from "./accounts";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import type { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
@@ -24,11 +34,13 @@ import {
   type Weaver,
   type WeaverCapability,
   type WeaverConnection,
+  type WeaverServer,
   type WeaverSite,
-  WEAVER_NOT_CONFIGURED,
+  WEAVER_DISCONNECTED,
   WeaverError,
-  requireWeaver,
+  fromWeaverError,
   viaWeaver,
+  weaverFor,
 } from "./weaver";
 
 type ConnectorRow = typeof schema.connectors.$inferSelect;
@@ -54,7 +66,7 @@ export function siteConfigOf(row: ConnectorRow): SiteConfig {
   };
 }
 
-const configFrom = (site: WeaverSite): SiteConfig => ({
+export const configFrom = (site: WeaverSite): SiteConfig => ({
   weaverSiteId: site.id,
   slug: site.slug,
   startUrl: site.startUrl,
@@ -140,8 +152,28 @@ export async function listLinkedSites(scope: WorkspaceScope): Promise<Site[]> {
   return rows.map((r) => toSite(r, accounts.get(r.provider) ?? 0, null, null));
 }
 
+/** The grant sees a site only through the logins shared with the workspace. */
+const NOT_SHARED =
+  "Scrape Weaver doesn't share this site with this workspace any more (none of its logins is shared): add a login";
+
+/** The workspace's Weaver, or why it can't be used (not set up, not connected, disconnected). */
+async function weaverOrProblem(
+  scope: WorkspaceScope,
+  server: WeaverServer | null | undefined,
+): Promise<Weaver | string> {
+  try {
+    return await weaverFor(scope, server);
+  } catch (e) {
+    if (e instanceof ConflictError) return e.message;
+    throw e;
+  }
+}
+
 /** Linked sites, with what Weaver says about each now (one call for all). */
-export async function listSites(scope: WorkspaceScope, weaver: Weaver | null): Promise<Site[]> {
+export async function listSites(
+  scope: WorkspaceScope,
+  server: WeaverServer | null,
+): Promise<Site[]> {
   const rows = await linkedRows(scope);
   if (rows.length === 0) return [];
   const accounts = await accountCounts(
@@ -149,38 +181,42 @@ export async function listSites(scope: WorkspaceScope, weaver: Weaver | null): P
     rows.map((r) => r.provider),
   );
   let byId: Map<string, WeaverSite> | null = null;
-  let error: string | null = weaver ? null : WEAVER_NOT_CONFIGURED;
-  if (weaver) {
+  const weaver = await weaverOrProblem(scope, server);
+  let error: string | null = typeof weaver === "string" ? weaver : null;
+  if (typeof weaver !== "string") {
     try {
       byId = new Map((await weaver.client.sites.list()).map((s) => [s.id, s]));
     } catch (e) {
-      error = `Couldn't reach Scrape Weaver: ${errorText(e)}`;
+      error = errorFor(e);
     }
   }
   return rows.map((r) => {
     const live = byId?.get(siteConfigOf(r).weaverSiteId) ?? null;
-    const missing = byId && !live ? "This site isn't in Scrape Weaver any more" : null;
+    const missing = byId && !live ? NOT_SHARED : null;
     return toSite(r, accounts.get(r.provider) ?? 0, live, error ?? missing);
   });
 }
 
+const errorFor = (e: unknown) =>
+  e instanceof WeaverError && e.code === "UNAUTHENTICATED"
+    ? WEAVER_DISCONNECTED
+    : `Couldn't reach Scrape Weaver: ${errorText(e)}`;
+
 /** A linked site, refreshed from Weaver: a changed slug, start URL or domains are saved here. */
 export async function getSite(
   scope: WorkspaceScope,
-  weaver: Weaver | null,
+  server: WeaverServer | null,
   id: string,
 ): Promise<Site> {
   const row = await requireSite(scope, id);
   const accounts = (await accountCounts(scope, [row.provider])).get(row.provider) ?? 0;
-  if (!weaver) return toSite(row, accounts, null, WEAVER_NOT_CONFIGURED);
+  const weaver = await weaverOrProblem(scope, server);
+  if (typeof weaver === "string") return toSite(row, accounts, null, weaver);
   let live: WeaverSite;
   try {
     live = await weaver.client.sites.get(siteConfigOf(row).weaverSiteId);
   } catch (e) {
-    const message =
-      e instanceof WeaverError && e.code === "NOT_FOUND"
-        ? "This site isn't in Scrape Weaver any more"
-        : `Couldn't reach Scrape Weaver: ${errorText(e)}`;
+    const message = e instanceof WeaverError && e.code === "NOT_FOUND" ? NOT_SHARED : errorFor(e);
     return toSite(row, accounts, null, message);
   }
   const fresh = configFrom(live);
@@ -190,65 +226,52 @@ export async function getSite(
   return toSite(row, accounts, live, null);
 }
 
-/** Weaver's sites, to pick one to link, with the link in this workspace if there is one. */
-export async function listWeaverSites(
+/**
+ * The site connector for a Weaver site: the one linked here, or a new link. Its key is the
+ * site's slug (with a suffix when the key is taken). Called once a connect session shared one
+ * of the site's logins with the workspace.
+ */
+export async function linkWeaverSite(
   scope: WorkspaceScope,
-  weaver: Weaver | null,
-): Promise<WeaverSites> {
-  if (!weaver) return { configured: false, url: null, sites: [] };
-  const [sites, rows] = await Promise.all([
-    viaWeaver(() => weaver.client.sites.list()),
-    linkedRows(scope),
-  ]);
-  const linked = new Map(rows.map((r) => [siteConfigOf(r).weaverSiteId, r.id]));
-  return {
-    configured: true,
-    url: weaver.url,
-    sites: sites.map((s) => ({
-      id: s.id,
-      slug: s.slug,
-      name: s.name,
-      startUrl: s.startUrl,
-      domains: s.domains,
-      url: s.url,
-      capabilities: s.capabilities.length,
-      linkedId: linked.get(s.id) ?? null,
-    })),
-  };
-}
-
-/** Links a Weaver site (id or slug). Its key defaults to the site's slug. */
-export async function linkSite(
-  scope: WorkspaceScope,
-  weaverConfig: Weaver | null,
-  input: { weaverSite: string; provider?: string; name?: string },
-): Promise<Site> {
-  const weaver = requireWeaver(weaverConfig);
-  const site = await viaWeaver(() => weaver.client.sites.get(input.weaverSite));
+  site: WeaverSite,
+): Promise<ConnectorRow> {
   const rows = await linkedRows(scope);
   const already = rows.find((r) => siteConfigOf(r).weaverSiteId === site.id);
-  if (already) throw new ConflictError(`${site.name} is already linked as "${already.name}"`);
-  const provider = input.provider ?? toKey(site.slug, "site");
-  const clash = await scope.findMany(schema.connectors, {
-    where: eq(schema.connectors.provider, provider),
-  });
-  if (clash.length) {
-    throw new ConflictError(`Something in this workspace already uses the key "${provider}"`);
+  if (already) {
+    const fresh = configFrom(site);
+    if (JSON.stringify(fresh) !== JSON.stringify(siteConfigOf(already))) {
+      return (await scope.update(schema.connectors, already.id, { config: fresh })) ?? already;
+    }
+    return already;
   }
-  const row = await scope.insert(schema.connectors, {
+  const base = toKey(site.slug, "site").slice(0, 36);
+  const taken = new Set(
+    (
+      await scope.findMany(schema.connectors, {
+        where: like(schema.connectors.provider, `${base}%`),
+      })
+    ).map((r) => r.provider),
+  );
+  let provider = base;
+  for (let n = 2; taken.has(provider); n++) provider = `${base}_${n}`;
+  return scope.insert(schema.connectors, {
     provider,
     kind: "site",
-    name: input.name?.trim() || site.name,
+    name: site.name,
     config: configFrom(site),
   });
-  return toSite(row, 0, site, null);
 }
 
 /**
- * Unlinks a site and its accounts here; Weaver keeps the site and its logins. Refused while a
- * destination uses the site's actions or one of its accounts.
+ * Unlinks a site and its accounts here, and stops sharing its logins with the workspace in
+ * Weaver; Weaver keeps the site and its logins. Refused while a destination uses the site's
+ * actions or one of its accounts.
  */
-export async function unlinkSite(scope: WorkspaceScope, id: string): Promise<boolean> {
+export async function unlinkSite(
+  scope: WorkspaceScope,
+  deps: { box: SecretBox; weaver?: WeaverServer | null },
+  id: string,
+): Promise<boolean> {
   const row = await requireSite(scope, id);
   const destinations = await scope.findMany(schema.destinations, {
     where: like(schema.destinations.actionId, `site:${row.provider}:%`),
@@ -268,6 +291,7 @@ export async function unlinkSite(scope: WorkspaceScope, id: string): Promise<boo
       `${used} destination(s) use this website or its accounts; change or delete them first`,
     );
   }
+  await releaseConnections(scope, deps.box, deps.weaver, accounts);
   for (const account of accounts) await scope.delete(schema.accounts, account.id);
   await scope.delete(schema.connectors, id);
   return true;
@@ -276,23 +300,24 @@ export async function unlinkSite(scope: WorkspaceScope, id: string): Promise<boo
 // ---------- Capabilities ----------
 
 const CAPABILITY_TTL_MS = 30_000;
-/** Per Weaver, per site: capabilities change rarely, and actions are looked up often. */
-const capabilityCache = new WeakMap<
-  Weaver,
-  Map<string, { at: number; capabilities: WeaverCapability[] }>
->();
+const CAPABILITY_CACHE_MAX = 500;
+/**
+ * Per grant, per site: capabilities change rarely, and actions are looked up often. Keyed by
+ * the grant, since what a grant may see is its own.
+ */
+const capabilityCache = new Map<string, { at: number; capabilities: WeaverCapability[] }>();
 
 async function capabilitiesOf(
   weaver: Weaver,
   weaverSiteId: string,
   opts: { fresh?: boolean } = {},
 ): Promise<WeaverCapability[]> {
-  let cache = capabilityCache.get(weaver);
-  if (!cache) capabilityCache.set(weaver, (cache = new Map()));
-  const hit = cache.get(weaverSiteId);
+  const key = `${weaver.url}\n${weaver.grantId}\n${weaverSiteId}`;
+  const hit = capabilityCache.get(key);
   if (hit && !opts.fresh && Date.now() - hit.at < CAPABILITY_TTL_MS) return hit.capabilities;
   const capabilities = await viaWeaver(() => weaver.client.capabilities.list(weaverSiteId));
-  cache.set(weaverSiteId, { at: Date.now(), capabilities });
+  if (capabilityCache.size >= CAPABILITY_CACHE_MAX) capabilityCache.clear();
+  capabilityCache.set(key, { at: Date.now(), capabilities });
   return capabilities;
 }
 
@@ -315,11 +340,12 @@ function toCapability(provider: string, c: WeaverCapability): SiteCapability {
 /** A site's active capabilities, fresh from Weaver. */
 export async function siteCapabilities(
   scope: WorkspaceScope,
-  weaver: Weaver | null,
+  server: WeaverServer | null,
   id: string,
 ): Promise<SiteCapability[]> {
   const row = await requireSite(scope, id);
-  const capabilities = await capabilitiesOf(requireWeaver(weaver), siteConfigOf(row).weaverSiteId, {
+  const weaver = await weaverFor(scope, server);
+  const capabilities = await capabilitiesOf(weaver, siteConfigOf(row).weaverSiteId, {
     fresh: true,
   });
   return capabilities.map((c) => toCapability(row.provider, c));
@@ -331,7 +357,7 @@ export async function siteCapabilities(
  */
 export async function checkReadCapabilities(
   scope: WorkspaceScope,
-  weaver: Weaver | null | undefined,
+  server: WeaverServer | null | undefined,
   provider: string,
   calls: { key: string; field: string; use: string }[],
 ): Promise<void> {
@@ -341,7 +367,10 @@ export async function checkReadCapabilities(
       { field: calls[0]?.field ?? null, message: "Not found" },
     ]);
   }
-  const capabilities = await capabilitiesOf(requireWeaver(weaver), siteConfigOf(site).weaverSiteId);
+  const capabilities = await capabilitiesOf(
+    await weaverFor(scope, server),
+    siteConfigOf(site).weaverSiteId,
+  );
   for (const call of calls) {
     const found = capabilities.find((c) => c.key === call.key);
     if (!found) {
@@ -389,14 +418,14 @@ async function linkedAccounts(scope: WorkspaceScope, box: SecretBox, provider: s
   return byConnection;
 }
 
-/** The site's logins in Weaver, with the account each is linked as here. */
+/** The site's logins shared with the workspace, with the account each is linked as here. */
 export async function siteConnections(
   scope: WorkspaceScope,
   box: SecretBox,
-  weaverConfig: Weaver | null,
+  server: WeaverServer | null,
   id: string,
 ): Promise<SiteConnection[]> {
-  const weaver = requireWeaver(weaverConfig);
+  const weaver = await weaverFor(scope, server);
   const row = await requireSite(scope, id);
   const [connections, accounts] = await Promise.all([
     viaWeaver(() => weaver.client.connections.list({ site: siteConfigOf(row).weaverSiteId })),
@@ -405,40 +434,44 @@ export async function siteConnections(
   return connections.map((c) => toConnection(c, accounts.get(c.id) ?? null));
 }
 
-/** One of the site's logins; a login of another site is "not found" here. */
-async function siteConnection(weaver: Weaver, row: ConnectorRow, connectionId: string) {
-  const connection = await viaWeaver(() => weaver.client.connections.get(connectionId));
+/**
+ * One of the site's logins; a login of another site, or one not shared, is "not found". Only
+ * Weaver's own 404 (not shared any more) marks the accounts linking it removed: a login of
+ * another site is fine where it is.
+ */
+async function siteConnection(
+  scope: WorkspaceScope,
+  box: SecretBox,
+  weaver: Weaver,
+  row: ConnectorRow,
+  connectionId: string,
+) {
+  let connection: WeaverConnection;
+  try {
+    connection = await weaver.client.connections.get(connectionId);
+  } catch (e) {
+    if (e instanceof WeaverError && e.code === "NOT_FOUND") {
+      await markConnectionRemovedEverywhere(scope, box, connectionId);
+      throw new NotFoundError("Login not found");
+    }
+    throw fromWeaverError(e);
+  }
   if (connection.site?.id !== siteConfigOf(row).weaverSiteId) {
     throw new NotFoundError("Login not found");
   }
   return connection;
 }
 
-/** Starts a sign-in in the owner's bridge; the person follows it on Weaver's page. */
-export async function signInSiteConnection(
-  scope: WorkspaceScope,
-  weaverConfig: Weaver | null,
-  input: { id: string; connectionId: string; mode?: "auto" | "manual" },
-): Promise<{ url: string; status: string; waitingFor: string | null }> {
-  const weaver = requireWeaver(weaverConfig);
-  const row = await requireSite(scope, input.id);
-  await siteConnection(weaver, row, input.connectionId);
-  const started = await viaWeaver(() =>
-    weaver.client.connections.signIn(input.connectionId, input.mode ? { mode: input.mode } : {}),
-  );
-  return { url: started.url, status: started.run.status, waitingFor: started.run.waitingFor };
-}
-
 /** Checks a login's session now. */
 export async function checkSiteConnection(
   scope: WorkspaceScope,
   box: SecretBox,
-  weaverConfig: Weaver | null,
+  server: WeaverServer | null,
   input: { id: string; connectionId: string },
 ): Promise<SiteConnection> {
-  const weaver = requireWeaver(weaverConfig);
+  const weaver = await weaverFor(scope, server);
   const row = await requireSite(scope, input.id);
-  await siteConnection(weaver, row, input.connectionId);
+  await siteConnection(scope, box, weaver, row, input.connectionId);
   const checked = await viaWeaver(() => weaver.client.connections.check(input.connectionId));
   const accounts = await linkedAccounts(scope, box, row.provider);
   return toConnection(checked, accounts.get(checked.id) ?? null);
@@ -486,6 +519,8 @@ export class WeaverSiteProvider {
     readonly site: ConnectorRow,
     capabilities: WeaverCapability[],
     private readonly weaver: Weaver,
+    /** Called when Weaver doesn't share a login with the workspace any more. */
+    private readonly onRemoved: (connectionId: string) => Promise<void> = async () => undefined,
   ) {
     this.byId = new Map(capabilities.map((c) => [capabilityActionId(site.provider, c.key), c]));
   }
@@ -540,20 +575,46 @@ export class WeaverSiteProvider {
           : {}),
       };
     } catch (e) {
+      if (await isRemovedConnection(this.weaver, e, connection)) {
+        await this.onRemoved(connection);
+        return {
+          ok: false,
+          error:
+            "Scrape Weaver doesn't share this login with the workspace any more: connect it again",
+          retryable: false,
+        };
+      }
       return failure(e);
     }
   }
 }
 
+/** A 404 from a run: is it the login that's gone (rather than the capability)? */
+async function isRemovedConnection(
+  weaver: Weaver,
+  e: unknown,
+  connectionId: string,
+): Promise<boolean> {
+  if (!(e instanceof WeaverError) || e.code !== "NOT_FOUND") return false;
+  try {
+    await weaver.client.connections.get(connectionId);
+    return false;
+  } catch (again) {
+    return again instanceof WeaverError && again.code === "NOT_FOUND";
+  }
+}
+
 export async function siteCapabilityProvider(
+  scope: WorkspaceScope,
   site: ConnectorRow,
-  weaverConfig: Weaver | null | undefined,
+  server: WeaverServer | null | undefined,
 ): Promise<WeaverSiteProvider> {
-  const weaver = requireWeaver(weaverConfig);
+  const weaver = await weaverFor(scope, server);
   return new WeaverSiteProvider(
     site,
     await capabilitiesOf(weaver, siteConfigOf(site).weaverSiteId),
     weaver,
+    (connectionId) => markConnectionRemovedEverywhere(scope, server!.box, connectionId),
   );
 }
 
@@ -572,11 +633,11 @@ export async function runSiteCapability(
     input: unknown;
     effects?: string[];
   },
-  deps: { box: SecretBox; weaver?: Weaver | null },
+  deps: { box: SecretBox; weaver?: WeaverServer | null },
 ): Promise<unknown> {
   const site = await siteForProvider(scope, input.provider);
   if (!site) throw new ValidationError(`No linked website uses the key "${input.provider}"`);
-  const weaver = requireWeaver(deps.weaver);
+  const weaver = await weaverFor(scope, deps.weaver);
   const found = (await capabilitiesOf(weaver, siteConfigOf(site).weaverSiteId)).find(
     (c) => c.key === input.key,
   );
@@ -603,6 +664,10 @@ export async function runSiteCapability(
     });
     return run.output;
   } catch (e) {
+    if (await isRemovedConnection(weaver, e, credential.connectionId)) {
+      await markConnectionRemoved(scope, row.id);
+      throw new ValidationError(removedMessage(row.label));
+    }
     throw new ValidationError(`${site.name} · ${found.name}: ${errorText(e)}`);
   }
 }

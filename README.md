@@ -69,7 +69,7 @@ Forward or send mail to an address on a domain that relays to `POST /api/v1/inbo
 ## Sending to another app (destinations)
 
 1. **Connectors → Add connector**: paste an OpenAPI spec URL (e.g. Recitree's `https://recitree.akucz.com/api/openapi.json`). Its actions are listed on the connector page.
-2. On the connector page, **add an account**: pick the spec's API-key scheme and paste the key. Keys are encrypted with `SECRETS_MASTER_KEY` and never shown again. For OAuth APIs (which need Scrape Weaver), set the connector's OAuth client, register the redirect URI it shows (Weaver's callback) with the provider, then use **Connect**.
+2. On the connector page, **add an account**: pick the spec's API-key scheme and paste the key. Keys are encrypted with `SECRETS_MASTER_KEY` and never shown again. For OAuth APIs (which need Scrape Weaver, connected in **Workspace settings**), use **Connect**: it continues on Weaver's page, where you pick or add the OAuth app (its client id and secret are typed there, prefilled from the spec) and sign in. Only an account of that app, allowed to send its token to the connector's API host, becomes the connector's account.
 3. **Destinations → New**: pick the action (e.g. `recipes.importUrl`) and the account, then write the JSONata mapping (e.g. `{"url": url}`). The preview shows the input for a sample record or URL. An optional result mapping turns the response into a link, e.g. `{"id": output.id, "url": "recitree://recipe/" & output.id}`.
 4. Send from a record's **Send to…** menu or the destination's **Send a URL** form. Each send is a background job. Its run appears under **Runs** with its attempts and log, and retryable failures (network, 429, 5xx) are retried 3 times with backoff. The connector page shows health over the last 7 days.
 
@@ -108,10 +108,10 @@ A type's page shows its records as a table by default. **Add view** saves other 
 
 ## Websites (Scrape Weaver)
 
-A **website** is a site with no API, such as a store, a library or a utility account. Websites live in [Scrape Weaver](docs/decisions/0038-scrape-weaver.md), ScrapeLoom's hosted service: it keeps the site's sign-in, your logins and their sessions, the bridge that signs in, and the capabilities that read or change things there. Scrapbook links to it with `SCRAPE_WEAVER_URL` and an API token made in Weaver (`SCRAPE_WEAVER_TOKEN`).
+A **website** is a site with no API, such as a store, a library or a utility account. Websites live in [Scrape Weaver](docs/decisions/0038-scrape-weaver.md), ScrapeLoom's hosted service: it keeps the site's sign-in, your logins and their sessions, the bridge that signs in, and the capabilities that read or change things there. Scrapbook reaches it at `SCRAPE_WEAVER_URL`. Each workspace connects once in **Workspace settings › Scrape Weaver**, on Weaver's page; the workspace then sees only the logins and OAuth accounts you share with it ([0039](docs/decisions/0039-weaver-connect-sessions.md)).
 
-1. In Scrape Weaver, add the site, a login and the capabilities you need.
-2. Here, **Websites › Link website** and pick it. On its page, **Link as account** for each login you want to use.
+1. In Scrape Weaver, record the capabilities you need (a site and a login can also be added in the next step).
+2. Here, **Websites › Add website** continues on Weaver's page: pick or add the site and share your logins. Each shared login becomes an account. **Add a login** and **Sign in** on the site's page work the same way.
 3. Use its capabilities as destination actions (`site:<key>:<capability>`), as a website importer or as a website lookup. Use its logins as the account of an API importer, HTTP lookup or destination: those requests go through Weaver, only to the site's domains.
 
 Passwords, sessions and OAuth tokens stay in Weaver; scrapbook stores only which connection an account points at.

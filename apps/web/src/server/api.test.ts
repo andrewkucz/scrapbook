@@ -2,7 +2,8 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createAuth } from "@scrapbook/auth";
 import type { ApiClient } from "@scrapbook/contract";
-import { JobRuntime, SecretBox, createWeaver, systemJobs } from "@scrapbook/core";
+import { JobRuntime, SecretBox, systemJobs } from "@scrapbook/core";
+import { FakeWeaver } from "@scrapbook/core/weaver-fake";
 import { TEST_DATABASE_URL, createTestDb } from "@scrapbook/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -87,23 +88,11 @@ describe("REST /api/v1", () => {
     );
     const body = await res.json();
     expect(body.ai).toEqual({ configured: true, model: "test/classifier" });
-    expect(body.weaver).toEqual({ configured: false, url: null });
+    expect(body.weaver).toEqual({ configured: false, url: null, connected: false });
   });
 
-  it("reaches Scrape Weaver for websites, and passes its errors on as the API's own", async () => {
-    const asked: string[] = [];
-    const weaver = createWeaver({
-      url: "https://weaver.test",
-      token: "swk_test",
-      fetch: async (url, init) => {
-        asked.push(`${init?.method ?? "GET"} ${new URL(url).pathname}`);
-        if (new URL(url).pathname === "/api/v1/sites") return Response.json({ sites: [] });
-        return Response.json(
-          { error: { code: "NOT_FOUND", message: "Site not found" } },
-          { status: 404 },
-        );
-      },
-    });
+  it("pairs the workspace with Scrape Weaver and connects through it", async () => {
+    const fake = new FakeWeaver(box);
     const withWeaver = createApi({
       db,
       auth,
@@ -111,38 +100,70 @@ describe("REST /api/v1", () => {
       box,
       appUrl: "http://localhost:3000",
       llm: null,
-      weaver,
+      weaver: fake.server,
       feedback: null,
     });
-    const call = (path: string, init: RequestInit = {}) =>
-      withWeaver.handleRest(
+    const call = async (path: string, init: RequestInit = {}) => {
+      const res = await withWeaver.handleRest(
         new Request(`${BASE}/api/v1${path}`, {
           ...init,
           headers: { "x-api-key": apiKey, "content-type": "application/json" },
         }),
       );
-    expect((await (await call("/me")).json()).weaver).toEqual({
-      configured: true,
-      url: "https://weaver.test",
-    });
-    expect(await (await call("/sites/available")).json()).toEqual({
-      configured: true,
-      url: "https://weaver.test",
-      sites: [],
-    });
-    const missing = await call("/sites", {
-      method: "POST",
-      body: JSON.stringify({ weaverSite: "nope" }),
-    });
-    expect(missing.status).toBe(404);
-    expect((await missing.json()).message).toBe("Site not found");
-    expect(asked).toEqual(["GET /api/v1/sites", "GET /api/v1/sites/nope"]);
+      return { status: res.status, body: await res.json() };
+    };
+    const post = (path: string, body: unknown = {}) =>
+      call(path, { method: "POST", body: JSON.stringify(body) });
 
-    // Without Weaver, linking says what to set.
-    const off = await rest("/sites", {
+    expect((await call("/me")).body.weaver).toEqual({
+      configured: true,
+      url: "https://weaver.test",
+      connected: false,
+    });
+    expect((await call("/weaver")).body).toEqual({
+      configured: true,
+      url: "https://weaver.test",
+      grant: null,
+      session: null,
+    });
+    // Connecting accounts needs the workspace paired first, and says where.
+    const unpaired = await post("/accounts/connect", { kind: "newSite" });
+    expect(unpaired.status).toBe(409);
+    expect(unpaired.body.message).toMatch(/Workspace settings/);
+
+    const paired = await post("/weaver/pair");
+    expect(paired.status).toBe(200);
+    // Only what the person needs: no poll token, no Weaver session id.
+    expect(Object.keys(paired.body).sort()).toEqual(["code", "expiresAt", "sessionId", "url"]);
+    fake.approve(fake.latestSession()!.id);
+    const status = await call(`/weaver?sessionId=${paired.body.sessionId}`);
+    expect(status.body).toMatchObject({
+      session: { status: "completed", purpose: "pair" },
+      grant: { state: "connected", user: "ann@example.com" },
+    });
+    expect(JSON.stringify(status.body)).not.toMatch(/swk_|swp_/);
+    expect((await call("/me")).body.weaver.connected).toBe(true);
+    // The grant isn't an account here.
+    expect((await call("/accounts")).body).toEqual([]);
+
+    const started = await post("/accounts/connect", {
+      kind: "newSite",
+      startUrl: "https://shelf.example.com/",
+    });
+    expect(started.status).toBe(200);
+    expect(fake.latestSession()!.want).toMatchObject({ kind: "site" });
+    const cancelled = await post(`/weaver/sessions/${started.body.sessionId}/cancel`);
+    expect(cancelled.body).toMatchObject({ status: "cancelled" });
+
+    expect((await post("/weaver/disconnect")).status).toBe(200);
+    expect(fake.latestToken()!.revoked).toBe(true);
+    expect((await call("/me")).body.weaver.connected).toBe(false);
+
+    // Without Weaver, pairing says what to set.
+    const off = await rest("/weaver/pair", {
       method: "POST",
       headers: { "x-api-key": apiKey, "content-type": "application/json" },
-      body: JSON.stringify({ weaverSite: "nope" }),
+      body: "{}",
     });
     expect(off.status).toBe(409);
     expect((await off.json()).message).toMatch(/SCRAPE_WEAVER_URL/);

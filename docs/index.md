@@ -27,7 +27,7 @@ You are building **scrapbook**: a self-hosted, single-user (for now) data and in
 
 - **No domain code.** Never write "movie", "restaurant", "book", "recipe" etc. into source code, schemas or migrations. Domains are data (types, routes, rules, mappings). Seed or example data is fine. Sofa, Beli and Goodreads are case studies only.
 - **Deterministic core, bounded AI.** Core features work with AI off ([0002](decisions/0002-ai-is-optional.md)). The LLM is used in one place, the classifier's last step, where it outputs route labels only. Every call is tool-less and logged, and the model never sees credentials.
-- **Credentials and sessions stay sealed.** Website passwords, sessions and OAuth tokens live in Scrape Weaver and never reach the hub; requests with a website login go through Weaver's proxy, only to the site's domains ([0038](decisions/0038-scrape-weaver.md)).
+- **Credentials and sessions stay sealed.** Website passwords, sessions and OAuth tokens live in Scrape Weaver and never reach the hub; requests with a website login go through Weaver's proxy, only to the site's domains ([0038](decisions/0038-scrape-weaver.md)). Each workspace's scoped Weaver grant and session poll tokens are sealed too, and never reach the browser or the model ([0039](decisions/0039-weaver-connect-sessions.md)).
 - **Workspace scoping everywhere.** Every kernel row has `workspace_id`. Every query goes through the data-access layer, which enforces it. No RLS.
 - Drizzle is for **kernel tables only**. Record data is JSONB keyed by field key.
 - **One API surface:** oRPC contract in `packages/contract`. The web app doesn't use TanStack Start server functions for data.
@@ -51,18 +51,18 @@ Otherwise make the call, then record it: a new ADR for anything structural, othe
 
 The web app reads every value when it starts (`@defaultDynamic=true` in `apps/web/.env.schema`); nothing is baked into the build. A value changed in Dokploy applies on the next redeploy. A new variable also needs a line in `docker-compose.yml`, which passes each one to the container by name.
 
-| Var                                        | Purpose                                                                                                                                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                             | Postgres (local via Docker Compose)                                                                                                                                                        |
-| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`    | Better Auth                                                                                                                                                                                |
-| `SIGNUP_ALLOWED_EMAILS`                    | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md))                                                    |
-| `SECRETS_MASTER_KEY`                       | AES-GCM key that encrypts `accounts` credentials                                                                                                                                           |
-| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL`   | LLM for the classifier (default `anthropic/claude-sonnet-5.5`). Without a key the classifier runs with AI off.                                                                             |
-| `SCRAPE_WEAVER_URL`, `SCRAPE_WEAVER_TOKEN` | Optional. Scrape Weaver's base URL and an API token (`swk_…`) made there: websites, their logins and OAuth accounts ([0038](decisions/0038-scrape-weaver.md)). Without them those are off. |
-| `EXPO_PUBLIC_API_URL`                      | Mobile app → API base URL                                                                                                                                                                  |
-| `JOBS_ENABLED`                             | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                                                        |
+| Var                                      | Purpose                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                           | Postgres (local via Docker Compose)                                                                                                                                                                                                                                                                                                          |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`  | Better Auth                                                                                                                                                                                                                                                                                                                                  |
+| `SIGNUP_ALLOWED_EMAILS`                  | Who may sign up: comma-separated emails or `*@domain` patterns; empty = nobody ([0015](decisions/0015-deployment-access-scrapeloom.md))                                                                                                                                                                                                      |
+| `SECRETS_MASTER_KEY`                     | AES-GCM key that encrypts `accounts` credentials                                                                                                                                                                                                                                                                                             |
+| `OPENROUTER_API_KEY`, `CLASSIFIER_MODEL` | LLM for the classifier (default `anthropic/claude-sonnet-5.5`). Without a key the classifier runs with AI off.                                                                                                                                                                                                                               |
+| `SCRAPE_WEAVER_URL`                      | Optional. Scrape Weaver's base URL: websites, their logins and OAuth accounts. Each workspace connects to it in Workspace settings, with no token in the env ([0039](decisions/0039-weaver-connect-sessions.md)). Without it those are off. After deploying 0039, revoke the old `SCRAPE_WEAVER_TOKEN` in Weaver and remove it from Dokploy. |
+| `EXPO_PUBLIC_API_URL`                    | Mobile app → API base URL                                                                                                                                                                                                                                                                                                                    |
+| `JOBS_ENABLED`                           | Optional, default `true`. `false` runs the web process without pg-boss workers or cron (send-only).                                                                                                                                                                                                                                          |
 
-API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars; website logins and OAuth accounts are linked from Scrape Weaver. Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Tests need no running database: `vp test` starts a throwaway Postgres 18 (`packages/test-postgres`, embedded-postgres binaries, no Docker) with a freshly migrated `scrapbook_test`, and deletes it afterwards.
+API keys for Recitree, VB, Todoist etc. are **accounts stored in the app**, not env vars; website logins and OAuth accounts are connected on Scrape Weaver's pages. Local dev runs Postgres in Docker Compose (host port 5436); the iOS app runs in the Simulator. Tests need no running database: `vp test` starts a throwaway Postgres 18 (`packages/test-postgres`, embedded-postgres binaries, no Docker) with a freshly migrated `scrapbook_test`, and deletes it afterwards.
 
 ## Testing
 
@@ -114,45 +114,46 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 
 ## Decisions
 
-| ADR                                                            | Decision                                                                                     |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [0002](decisions/0002-ai-is-optional.md)                       | AI is optional; deterministic core                                                           |
-| [0003](decisions/0003-own-the-core-integrate-the-leaves.md)    | Own the core and the data; integrate the leaves                                              |
-| [0004](decisions/0004-storage-postgres-with-metadata-layer.md) | Data model: typed kernel + field kinds in code, domain types as data (Postgres JSONB)        |
-| [0005](decisions/0005-mvp-url-inbox.md)                        | MVP core loop: URL inbox → classify → triage → route                                         |
-| [0006](decisions/0006-runtime-vps-postgres-pgboss.md)          | Runtime: Postgres + pg-boss, Docker Compose on a VPS via Dokploy                             |
-| [0007](decisions/0007-workspaces.md)                           | Workspaces are the top-level boundary                                                        |
-| [0008](decisions/0008-agent-positioning-system-of-record.md)   | The hub is a system of record that agents can use                                            |
-| [0009](decisions/0009-connector-contract.md)                   | Connectors implement our own `ActionProvider` contract                                       |
-| [0010](decisions/0010-classification-first-class.md)           | Classifier: rules → signals → LLM (route labels only)                                        |
-| [0011](decisions/0011-libraries-not-platforms.md)              | Libraries, not platforms                                                                     |
-| [0012](decisions/0012-tanstack-start-better-auth-arctic.md)    | TanStack Start; Better Auth for identity (Arctic half superseded by 0038)                    |
-| [0013](decisions/0013-monorepo-orpc-expo.md)                   | Monorepo: web + oRPC API, iOS Expo app, Vite+                                                |
-| [0014](decisions/0014-request-context.md)                      | Request context: caller (session or API key) and workspace (`x-workspace-id`)                |
-| [0015](decisions/0015-deployment-access-scrapeloom.md)         | Production URL, iOS bundle id, invite-only sign-up, ScrapeLoom via local link                |
-| [0016](decisions/0016-types-lite-implementation.md)            | Types lite: field ids and keys, traits, links, type-change jobs, per-type SQL views          |
-| [0017](decisions/0017-connectors-destinations-runs.md)         | Connectors, accounts, destinations and the run log as built (OAuth superseded by 0038)       |
-| [0018](decisions/0018-inbox-rules-classifier.md)               | Inbox capture, normalization, signals, rules, the LLM step and triage as built               |
-| [0019](decisions/0019-learning-loop.md)                        | Learning loop: rule suggestions, "seen before", classifier evals                             |
-| [0020](decisions/0020-outbound-automation.md)                  | Outbound automation: webhook connectors, triggers, copy as curl                              |
-| [0021](decisions/0021-view-kinds.md)                           | View kinds: saved views bound to fields by kind; geo and rank fields                         |
-| [0022](decisions/0022-agent-access-mcp.md)                     | Agent access: workspace tokens, read-only MCP server, proposals in triage                    |
-| [0023](decisions/0023-importers-exporters-workspace-export.md) | Importers (re-runnable CSV), exporters (back-sync CSVs), workspace exports                   |
-| [0024](decisions/0024-enrichers.md)                            | Enrichers: HTTP search/lookup or ScrapeLoom presets, reviewed changes                        |
-| [0025](decisions/0025-dashboard-tiles-and-trait-diffs.md)      | Dashboard tiles (query + template) and reviewed trait update diffs                           |
-| [0026](decisions/0026-workspace-restore.md)                    | Restore a workspace export as a new workspace (fresh ids, accounts left behind)              |
-| [0027](decisions/0027-auto-enrichment-on-capture.md)           | Auto enrichment on capture: `single` / `first` picks, empty fields only, never blocks        |
-| [0028](decisions/0028-email-intake.md)                         | Email intake via a relay webhook; `purpose[+workspace]@` is the routing hint                 |
-| [0029](decisions/0029-json-and-api-importers.md)               | JSON and API importer sources: rows by JSONata, account credentials, hourly/daily schedule   |
-| [0030](decisions/0030-type-library.md)                         | Type library: ready-made types as seed data, copied into a workspace with their views        |
-| [0031](decisions/0031-in-app-feedback.md)                      | In-app feedback: a floating button files GitHub issues with page and element context         |
-| [0032](decisions/0032-local-bridge.md)                         | _Superseded by 0038._ The bridge: a local Playwright browser that dials out to the hub       |
-| [0033](decisions/0033-sites-sign-in-sessions.md)               | _Superseded by 0038._ Sites: sign-in definitions, login accounts, sessions as a credential   |
-| [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | _Superseded by 0038._ AI drafts site sign-ins                                                |
-| [0035](decisions/0035-site-capabilities.md)                    | _Superseded by 0038._ Site capabilities as versioned, tested actions                         |
-| [0036](decisions/0036-navigation-and-in-app-help.md)           | Sidebar by data flow (10 sections with tabs), plain UI names, in-app help with real examples |
-| [0037](decisions/0037-map-builder.md)                          | The map: draws existing references, edits via normal procedures; not a workflow engine       |
-| [0038](decisions/0038-scrape-weaver.md)                        | Websites, logins, sessions, the bridge and OAuth live in Scrape Weaver; the hub links them   |
+| ADR                                                            | Decision                                                                                                                                       |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [0002](decisions/0002-ai-is-optional.md)                       | AI is optional; deterministic core                                                                                                             |
+| [0003](decisions/0003-own-the-core-integrate-the-leaves.md)    | Own the core and the data; integrate the leaves                                                                                                |
+| [0004](decisions/0004-storage-postgres-with-metadata-layer.md) | Data model: typed kernel + field kinds in code, domain types as data (Postgres JSONB)                                                          |
+| [0005](decisions/0005-mvp-url-inbox.md)                        | MVP core loop: URL inbox → classify → triage → route                                                                                           |
+| [0006](decisions/0006-runtime-vps-postgres-pgboss.md)          | Runtime: Postgres + pg-boss, Docker Compose on a VPS via Dokploy                                                                               |
+| [0007](decisions/0007-workspaces.md)                           | Workspaces are the top-level boundary                                                                                                          |
+| [0008](decisions/0008-agent-positioning-system-of-record.md)   | The hub is a system of record that agents can use                                                                                              |
+| [0009](decisions/0009-connector-contract.md)                   | Connectors implement our own `ActionProvider` contract                                                                                         |
+| [0010](decisions/0010-classification-first-class.md)           | Classifier: rules → signals → LLM (route labels only)                                                                                          |
+| [0011](decisions/0011-libraries-not-platforms.md)              | Libraries, not platforms                                                                                                                       |
+| [0012](decisions/0012-tanstack-start-better-auth-arctic.md)    | TanStack Start; Better Auth for identity (Arctic half superseded by 0038)                                                                      |
+| [0013](decisions/0013-monorepo-orpc-expo.md)                   | Monorepo: web + oRPC API, iOS Expo app, Vite+                                                                                                  |
+| [0014](decisions/0014-request-context.md)                      | Request context: caller (session or API key) and workspace (`x-workspace-id`)                                                                  |
+| [0015](decisions/0015-deployment-access-scrapeloom.md)         | Production URL, iOS bundle id, invite-only sign-up, ScrapeLoom via local link                                                                  |
+| [0016](decisions/0016-types-lite-implementation.md)            | Types lite: field ids and keys, traits, links, type-change jobs, per-type SQL views                                                            |
+| [0017](decisions/0017-connectors-destinations-runs.md)         | Connectors, accounts, destinations and the run log as built (OAuth superseded by 0038)                                                         |
+| [0018](decisions/0018-inbox-rules-classifier.md)               | Inbox capture, normalization, signals, rules, the LLM step and triage as built                                                                 |
+| [0019](decisions/0019-learning-loop.md)                        | Learning loop: rule suggestions, "seen before", classifier evals                                                                               |
+| [0020](decisions/0020-outbound-automation.md)                  | Outbound automation: webhook connectors, triggers, copy as curl                                                                                |
+| [0021](decisions/0021-view-kinds.md)                           | View kinds: saved views bound to fields by kind; geo and rank fields                                                                           |
+| [0022](decisions/0022-agent-access-mcp.md)                     | Agent access: workspace tokens, read-only MCP server, proposals in triage                                                                      |
+| [0023](decisions/0023-importers-exporters-workspace-export.md) | Importers (re-runnable CSV), exporters (back-sync CSVs), workspace exports                                                                     |
+| [0024](decisions/0024-enrichers.md)                            | Enrichers: HTTP search/lookup or ScrapeLoom presets, reviewed changes                                                                          |
+| [0025](decisions/0025-dashboard-tiles-and-trait-diffs.md)      | Dashboard tiles (query + template) and reviewed trait update diffs                                                                             |
+| [0026](decisions/0026-workspace-restore.md)                    | Restore a workspace export as a new workspace (fresh ids, accounts left behind)                                                                |
+| [0027](decisions/0027-auto-enrichment-on-capture.md)           | Auto enrichment on capture: `single` / `first` picks, empty fields only, never blocks                                                          |
+| [0028](decisions/0028-email-intake.md)                         | Email intake via a relay webhook; `purpose[+workspace]@` is the routing hint                                                                   |
+| [0029](decisions/0029-json-and-api-importers.md)               | JSON and API importer sources: rows by JSONata, account credentials, hourly/daily schedule                                                     |
+| [0030](decisions/0030-type-library.md)                         | Type library: ready-made types as seed data, copied into a workspace with their views                                                          |
+| [0031](decisions/0031-in-app-feedback.md)                      | In-app feedback: a floating button files GitHub issues with page and element context                                                           |
+| [0032](decisions/0032-local-bridge.md)                         | _Superseded by 0038._ The bridge: a local Playwright browser that dials out to the hub                                                         |
+| [0033](decisions/0033-sites-sign-in-sessions.md)               | _Superseded by 0038._ Sites: sign-in definitions, login accounts, sessions as a credential                                                     |
+| [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | _Superseded by 0038._ AI drafts site sign-ins                                                                                                  |
+| [0035](decisions/0035-site-capabilities.md)                    | _Superseded by 0038._ Site capabilities as versioned, tested actions                                                                           |
+| [0036](decisions/0036-navigation-and-in-app-help.md)           | Sidebar by data flow (10 sections with tabs), plain UI names, in-app help with real examples                                                   |
+| [0037](decisions/0037-map-builder.md)                          | The map: draws existing references, edits via normal procedures; not a workflow engine                                                         |
+| [0038](decisions/0038-scrape-weaver.md)                        | Websites, logins, sessions, the bridge and OAuth live in Scrape Weaver; the hub links them (config, OAuth apps and linking superseded by 0039) |
+| [0039](decisions/0039-weaver-connect-sessions.md)              | Connect sessions on Weaver's pages, polled; one scoped grant per workspace, per connection                                                     |
 
 ## Docs conventions
 

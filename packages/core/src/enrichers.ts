@@ -38,7 +38,7 @@ import { getRecord, updateRecord } from "./records";
 import type { WorkspaceScope } from "./scope";
 import type { SecretBox } from "./secrets";
 import { checkReadCapabilities, runSiteCapability } from "./sites";
-import type { Weaver } from "./weaver";
+import type { WeaverServer } from "./weaver";
 import presets from "./seeds/enricher-presets.json" with { type: "json" };
 
 export const ENRICHER_PRESETS = presets as {
@@ -61,7 +61,7 @@ export type EnrichDeps = {
   box: SecretBox;
   fetch?: FetchFn;
   /** Website enrichers, and accounts that are Scrape Weaver connections. */
-  weaver?: Weaver | null;
+  weaver?: WeaverServer | null;
 };
 
 type EnricherRow = typeof schema.enrichers.$inferSelect;
@@ -139,7 +139,7 @@ function compileOrThrow(expr: string, field: string) {
 async function checkInput(
   scope: WorkspaceScope,
   input: EnricherInput,
-  weaver: Weaver | null | undefined,
+  weaver: WeaverServer | null | undefined,
 ) {
   const type = await scope.findById(schema.typeDefs, input.typeId);
   if (!type)
@@ -197,7 +197,7 @@ async function checkInput(
 async function checkSiteConfig(
   scope: WorkspaceScope,
   input: EnricherInput,
-  weaver: Weaver | null | undefined,
+  weaver: WeaverServer | null | undefined,
 ) {
   const parsed = siteEnricherConfigSchema.safeParse(input.config);
   if (!parsed.success) throw new ValidationError(`Invalid config: ${parsed.error.message}`);
@@ -263,7 +263,7 @@ const values = (input: EnricherInput, config: Record<string, unknown>) => ({
 export async function createEnricher(
   scope: WorkspaceScope,
   input: EnricherInput,
-  deps: { weaver?: Weaver | null } = {},
+  deps: { weaver?: WeaverServer | null } = {},
 ): Promise<Enricher> {
   const config = await checkInput(scope, input, deps.weaver);
   const row = await scope.insert(schema.enrichers, values(input, config));
@@ -274,7 +274,7 @@ export async function updateEnricher(
   scope: WorkspaceScope,
   id: string,
   input: EnricherInput,
-  deps: { weaver?: Weaver | null } = {},
+  deps: { weaver?: WeaverServer | null } = {},
 ): Promise<Enricher> {
   await requireEnricher(scope, id);
   const config = await checkInput(scope, input, deps.weaver);

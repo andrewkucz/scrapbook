@@ -90,7 +90,6 @@ import {
   getConnector,
   getDestination,
   getRun,
-  linkConnection,
   listAccounts,
   listConnectorActions,
   listConnectors,
@@ -98,8 +97,6 @@ import {
   listRuns,
   previewMapping,
   reloadConnector,
-  setConnectorOAuth,
-  startOAuth,
   retryRun,
   sendToDestination,
   suggestMapping,
@@ -149,16 +146,20 @@ import {
   updateType,
   updateWorkspace,
   listSites,
-  listWeaverSites,
   getSite,
-  linkSite,
   unlinkSite,
   siteCapabilities,
   siteConnections,
-  signInSiteConnection,
   checkSiteConnection,
   getWorkspaceMap,
   WeaverError,
+  cancelWeaverSession,
+  connectAccounts,
+  connectStatus,
+  disconnectWeaver,
+  pairWeaver,
+  weaverConnected,
+  weaverStatus,
 } from "@scrapbook/core";
 import type { Workspace } from "@scrapbook/core";
 
@@ -220,8 +221,12 @@ const toWorkspace = (w: Workspace) => ({
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
-/** Website capabilities and Weaver accounts (ADR 0038) need Scrape Weaver wherever they're used. */
+/**
+ * Website capabilities and Weaver accounts (ADR 0038, 0039) need Scrape Weaver wherever they're
+ * used, with the workspace's grant.
+ */
 const weaverDeps = (context: RequestContext) => ({ weaver: context.weaver });
+const grantDeps = (context: RequestContext) => ({ box: context.box, weaver: context.weaver });
 const enrichDeps = (context: RequestContext) => ({
   box: context.box,
   fetch: context.webFetch,
@@ -291,7 +296,11 @@ export const router = os.router({
           configured: !!context.llm,
           model: context.classifierModel ?? DEFAULT_CLASSIFIER_MODEL,
         },
-        weaver: { configured: !!context.weaver, url: context.weaver?.url ?? null },
+        weaver: {
+          configured: !!context.weaver,
+          url: context.weaver?.url ?? null,
+          connected: !!context.weaver && (await weaverConnected(context.scope)),
+        },
       };
     }),
   },
@@ -417,11 +426,9 @@ export const router = os.router({
     }),
   },
   connectors: {
-    list: scoped.connectors.list.handler(({ context }) =>
-      listConnectors(context.scope, context.weaver),
-    ),
+    list: scoped.connectors.list.handler(({ context }) => listConnectors(context.scope)),
     get: scoped.connectors.get.handler(({ input, context }) =>
-      getConnector(context.scope, input.id, context.weaver),
+      getConnector(context.scope, input.id),
     ),
     create: scoped.connectors.create.handler(({ input, context }) =>
       createConnector(context.scope, input),
@@ -435,10 +442,6 @@ export const router = os.router({
     delete: scoped.connectors.delete.handler(async ({ input, context }) => ({
       ok: await deleteConnector(context.scope, input.id),
     })),
-    setOAuth: scoped.connectors.setOAuth.handler(async ({ input, context }) => {
-      await setConnectorOAuth(context.scope, context.weaver, input.id, input.oauth);
-      return getConnector(context.scope, input.id, context.weaver);
-    }),
     actions: scoped.connectors.actions.handler(({ input, context }) =>
       listConnectorActions(context.scope, input.id, weaverDeps(context)),
     ),
@@ -453,18 +456,14 @@ export const router = os.router({
     update: scoped.accounts.update.handler(({ input: { id, ...input }, context }) =>
       updateAccount(context.scope, context.box, id, input),
     ),
-    link: scoped.accounts.link.handler(({ input, context }) =>
-      linkConnection(context.scope, context.box, context.weaver, input),
+    connect: scoped.accounts.connect.handler(({ input, context }) =>
+      connectAccounts(context.scope, grantDeps(context), context.user.id, input),
     ),
-    startOAuth: scoped.accounts.startOAuth.handler(({ input, context }) =>
-      startOAuth(context.scope, context.box, context.weaver, {
-        ...input,
-        userId: context.user.id,
-        appUrl: context.appUrl,
-      }),
+    connectStatus: scoped.accounts.connectStatus.handler(({ input, context }) =>
+      connectStatus(context.scope, grantDeps(context), input.sessionId),
     ),
     delete: scoped.accounts.delete.handler(async ({ input, context }) => ({
-      ok: await deleteAccount(context.scope, input.id),
+      ok: await deleteAccount(context.scope, input.id, grantDeps(context)),
     })),
   },
   destinations: {
@@ -696,17 +695,11 @@ export const router = os.router({
   },
   sites: {
     list: scoped.sites.list.handler(({ context }) => listSites(context.scope, context.weaver)),
-    available: scoped.sites.available.handler(({ context }) =>
-      listWeaverSites(context.scope, context.weaver),
-    ),
     get: scoped.sites.get.handler(({ input, context }) =>
       getSite(context.scope, context.weaver, input.id),
     ),
-    link: scoped.sites.link.handler(({ input, context }) =>
-      linkSite(context.scope, context.weaver, input),
-    ),
     unlink: scoped.sites.unlink.handler(async ({ input, context }) => ({
-      ok: await unlinkSite(context.scope, input.id),
+      ok: await unlinkSite(context.scope, grantDeps(context), input.id),
     })),
     capabilities: scoped.sites.capabilities.handler(({ input, context }) =>
       siteCapabilities(context.scope, context.weaver, input.id),
@@ -714,12 +707,26 @@ export const router = os.router({
     connections: scoped.sites.connections.handler(({ input, context }) =>
       siteConnections(context.scope, context.box, context.weaver, input.id),
     ),
-    signIn: scoped.sites.signIn.handler(({ input, context }) =>
-      signInSiteConnection(context.scope, context.weaver, input),
-    ),
     check: scoped.sites.check.handler(({ input, context }) =>
       checkSiteConnection(context.scope, context.box, context.weaver, input),
     ),
+  },
+  weaver: {
+    status: scoped.weaver.status.handler(({ input, context }) =>
+      weaverStatus(context.scope, grantDeps(context), { sessionId: input.sessionId }),
+    ),
+    pair: scoped.weaver.pair.handler(({ context }) =>
+      pairWeaver(context.scope, context.weaver, {
+        userId: context.user.id,
+        workspaceName: context.workspace.name,
+      }),
+    ),
+    cancel: scoped.weaver.cancel.handler(({ input, context }) =>
+      cancelWeaverSession(context.scope, grantDeps(context), input.sessionId),
+    ),
+    disconnect: scoped.weaver.disconnect.handler(async ({ context }) => ({
+      ok: await disconnectWeaver(context.scope, grantDeps(context)),
+    })),
   },
   views: {
     list: scoped.views.list.handler(({ input, context }) => listViews(context.scope, input.typeId)),

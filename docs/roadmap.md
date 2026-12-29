@@ -164,6 +164,14 @@ _Moved to Scrape Weaver in Phase 18 ([0038](decisions/0038-scrape-weaver.md))._
 - As built: [0038](decisions/0038-scrape-weaver.md)
 - **Done when** a site linked from Weaver feeds a scheduled importer and a destination, and an OAuth account connected through Weaver sends with a fresh token, with no password, session or token stored in the hub.
 
+## Phase 18b — Scrape Weaver as an external service
+
+- Each workspace pairs with Weaver on Weaver's page and gets a scoped grant, covering only the connections the person shares; no `SCRAPE_WEAVER_TOKEN`, no return URLs
+- Connecting OAuth accounts, adding websites and logins, and signing in again are connect sessions on Weaver's pages, long-polled by the hub; one "Waiting for Scrape Weaver" dialog
+- Deleting an account or unlinking a website gives the connection back; Weaver's 404 shows "Removed in Scrape Weaver", a 401 disconnects the workspace
+- As built: [0039](decisions/0039-weaver-connect-sessions.md)
+- **Done when** a fresh workspace pairs, connects an OAuth account and a website login through Weaver's pages with nothing configured per client in Weaver, and deploys with `@scrapeloom/client` 2.0 pinned.
+
 ## Later (unordered)
 
 - Destinations: VB, Google Calendar, Todoist

@@ -443,7 +443,6 @@ export function EnricherEditor({
             name: sourcePreset?.name ?? provider,
             kind: "openapi",
             securitySchemes: presetSchemes(sourcePreset?.name ?? provider, credential),
-            oauth: null,
           }}
           open={addingKey}
           onOpenChange={setAddingKey}

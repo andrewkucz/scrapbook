@@ -1,27 +1,25 @@
 /**
- * Websites through Scrape Weaver (ADR 0038): linking a site, its logins as accounts, its
- * capabilities as actions, importers and enrichers, and API requests through the proxy.
- * Weaver is faked behind `fetch`; no live calls.
+ * Websites through Scrape Weaver (ADRs 0038, 0039): adding a site and its logins with connect
+ * sessions, its capabilities as actions, importers and enrichers, API requests through the
+ * proxy, and giving the logins back on unlink. Weaver is faked behind `fetch`; no live calls.
  */
 import { createTestDb } from "@scrapbook/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
-import { AccountCredentialResolver, linkConnection, listAccounts } from "./accounts";
+import { AccountCredentialResolver, getAccount, listAccounts } from "./accounts";
 import { listConnectorActions } from "./connectors";
 import { createDestination, deleteDestination, sendToDestination } from "./destinations";
 import { createEnricher, searchEnrichment } from "./enrichers";
-import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { NotFoundError, ValidationError } from "./errors";
 import { createImporter, startImport } from "./importers";
 import { createRecord, listRecords } from "./records";
 import { WorkspaceScope } from "./scope";
 import { SecretBox } from "./secrets";
 import {
+  checkSiteConnection,
   getSite,
-  linkSite,
   listLinkedSites,
   listSites,
-  listWeaverSites,
-  signInSiteConnection,
   siteCapabilities,
   siteConnections,
   unlinkSite,
@@ -29,6 +27,7 @@ import {
 import { createTestUser } from "./test-helpers";
 import { createType } from "./types";
 import { FakeWeaver, fakeCapability, fakeConnection, fakeSite } from "./weaver-fake";
+import { connectAccounts, connectStatus } from "./weaver-sessions";
 import { createWorkspace } from "./workspaces";
 
 const db = createTestDb();
@@ -36,15 +35,21 @@ const box = new SecretBox(Buffer.alloc(32, 3).toString("base64"));
 afterAll(() => db.$client.end());
 
 describe("websites through Scrape Weaver", () => {
-  const fake = new FakeWeaver();
-  const weaver = fake.weaver;
+  const fake = new FakeWeaver(box);
+  const deps = { box, weaver: fake.server };
   let scope: WorkspaceScope;
+  let userId: string;
   let siteId: string;
   let accountId: string;
   let typeId: string;
 
+  const connect = (input: Parameters<typeof connectAccounts>[3]) =>
+    connectAccounts(scope, deps, userId, input);
+  const poll = (sessionId: string) => connectStatus(scope, deps, sessionId, { wait: 0 });
+
   beforeAll(async () => {
     const user = await createTestUser(db);
+    userId = user.id;
     const ws = await createWorkspace(db, user.id, { key: "weaver_sites", name: "Sites" });
     scope = new WorkspaceScope(db, ws.id);
     fake.addSite(
@@ -61,17 +66,16 @@ describe("websites through Scrape Weaver", () => {
       }),
     );
     fake.addSite(fakeSite({ id: "site_2", slug: "other" }));
+    const shelf = { id: "site_1", slug: "shelf", name: "Shelf" };
     fake.addConnection(
-      fakeConnection({
-        id: "conn_1",
-        label: "Ann",
-        site: { id: "site_1", slug: "shelf", name: "Shelf" },
-        domains: ["shelf.example.com"],
-      }),
+      fakeConnection({ id: "conn_1", label: "Ann", site: shelf, domains: ["shelf.example.com"] }),
     );
+    fake.addConnection(fakeConnection({ id: "conn_3", label: "Bob", site: shelf }));
     fake.addConnection(
       fakeConnection({ id: "conn_2", site: { id: "site_2", slug: "other", name: "other" } }),
     );
+    // Paired with nothing shared yet: websites come with their logins.
+    await fake.pair(scope, user.id);
     typeId = (
       await createType(scope, ws, {
         name: "Books",
@@ -84,19 +88,31 @@ describe("websites through Scrape Weaver", () => {
     ).id;
   });
 
-  it("links a Weaver site and shows what Weaver says about it", async () => {
-    const available = await listWeaverSites(scope, weaver);
-    expect(available).toMatchObject({ configured: true, url: "https://weaver.test" });
-    expect(available.sites.map((s) => [s.slug, s.linkedId])).toEqual([
-      ["shelf", null],
-      ["other", null],
-    ]);
-    expect(await listWeaverSites(scope, null)).toEqual({ configured: false, url: null, sites: [] });
-    await expect(linkSite(scope, null, { weaverSite: "shelf" })).rejects.toThrow(ConflictError);
-    await expect(linkSite(scope, weaver, { weaverSite: "nope" })).rejects.toThrow(NotFoundError);
+  it("adds a website from the login the person shared, and shows what Weaver says about it", async () => {
+    expect(await listSites(scope, fake.server)).toEqual([]);
+    const started = await connect({ kind: "newSite", startUrl: "https://shelf.example.com/in" });
+    expect(started).toMatchObject({ url: expect.stringContaining("https://weaver.test/connect/") });
+    // Weaver prefills a new site with what was typed here.
+    expect(fake.latestSession()!.want).toEqual({
+      kind: "site",
+      suggest: { name: "shelf.example.com", startUrl: "https://shelf.example.com/in" },
+    });
+    expect(await poll(started.sessionId)).toMatchObject({ status: "pending", accounts: [] });
 
-    const site = await linkSite(scope, weaver, { weaverSite: "shelf" });
-    siteId = site.id;
+    fake.approve(fake.latestSession()!.id, ["conn_1"]);
+    const done = await poll(started.sessionId);
+    expect(done).toMatchObject({
+      status: "completed",
+      accounts: [{ provider: "shelf", label: "Ann" }],
+      siteId: expect.any(String),
+    });
+    siteId = done.siteId!;
+    accountId = done.accounts[0]!.id;
+    // Polling again links nothing more.
+    expect(await poll(started.sessionId)).toEqual(done);
+    expect(await listAccounts(scope, box)).toHaveLength(1);
+
+    const site = await getSite(scope, fake.server, siteId);
     expect(site).toMatchObject({
       provider: "shelf",
       name: "Shelf",
@@ -105,16 +121,12 @@ describe("websites through Scrape Weaver", () => {
       weaverUrl: "https://weaver.test/sites/site_1",
       live: { capabilities: 3, connections: { total: 1, ready: 1 } },
     });
-    await expect(linkSite(scope, weaver, { weaverSite: "site_1" })).rejects.toThrow(
-      /already linked/,
-    );
-    expect((await listWeaverSites(scope, weaver)).sites[0]!.linkedId).toBe(siteId);
 
     // The map's list doesn't ask Weaver; the Websites page does, once.
     const before = fake.calls.length;
     expect(await listLinkedSites(scope)).toMatchObject([{ id: siteId, live: null }]);
     expect(fake.calls.length).toBe(before);
-    expect(await listSites(scope, weaver)).toMatchObject([
+    expect(await listSites(scope, fake.server)).toMatchObject([
       { id: siteId, live: { capabilities: 3 } },
     ]);
     expect(fake.calls.length).toBe(before + 1);
@@ -124,10 +136,10 @@ describe("websites through Scrape Weaver", () => {
 
     // A change in Weaver is copied here when the site is opened.
     fake.sites.get("site_1")!.domains = ["shelf.example.com", "api.shelf.example.com"];
-    expect((await getSite(scope, weaver, siteId)).domains).toContain("api.shelf.example.com");
+    expect((await getSite(scope, fake.server, siteId)).domains).toContain("api.shelf.example.com");
     expect((await listLinkedSites(scope))[0]!.domains).toContain("api.shelf.example.com");
 
-    const capabilities = await siteCapabilities(scope, weaver, siteId);
+    const capabilities = await siteCapabilities(scope, fake.server, siteId);
     expect(capabilities.map((c) => c.actionId)).toEqual([
       "site:shelf:books",
       "site:shelf:find",
@@ -135,39 +147,56 @@ describe("websites through Scrape Weaver", () => {
     ]);
   });
 
-  it("links the site's logins as accounts, never another site's", async () => {
-    await expect(
-      linkConnection(scope, box, weaver, { provider: "shelf", connectionId: "conn_2" }),
-    ).rejects.toThrow(ValidationError);
-    const account = await linkConnection(scope, box, weaver, {
-      provider: "shelf",
-      connectionId: "conn_1",
-    });
-    accountId = account.id;
-    expect(account).toMatchObject({
-      label: "Ann",
-      credentialType: "weaver",
-      connection: { id: "conn_1", kind: "site" },
-    });
-    expect(
-      (await linkConnection(scope, box, weaver, { provider: "shelf", connectionId: "conn_1" })).id,
-    ).toBe(accountId);
-    expect(await listAccounts(scope, box)).toHaveLength(1);
+  it("adds logins to the site; a login that wasn't shared can't be used", async () => {
+    const started = await connect({ kind: "site", siteId });
+    expect(fake.latestSession()!.want).toEqual({ kind: "site", site: "site_1" });
+    // The person shares the login already linked again, and a new one.
+    fake.approve(fake.latestSession()!.id, ["conn_1", "conn_3"]);
+    const done = await poll(started.sessionId);
+    expect(done.siteId).toBe(siteId);
+    expect(done.accounts.map((a) => a.label).sort()).toEqual(["Ann", "Bob"]);
+    expect(done.accounts.find((a) => a.label === "Ann")!.id).toBe(accountId);
+    expect(await listLinkedSites(scope)).toHaveLength(1);
 
-    expect(await siteConnections(scope, box, weaver, siteId)).toMatchObject([
+    expect(await siteConnections(scope, box, fake.server, siteId)).toMatchObject([
       { id: "conn_1", label: "Ann", status: "ready", accountId, accountLabel: "Ann" },
+      { id: "conn_3", label: "Bob", accountLabel: "Bob" },
     ]);
-    expect(
-      await signInSiteConnection(scope, weaver, { id: siteId, connectionId: "conn_1" }),
-    ).toMatchObject({ url: "https://weaver.test/runs/run_1", status: "running" });
+    // Weaver answers 404 for a connection outside the grant.
     await expect(
-      signInSiteConnection(scope, weaver, { id: siteId, connectionId: "conn_2" }),
+      checkSiteConnection(scope, box, fake.server, { id: siteId, connectionId: "conn_2" }),
     ).rejects.toThrow(NotFoundError);
+  });
+
+  it("signs a login in again with a repair session", async () => {
+    const started = await connect({ kind: "repair", accountId });
+    expect(fake.latestSession()!.want).toEqual({ kind: "repair", connection: "conn_1" });
+    expect(await poll(started.sessionId)).toMatchObject({ status: "working" });
+    fake.approve(fake.latestSession()!.id, ["conn_1"]);
+    expect(await poll(started.sessionId)).toMatchObject({
+      status: "completed",
+      accounts: [{ id: accountId }],
+      siteId,
+    });
+
+    // Without the owner's bridge, Weaver waits for it.
+    fake.bridge = false;
+    const waiting = await connect({ kind: "repair", accountId });
+    expect(await poll(waiting.sessionId)).toMatchObject({
+      status: "waiting",
+      waitingFor: "bridge",
+    });
+    fake.bridge = true;
+    fake.setStatus(fake.latestSession()!.id, "failed", { error: "Wrong password" });
+    expect(await poll(waiting.sessionId)).toMatchObject({
+      status: "failed",
+      error: "Wrong password",
+    });
   });
 
   it("runs capabilities as destination actions, as the account's login", async () => {
     const site = (await listLinkedSites(scope))[0]!;
-    const actions = await listConnectorActions(scope, site.id, { weaver });
+    const actions = await listConnectorActions(scope, site.id, { weaver: fake.server });
     expect(actions.map((a) => [a.id, a.effect])).toEqual([
       ["site:shelf:books", "read"],
       ["site:shelf:find", "read"],
@@ -190,9 +219,8 @@ describe("websites through Scrape Weaver", () => {
         accountId,
         mapping: `{"title": record.title}`,
       },
-      { weaver },
+      { weaver: fake.server },
     );
-    const deps = { box, weaver };
     const run = await sendToDestination(scope, { id: destination.id, recordId: record.id }, deps);
     expect(run).toMatchObject({ status: "succeeded", ref: { id: "b1" } });
     expect(runs.at(-1)).toEqual({
@@ -214,7 +242,7 @@ describe("websites through Scrape Weaver", () => {
     ).rejects.toThrow();
 
     // Unlinking waits for the destination to go.
-    await expect(unlinkSite(scope, site.id)).rejects.toThrow(/destination/);
+    await expect(unlinkSite(scope, deps, site.id)).rejects.toThrow(/destination/);
     await deleteDestination(scope, destination.id);
   });
 
@@ -232,7 +260,7 @@ describe("websites through Scrape Weaver", () => {
           accountId,
           mapping: "{}",
         },
-        { weaver },
+        { weaver: fake.server },
       ),
     ).rejects.toThrow(/changes data/);
     const importer = await createImporter(
@@ -247,9 +275,9 @@ describe("websites through Scrape Weaver", () => {
         mapping: `{"title": row.title, "pages": row.pages, "ref": {"provider": "shelf", "id": row.id}}`,
         matchField: "ref",
       },
-      { weaver },
+      { weaver: fake.server },
     );
-    const run = await startImport(scope, { id: importer.id }, { box, weaver });
+    const run = await startImport(scope, { id: importer.id }, { box, weaver: fake.server });
     expect(run).toMatchObject({ status: "done", updated: 0, filename: "shelf · books" });
     const { items } = await listRecords(scope, { typeId, sort: "_title", dir: "asc" });
     expect(items.find((r) => r.data.pages === 412)).toBeTruthy();
@@ -279,13 +307,13 @@ describe("websites through Scrape Weaver", () => {
         mapping: `{"title": candidate.title}`,
         accountId,
       },
-      { weaver },
+      { weaver: fake.server },
     );
     const record = await createRecord(scope, { typeId, data: { title: "Emma" } });
     const found = await searchEnrichment(
       scope,
       { id: enricher.id, recordId: record.id },
-      { box, weaver },
+      { box, weaver: fake.server },
     );
     expect(found.candidates.map((c) => [c.id, c.title])).toEqual([["b9", "Found Emma"]]);
   });
@@ -296,7 +324,7 @@ describe("websites through Scrape Weaver", () => {
       proxied.push({ connection: connection.id, url: request.url, headers: request.headers ?? {} });
       return { status: 200, body: JSON.stringify([{ title: "Proxied", pages: 1 }]) };
     };
-    const resolver = new AccountCredentialResolver(scope, box, weaver);
+    const resolver = new AccountCredentialResolver(scope, box, fake.server);
     const credential = await resolver.resolve({
       workspaceId: scope.workspaceId,
       provider: "shelf",
@@ -320,9 +348,9 @@ describe("websites through Scrape Weaver", () => {
         accountId,
         mapping: `{"title": row.title, "pages": row.pages}`,
       },
-      { weaver },
+      { weaver: fake.server },
     );
-    const run = await startImport(scope, { id: importer.id }, { box, weaver });
+    const run = await startImport(scope, { id: importer.id }, { box, weaver: fake.server });
     expect(run).toMatchObject({ status: "done", created: 1 });
     expect(proxied).toEqual([
       {
@@ -342,19 +370,97 @@ describe("websites through Scrape Weaver", () => {
         accountId,
         mapping: "{}",
       },
-      { weaver },
+      { weaver: fake.server },
     );
-    await expect(startImport(scope, { id: elsewhere.id }, { box, weaver })).rejects.toThrow(
-      ValidationError,
-    );
+    await expect(
+      startImport(scope, { id: elsewhere.id }, { box, weaver: fake.server }),
+    ).rejects.toThrow(ValidationError);
     expect(proxied).toHaveLength(1);
   });
 
-  it("unlinks the site and its accounts; Weaver keeps them", async () => {
-    expect(await unlinkSite(scope, siteId)).toBe(true);
+  it("unlinks the site and gives its logins back; Weaver keeps them", async () => {
+    const token = fake.latestToken()!;
+    expect([...token.connections].sort()).toEqual(["conn_1", "conn_3"]);
+    expect(await unlinkSite(scope, deps, siteId)).toBe(true);
     expect(await listLinkedSites(scope)).toEqual([]);
     expect(await listAccounts(scope, box)).toEqual([]);
+    expect(token.connections.size).toBe(0);
+    expect(
+      fake.calls
+        .filter((c) => c.method === "DELETE")
+        .map((c) => c.path)
+        .sort(),
+    ).toEqual(["/grant/connections/conn_1", "/grant/connections/conn_3"]);
     expect(fake.sites.has("site_1")).toBe(true);
     expect(fake.connections.has("conn_1")).toBe(true);
+  });
+});
+
+describe("a website's logins after Weaver stops sharing them (review regressions)", () => {
+  const fake = new FakeWeaver(box);
+  const deps = { box, weaver: fake.server };
+
+  async function setUp(key: string) {
+    const user = await createTestUser(db);
+    const ws = await createWorkspace(db, user.id, { key, name: key });
+    const scope = new WorkspaceScope(db, ws.id);
+    await fake.pair(scope, user.id);
+    const link = async (connectionId: string) => {
+      const started = await connectAccounts(scope, deps, user.id, { kind: "newSite" });
+      fake.approve(fake.latestSession()!.id, [connectionId]);
+      return connectStatus(scope, deps, started.sessionId, { wait: 0 });
+    };
+    return { user, scope, link };
+  }
+
+  it("answers not found for another site's login, and leaves its account alone", async () => {
+    fake.addSite(fakeSite({ id: "s1", slug: "one" }));
+    fake.addSite(fakeSite({ id: "s2", slug: "two" }));
+    fake.addConnection(fakeConnection({ id: "c1", site: { id: "s1", slug: "one", name: "one" } }));
+    fake.addConnection(fakeConnection({ id: "c2", site: { id: "s2", slug: "two", name: "two" } }));
+    const { scope, link } = await setUp("other_site_login");
+    const one = await link("c1");
+    const two = await link("c2");
+    await expect(
+      checkSiteConnection(scope, box, fake.server, { id: one.siteId!, connectionId: "c2" }),
+    ).rejects.toThrow(NotFoundError);
+    expect((await getAccount(scope, box, two.accounts[0]!.id)).credentialType).toBe("weaver");
+    // Weaver's own 404 (not shared any more) does mark it removed.
+    fake.unshare("c2");
+    await expect(
+      checkSiteConnection(scope, box, fake.server, { id: two.siteId!, connectionId: "c2" }),
+    ).rejects.toThrow(NotFoundError);
+    expect((await getAccount(scope, box, two.accounts[0]!.id)).credentialType).toBe("removed");
+  });
+
+  it("shares a login again from the site, after Weaver stopped sharing all of them", async () => {
+    fake.addSite(fakeSite({ id: "s9", slug: "nine" }));
+    fake.addConnection(
+      fakeConnection({ id: "c9", site: { id: "s9", slug: "nine", name: "nine" } }),
+    );
+    const { user, scope, link } = await setUp("not_shared");
+    const done = await link("c9");
+    const accountId = done.accounts[0]!.id;
+    // As for every site right after the 0039 migration and a new pairing.
+    fake.unshare("c9");
+    const site = await getSite(scope, fake.server, done.siteId!);
+    expect(site.weaverError).toMatch(/add a login/);
+    await expect(
+      checkSiteConnection(scope, box, fake.server, { id: site.id, connectionId: "c9" }),
+    ).rejects.toThrow(NotFoundError);
+    expect((await getAccount(scope, box, accountId)).credentialType).toBe("removed");
+
+    // "Connect again" on the site's page is a website session for it.
+    const again = await connectAccounts(scope, deps, user.id, { kind: "site", siteId: site.id });
+    expect(fake.latestSession()!.want).toEqual({ kind: "site", site: "s9" });
+    expect(fake.candidates(fake.latestSession()!.id).map((c) => c.id)).toEqual(["c9"]);
+    fake.approve(fake.latestSession()!.id, ["c9"]);
+    expect(await connectStatus(scope, deps, again.sessionId, { wait: 0 })).toMatchObject({
+      status: "completed",
+      siteId: site.id,
+      accounts: [{ id: accountId }],
+    });
+    expect((await getAccount(scope, box, accountId)).credentialType).toBe("weaver");
+    expect((await getSite(scope, fake.server, site.id)).weaverError).toBeNull();
   });
 });

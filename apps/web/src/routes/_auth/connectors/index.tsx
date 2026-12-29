@@ -1,4 +1,3 @@
-import { Alert, AlertDescription, AlertTitle } from "@scrapbook/ui/components/alert";
 import { buttonVariants } from "@scrapbook/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@scrapbook/ui/components/empty";
 import {
@@ -18,10 +17,6 @@ import { HealthBadge } from "@/components/integration-badges";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth/connectors/")({
-  // Set by the OAuth callback when connecting an account failed.
-  validateSearch: (s: Record<string, unknown>): { oauthError?: string } => ({
-    oauthError: typeof s.oauthError === "string" && s.oauthError ? s.oauthError : undefined,
-  }),
   loader: ({ context }) => context.queryClient.ensureQueryData(orpc.connectors.list.queryOptions()),
   component: ConnectorsIndex,
 });
@@ -37,7 +32,6 @@ function webhookHost(url: string | null): string {
 }
 
 function ConnectorsIndex() {
-  const { oauthError } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { data: connectors } = useSuspenseQuery(orpc.connectors.list.queryOptions());
 
@@ -54,12 +48,6 @@ function ConnectorsIndex() {
         webhook (e.g. n8n) that gets JSON. Add accounts to hold its credentials, then point{" "}
         <Term id="destination">destinations</Term> at its actions.
       </p>
-      {oauthError && (
-        <Alert variant="destructive">
-          <AlertTitle>Couldn't connect the account</AlertTitle>
-          <AlertDescription>{oauthError}</AlertDescription>
-        </Alert>
-      )}
       {connectors.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>

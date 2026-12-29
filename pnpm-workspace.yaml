@@ -46,9 +46,9 @@ catalog:
   ajv-formats: ^3.0.1
   jsonata: ^2.3.3
   "@tanstack/react-table": ^9.3.1
-  "@scrapeloom/client": 1.5.0
-  "@scrapeloom/core": 1.5.0
-  "@scrapeloom/definitions": 1.5.0
+  "@scrapeloom/client": 2.0.0
+  "@scrapeloom/core": 2.0.0
+  "@scrapeloom/definitions": 2.0.0
   normalize-url: ^10.0.0
   "@dnd-kit/core": ^6.3.1
   "@dnd-kit/sortable": ^10.0.0
@@ -58,6 +58,6 @@ catalog:
   maplibre-gl: ^6.22.0
   "@xyflow/react": ^13.1.0
 minimumReleaseAgeExclude:
-  - "@scrapeloom/client@1.5.0"
-  - "@scrapeloom/core@1.5.0"
-  - "@scrapeloom/definitions@1.5.0"
+  - "@scrapeloom/client@2.0.0"
+  - "@scrapeloom/core@2.0.0"
+  - "@scrapeloom/definitions@2.0.0"
