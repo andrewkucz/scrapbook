@@ -1,6 +1,6 @@
 # Use cases
 
-Flows the design must support. Each one must be **configured** from generic parts (sources, rules, routes, mappings, destinations), not hand-coded. ★ = core loop (phase 3).
+Flows the design must support. Each one must be **configured** from generic parts (sources, rules, routes, mappings, destinations), not hand-coded. ★ = core loop (phase 3). This is a target, not a status: what's missing is in the roadmap under [Not built](roadmap.md#not-built).
 
 ## Inbound: URL inbox
 

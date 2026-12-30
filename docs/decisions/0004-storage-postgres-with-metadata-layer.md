@@ -42,6 +42,10 @@ external_refs (record_id, provider, external_id, url)                  -- dedupe
 
 **Schema evolution:** adding, hiding or renaming the display name of a field is metadata only. Renaming a key or changing a kind runs as a pg-boss job (kind changes go through the converter with a preview). Conversion failures are flagged, not dropped.
 
+## Not built
+
+Tracked in the [roadmap](../roadmap.md#not-built): the `money`, `datetime`, `duration` and `file` kinds, per-kind filter operators, and on-demand expression indexes (only the GIN index on `data` exists).
+
 ## Acceptance tests (config only, no domain code)
 
 | Case                        | Needs                                                                                                                              |

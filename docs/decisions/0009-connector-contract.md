@@ -91,6 +91,10 @@ interface Destination {
 5. _Optional_ **`activepieces`**: the MIT `@activepieces/piece-*` npm packages work standalone. Their HTTP client disables TLS verification process-wide, so run them in an isolated child process. They ship no TS types, and OAuth refresh is ours.
 6. _Optional_ **`executor`**: only if agents need the same accounts. It is MCP/CLI only and keeps its own database.
 
+## Not built
+
+Tracked in the [roadmap](../roadmap.md#not-built): the `native` and `mcp` kinds (`openapi`, `webhook` and Scrape Weaver sites exist), and anything that runs a `Source` (only the interface exists). The optional `activepieces` and `executor` kinds aren't built or planned.
+
 ## Why not adopt one ecosystem
 
 - n8n picks credentials per node at design time, which clashes with multiple accounts per workspace. So n8n is the long-tail sidecar only.

@@ -13,6 +13,10 @@ Accepted
 - **Data-access layer:** `WorkspaceScope` in `@scrapbook/core` is the only way to touch workspace-owned tables. It pins `workspace_id` on insert, adds it to every WHERE, and ignores attempts to change it. The `workspaces` table itself is scoped by owner, through the helpers in `core/workspaces.ts`.
 - Requests pick their workspace with the `x-workspace-id` header (or the web app's `sb_ws` cookie); without it they act in the user's first workspace. A user's first workspace (Personal) is created on demand ([0014](0014-request-context.md)).
 
+## Not built
+
+Tracked in the [roadmap](../roadmap.md#not-built): PIN unlock and global search. "Hidden from global search" currently only affects "seen before" and agent access.
+
 ## Consequence
 
 Every query, job and API call carries a workspace context from day one.

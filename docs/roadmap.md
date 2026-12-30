@@ -166,17 +166,65 @@ _Moved to Scrape Weaver in Phase 18 ([0038](decisions/0038-scrape-weaver.md))._
 
 ## Phase 18b — Scrape Weaver as an external service
 
+_Code is in; the done check below still needs confirming in production._
+
 - Each workspace pairs with Weaver on Weaver's page and gets a scoped grant, covering only the connections the person shares; no `SCRAPE_WEAVER_TOKEN`, no return URLs
 - Connecting OAuth accounts, adding websites and logins, and signing in again are connect sessions on Weaver's pages, long-polled by the hub; one "Waiting for Scrape Weaver" dialog
 - Deleting an account or unlinking a website gives the connection back; Weaver's 404 shows "Removed in Scrape Weaver", a 401 disconnects the workspace
 - As built: [0039](decisions/0039-weaver-connect-sessions.md)
 - **Done when** a fresh workspace pairs, connects an OAuth account and a website login through Weaver's pages with nothing configured per client in Weaver, and deploys with `@scrapeloom/client` 2.0 pinned.
 
-## Later (unordered)
+## Not built
 
-- Destinations: VB, Google Calendar, Todoist
-- n8n sidecar
-- Off-site (S3) export target; paged API importer sources
-- Mirror and index integrated apps into the hub for unified search
-- Local daemon for jobs that need home LAN or local files (Scrape Weaver's bridge is a start: [0038](decisions/0038-scrape-weaver.md))
-- Far future: shareable **packs** (types, routes, rules, mappings, importers, ScrapeLoom definitions)
+The one list of documented things that don't exist yet, numbered for reference, not priority. When one is built, remove it here, keep the other numbers, and add a phase above.
+
+**Data model and views**
+
+1. `money` field kind ([0004](decisions/0004-storage-postgres-with-metadata-layer.md))
+2. `datetime` field kind
+3. `duration` field kind
+4. `file` field kind, with uploads and file storage (`image` only holds a URL)
+5. Filters on record lists: operators per field kind, in the API
+6. Filters and paging inside saved views ([0021](decisions/0021-view-kinds.md))
+7. On-demand indexes per field, e.g. btree for `status`, GiST for `geo`
+
+**Search and workspaces**
+
+8. Full-text record search (the `search` index exists; queries only match part of the title)
+9. Global search across workspaces, respecting "Hidden from global search" ([0007](decisions/0007-workspaces.md))
+10. Mirror and index integrated apps into the hub for unified search
+11. PIN unlock for a workspace
+
+**Connectors and destinations**
+
+12. Native Google Calendar connector ([0009](decisions/0009-connector-contract.md))
+13. Native Todoist connector
+14. VB set up as a destination (try the OpenAPI connector first)
+15. MCP connector: call actions on external MCP servers
+16. n8n sidecar container
+
+**Inputs**
+
+17. `Source` runner: poll with a cursor, and receive signed webhooks, into the inbox (only the interface exists)
+18. RSS and newsletter feeds → inbox (needs 17)
+19. Todoist tasks tagged `@triage` → inbox, then completed there (needs 13 and 17)
+20. Browser extension or bookmarklet → inbox
+21. Message-to-self bot (Telegram or Discord) → inbox
+22. Paged API importer sources ([0029](decisions/0029-json-and-api-importers.md))
+23. AI extraction: unstructured text, e.g. a bill email, → a typed record draft ([0002](decisions/0002-ai-is-optional.md))
+
+**Automation**
+
+24. Triggers on a schedule or a time condition, e.g. "due tomorrow" ([0020](decisions/0020-outbound-automation.md))
+25. Two-way Todoist sync, e.g. completing a task marks the bill paid (needs 13)
+
+**Operations**
+
+26. Scheduled `pg_dump` backups to S3-compatible storage, with a tested restore
+27. Off-site (S3) target for workspace exports
+28. Sentry error reporting (optional)
+29. Local daemon for jobs that need the home LAN or local files (Scrape Weaver's bridge is a start: [0038](decisions/0038-scrape-weaver.md))
+
+**Far future**
+
+30. Shareable **packs** (types, routes, rules, mappings, importers, ScrapeLoom definitions)

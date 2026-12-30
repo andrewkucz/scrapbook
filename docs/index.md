@@ -158,5 +158,6 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 ## Docs conventions
 
 - ADRs are short: **Decision**, **Why**, and **Revisit when** where useful. Specs live inline in the ADRs.
+- What is and isn't built is tracked only in [roadmap.md](roadmap.md). "Accepted" on an ADR means decided, not built.
 - Open questions go only in [open-questions.md](open-questions.md). Once one is answered, delete it there and record the answer in an ADR.
 - Keep the docs succinct and current. They describe the system as it is meant to be, not its history.

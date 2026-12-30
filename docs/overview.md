@@ -1,11 +1,11 @@
 # Overview
 
-A self-hosted hub for one person. Things come in: pasted or shared URLs first, and later email, feeds and APIs. The hub classifies and triages them, then stores them as **records** of **user-declared types** inside switchable **workspaces**. Data goes back out as views and dashboards, a personal API, and pushes to other apps (**destinations**).
+A self-hosted hub for one person. Things come in: pasted or shared URLs first, plus email and APIs, with feeds to come. The hub classifies and triages them, then stores them as **records** of **user-declared types** inside switchable **workspaces**. Data goes back out as views and dashboards, a personal API, and pushes to other apps (**destinations**).
 
 ```
 INPUTS                      CORE (per workspace)                 OUTPUTS
 URL inbox (web, iOS share)  types + records                      views / dashboard
-email, feeds, APIs (later)  inbox → classifier → triage          personal REST API (+ MCP later)
+email, APIs, feeds (later)  inbox → classifier → triage          personal REST API + MCP
 ScrapeLoom definitions      routes, rules, destinations          destinations (Recitree, VB, GCal, Todoist)
 forms (generated)           accounts (N per provider), jobs      exports / back-sync
 ```
@@ -22,7 +22,7 @@ forms (generated)           accounts (N per provider), jobs      exports / back-
 ## Scope
 
 - **Core loop:** share or paste a URL → classify → triage → create a typed record and/or call a destination ([0005](decisions/0005-mvp-url-inbox.md)). Build order: [roadmap](roadmap.md).
-- **Later:** bill emails → bill records; Google Calendar/Todoist aggregation; dashboards; digests; a configurable UI.
+- **Later:** see [Not built](roadmap.md#not-built) in the roadmap.
 - **Out for now:** finance. If it returns, it will be a destination; the hub won't model a ledger.
 
 ## External systems
