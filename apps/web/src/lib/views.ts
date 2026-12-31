@@ -232,11 +232,29 @@ export function applyRanks(list: RecordList, rankKey: string, ids: string[]): Re
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A date field value as `YYYY-MM-DD`, or null if it isn't one. */
+/** The instant of a date-time value, or null if it isn't one (a plain date has no time). */
+function asInstant(value: unknown): Date | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** The day of a date or date-time value (local, for a time) as `YYYY-MM-DD`, or null. */
 export function asDateOnly(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const d = value.slice(0, 10);
-  return DATE_RE.test(d) ? d : null;
+  const instant = asInstant(value);
+  if (instant) return toDateOnly(instant);
+  return typeof value === "string" && DATE_RE.test(value) ? value : null;
+}
+
+/** A date or date-time value moved by whole days; a time keeps its local clock time. */
+function shiftDays(value: unknown, days: number): string | null {
+  const instant = asInstant(value);
+  if (instant) {
+    instant.setDate(instant.getDate() + days);
+    return instant.toISOString();
+  }
+  const day = asDateOnly(value);
+  return day && addDays(day, days);
 }
 
 /** A local calendar day as `YYYY-MM-DD` (what a date field stores). */
@@ -257,13 +275,17 @@ export function addDays(dateOnly: string, days: number): string {
 export type CalendarEvent = {
   id: string;
   title: string;
+  /** A day, or an instant for a timed event. */
   start: string;
-  /** Exclusive (the day after the last day), as all-day calendars expect. */
+  /** Exclusive: for all-day events, the day after the last day. */
   end?: string;
-  allDay: true;
+  allDay: boolean;
 };
 
-/** All-day events from a date field (and an optional end date); counts records without one. */
+/**
+ * Events from a date or date-time field (and an optional end); counts records without one.
+ * A date gives an all-day event, a date-time a timed one.
+ */
 export function calendarEvents(
   records: RecordItem[],
   dateKey: string,
@@ -277,21 +299,26 @@ export function calendarEvents(
       undated++;
       continue;
     }
+    const at = asInstant(r.data[dateKey]);
     const last = endKey ? asDateOnly(r.data[endKey]) : null;
+    const until = endKey ? asInstant(r.data[endKey]) : null;
+    let end: string | undefined;
+    if (at && until) end = until > at ? until.toISOString() : undefined;
+    else if (last && last > start) end = addDays(last, 1);
     events.push({
       id: r.id,
       title: r.title ?? "Untitled",
-      start,
-      ...(last && last > start ? { end: addDays(last, 1) } : {}),
-      allDay: true,
+      start: at ? at.toISOString() : start,
+      ...(end ? { end } : {}),
+      allDay: !at,
     });
   }
   return { events, undated };
 }
 
 /**
- * The record update for an event moved by `deltaDays`: the start becomes `newStart`, and an
- * end date (if bound and set) shifts by the same amount so the span keeps its length.
+ * The record update for an event moved to the day `newStart`: the start and the end (if bound
+ * and set) shift by the same number of days, so the span keeps its length and its times.
  */
 export function rescheduleData(
   record: RecordItem,
@@ -299,15 +326,14 @@ export function rescheduleData(
   newStart: string,
   endKey?: string,
 ): Record<string, unknown> {
-  const patch: Record<string, unknown> = { [dateKey]: newStart };
   const oldStart = asDateOnly(record.data[dateKey]);
-  const oldEnd = endKey ? asDateOnly(record.data[endKey]) : null;
-  if (endKey && oldStart && oldEnd) {
-    const delta = Math.round(
-      (Date.parse(`${newStart}T00:00:00Z`) - Date.parse(`${oldStart}T00:00:00Z`)) / 86_400_000,
-    );
-    patch[endKey] = addDays(oldEnd, delta);
-  }
+  if (!oldStart) return { [dateKey]: newStart };
+  const delta = Math.round(
+    (Date.parse(`${newStart}T00:00:00Z`) - Date.parse(`${oldStart}T00:00:00Z`)) / 86_400_000,
+  );
+  const patch: Record<string, unknown> = { [dateKey]: shiftDays(record.data[dateKey], delta) };
+  const end = endKey ? shiftDays(record.data[endKey], delta) : null;
+  if (endKey && end) patch[endKey] = end;
   return patch;
 }
 

@@ -12,6 +12,7 @@ import { image } from "./kinds/image";
 import { longText } from "./kinds/long-text";
 import { number } from "./kinds/number";
 import { money } from "./kinds/money";
+import { datetime } from "./kinds/datetime";
 import { rank } from "./kinds/rank";
 import { rating } from "./kinds/rating";
 import { relation } from "./kinds/relation";
@@ -24,6 +25,7 @@ export const fieldKindUi: { [K in FieldKindName]: FieldKindUi<K> } = {
   longText,
   number,
   money,
+  datetime,
   rating,
   date,
   url,

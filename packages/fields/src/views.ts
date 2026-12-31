@@ -71,8 +71,8 @@ export const VIEW_KIND_INFO: Record<
     label: "Calendar",
     description: "Records on their dates; drag to reschedule",
     bindings: [
-      { key: "date", label: "Date", kinds: ["date"], required: true },
-      { key: "endDate", label: "End date", kinds: ["date"], required: false },
+      { key: "date", label: "Date", kinds: ["date", "datetime"], required: true },
+      { key: "endDate", label: "End date", kinds: ["date", "datetime"], required: false },
     ],
   },
   map: {

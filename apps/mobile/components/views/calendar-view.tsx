@@ -4,6 +4,7 @@ import type { RecordItem } from "@scrapbook/contract";
 
 import { RecordRow } from "@/components/record-row";
 import { parseIsoDate, toIsoDate } from "@/fields/date";
+import { localDay, parseInstant } from "@/fields/datetime";
 import { summaryLine } from "@/fields/format";
 
 import {
@@ -61,7 +62,7 @@ export function CalendarView(props: ViewProps) {
   const byDay = new Map<string, RecordItem[]>();
   let undated = 0;
   for (const r of items) {
-    const date = parseIsoDate(r.data[dateField.key]);
+    const date = localDay(r.data[dateField.key]);
     if (!date) {
       undated++;
       continue;
@@ -69,6 +70,9 @@ export function CalendarView(props: ViewProps) {
     const key = toIsoDate(date);
     byDay.set(key, [...(byDay.get(key) ?? []), r]);
   }
+  // Within a day: untimed records first, then by time.
+  const timeOf = (r: RecordItem) => parseInstant(r.data[dateField.key])?.getTime() ?? 0;
+  for (const list of byDay.values()) list.sort((a, b) => timeOf(a) - timeOf(b));
   const days = [...byDay.keys()];
   const upcoming = days.filter((d) => d >= todayIso).sort();
   const past = days
@@ -78,10 +82,14 @@ export function CalendarView(props: ViewProps) {
   const ordered = [...upcoming, ...past];
 
   function subtitle(r: RecordItem): string {
-    const end = endField ? parseIsoDate(r.data[endField.key]) : null;
-    const start = parseIsoDate(r.data[dateField?.key ?? ""]);
+    const end = endField ? localDay(r.data[endField.key]) : null;
+    const start = localDay(r.data[dateField?.key ?? ""]);
     const until = end && start && end > start ? `until ${shortDate(end)}` : null;
-    return [until, summaryLine(r, shown)].filter(Boolean).join(" · ");
+    const at = parseInstant(r.data[dateField?.key ?? ""])?.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    return [at, until, summaryLine(r, shown)].filter(Boolean).join(" · ");
   }
 
   const footer = footerNote(

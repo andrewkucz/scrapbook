@@ -6,8 +6,10 @@ import {
   type FieldDef,
   type TypeSettings,
 } from "@scrapbook/fields/defs";
+import { formatDateTime } from "@scrapbook/fields/datetime";
 import { formatMoney } from "@scrapbook/fields/money";
 
+import { parseInstant } from "./datetime";
 import { geoPoint, geoText } from "./geo";
 import { asText } from "./label";
 
@@ -29,6 +31,8 @@ export function formatValue(field: FieldDef, value: unknown, record?: RecordItem
     }
     case "number":
       return field.options.unit ? `${asText(value)} ${field.options.unit}` : asText(value);
+    case "datetime":
+      return parseInstant(value) ? formatDateTime(String(value)) : asText(value);
     case "money":
       return typeof value === "number" ? formatMoney(value, field.options.currency) : asText(value);
     case "relation": {
@@ -59,6 +63,7 @@ const SUMMARY_KINDS = new Set<FieldDef["kind"]>([
   "select",
   "rating",
   "date",
+  "datetime",
   "number",
   "money",
 ]);

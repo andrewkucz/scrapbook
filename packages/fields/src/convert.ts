@@ -3,6 +3,7 @@
  * preview, and failures are flagged rather than dropped). Text is the pivot; a few direct
  * paths keep structure where text would lose it.
  */
+import { toWallClock } from "./datetime";
 import { type FieldDef, isEmptyValue } from "./defs";
 import { type Parsed, kindOf } from "./kinds";
 
@@ -52,6 +53,11 @@ export function convertValue(value: unknown, from: FieldDef, to: FieldDef): Pars
   }
   if ((to.kind === "select" || to.kind === "status") && typeof value === "string") {
     if (to.options.choices.some((c) => c.key === value)) return { ok: true, value };
+  }
+  // The day a moment falls on depends on the zone; its UTC text would give the wrong one.
+  if (from.kind === "datetime" && to.kind === "date" && typeof value === "string") {
+    const wall = toWallClock(value, from.options.timeZone);
+    if (wall) return { ok: true, value: wall.slice(0, 10) };
   }
   const text = kindOf(from).toText(value, from);
   if (text === null) return { ok: false, error: "No text form to convert from" };

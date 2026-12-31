@@ -164,7 +164,7 @@ describe("ranked", () => {
 describe("calendar", () => {
   it("reads date values", () => {
     expect(asDateOnly("2026-03-04")).toBe("2026-03-04");
-    expect(asDateOnly("2026-03-04T10:00:00Z")).toBe("2026-03-04");
+    expect(asDateOnly(new Date(2026, 2, 4, 23, 30).toISOString())).toBe("2026-03-04");
     expect(asDateOnly("March")).toBeNull();
     expect(asDateOnly(null)).toBeNull();
   });
@@ -185,6 +185,24 @@ describe("calendar", () => {
       { id: b.id, title: "b", start: "2026-05-02", allDay: true },
     ]);
     expect(undated).toBe(1);
+  });
+  it("makes timed events from date-times, and keeps their times when moved", () => {
+    const start = new Date(2026, 4, 1, 18, 30);
+    const end = new Date(2026, 4, 1, 20, 0);
+    const a = rec("a", { d: start.toISOString(), e: end.toISOString() });
+    expect(calendarEvents([a], "d", "e").events).toEqual([
+      {
+        id: a.id,
+        title: "a",
+        start: start.toISOString(),
+        end: end.toISOString(),
+        allDay: false,
+      },
+    ]);
+    expect(rescheduleData(a, "d", "2026-05-03", "e")).toEqual({
+      d: new Date(2026, 4, 3, 18, 30).toISOString(),
+      e: new Date(2026, 4, 3, 20, 0).toISOString(),
+    });
   });
   it("keeps a span's length when rescheduling", () => {
     const a = rec("a", { d: "2026-05-01", e: "2026-05-03" });

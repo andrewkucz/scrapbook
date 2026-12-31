@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { convertValue } from "./convert";
+import { parseDateTime, toWallClock } from "./datetime";
 import { type FieldDef, type FieldDefInput, fieldDefSchema, fieldListSchema, toKey } from "./defs";
 import { parseGeoText } from "./kinds";
 import { formatMoney, parseMoney } from "./money";
@@ -253,6 +254,46 @@ describe("money", () => {
       value: 12,
     });
     expect(formatMoney(1234.5, "USD", "en-US")).toBe("$1,234.50");
+  });
+});
+
+describe("datetime", () => {
+  const zone = "America/New_York";
+  const at = f({ key: "at", name: "At", kind: "datetime", options: { timeZone: zone } });
+  const day = f({ key: "at", name: "At", kind: "date" });
+
+  it("reads text in the field's zone unless it says its own", () => {
+    expect(parseDateTime("2026-07-01 18:30", zone)).toBe("2026-07-01T22:30:00.000Z");
+    expect(parseDateTime("2026-01-01T18:30:00", zone)).toBe("2026-01-01T23:30:00.000Z");
+    expect(parseDateTime("2026-07-01T18:30:00+02:00", zone)).toBe("2026-07-01T16:30:00.000Z");
+    expect(parseDateTime("2026-07-01T18:30:00Z", zone)).toBe("2026-07-01T18:30:00.000Z");
+    expect(parseDateTime("Jul 1, 2026 6:30 PM", zone)).toBe("2026-07-01T22:30:00.000Z");
+    expect(parseDateTime("2026-07-01", zone)).toBe("2026-07-01T04:00:00.000Z");
+    expect(parseDateTime("2026-02-31 10:00", zone)).toBeNull();
+    expect(parseDateTime("soon", zone)).toBeNull();
+  });
+
+  it("handles clock changes", () => {
+    // 02:30 doesn't exist on 8 March 2026; 01:59 EST is followed by 03:00 EDT.
+    expect(parseDateTime("2026-03-08 02:30", zone)).toBe("2026-03-08T07:30:00.000Z");
+    expect(parseDateTime("2026-03-08 03:30", zone)).toBe("2026-03-08T07:30:00.000Z");
+    expect(parseDateTime("2026-03-08 01:30", zone)).toBe("2026-03-08T06:30:00.000Z");
+    expect(toWallClock("2026-07-01T22:30:00.000Z", zone)).toBe("2026-07-01T18:30");
+  });
+
+  it("normalizes, validates and converts by the field's day", () => {
+    expect(fieldDefSchema.safeParse({ ...at, options: { timeZone: "Mars/Base" } }).success).toBe(
+      false,
+    );
+    const data = normalizeRecordData([at], { at: "2026-07-01T23:30" });
+    expect(data).toEqual({ at: "2026-07-02T03:30:00.000Z" });
+    expect(validateRecordData([at], data)).toEqual([]);
+    expect(validateRecordData([at], normalizeRecordData([at], { at: "Table 5" }))).toHaveLength(1);
+    expect(convertValue(data.at, at, day)).toEqual({ ok: true, value: "2026-07-01" });
+    expect(convertValue("2026-07-01", day, at)).toEqual({
+      ok: true,
+      value: "2026-07-01T04:00:00.000Z",
+    });
   });
 });
 

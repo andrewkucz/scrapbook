@@ -13,7 +13,7 @@ Implements the view kinds from [0004](0004-storage-postgres-with-metadata-layer.
 - The config binds **fields by id**, so renaming a field or changing its key keeps the view working:
   - `fields`: fields shown (table columns, card lines); `sort: {field, dir}` (a field id or `_title`/`_createdAt`/`_updatedAt`).
   - Board: `groupBy`, a **status** or **select** field (one column per choice, plus "None"); `hideEmptyGroups`.
-  - Calendar: `date`, and optionally `endDate`, both **date** fields.
+  - Calendar: `date`, and optionally `endDate`, both **date** or **datetime** fields ([0040](0040-more-field-kinds.md)).
   - Gallery: `image`, an **image** or **url** field (optional; cards without a picture show the title).
   - Map: `geo`, a **geo** field.
   - Ranked: `rank`, a **rank** field.

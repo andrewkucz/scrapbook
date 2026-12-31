@@ -177,6 +177,7 @@ _Code is in; the done check below still needs confirming in production._
 ## Phase 19 — More field kinds, filters
 
 - `money`: an amount in the field's currency
+- `datetime`: a moment, stored in UTC and shown in your time zone; calendars show it at its time
 - As built: [0040](decisions/0040-more-field-kinds.md)
 
 ## Not built
@@ -185,7 +186,6 @@ The one list of documented things that don't exist yet, numbered for reference, 
 
 **Data model and views**
 
-2. `datetime` field kind
 3. `duration` field kind
 4. `file` field kind, with uploads and file storage (`image` only holds a URL)
 5. Filters on record lists: operators per field kind, in the API

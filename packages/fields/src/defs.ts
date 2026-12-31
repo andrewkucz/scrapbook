@@ -6,6 +6,8 @@
  */
 import { z } from "zod";
 
+import { isTimeZone } from "./datetime";
+
 /** Keys become JSONB keys and SQL view column names, so they stay boring. */
 export const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
 export const keySchema = z
@@ -53,6 +55,11 @@ export const fieldOptionSchemas = {
       .regex(/^[A-Z]{3}$/, "Use a three-letter currency code, e.g. USD")
       .default("USD"),
   }),
+  /** An instant, stored in UTC. */
+  datetime: z.object({
+    /** IANA zone for text that doesn't say its own, and for which day a time falls on. */
+    timeZone: z.string().refine(isTimeZone, "Unknown time zone").default("UTC"),
+  }),
   rating: z.object({ max: z.number().int().min(1).max(10).default(5) }),
   date: z.object({}),
   url: z.object({}),
@@ -90,6 +97,7 @@ export const FIELD_KIND_INFO: Record<FieldKindName, { label: string; description
   longText: { label: "Long text", description: "Paragraphs, notes" },
   number: { label: "Number", description: "A number, optionally with a unit" },
   money: { label: "Money", description: "An amount in a currency" },
+  datetime: { label: "Date and time", description: "A moment in time" },
   rating: { label: "Rating", description: "Stars from 0 to a maximum" },
   date: { label: "Date", description: "A calendar date" },
   url: { label: "URL", description: "A web link" },
@@ -148,6 +156,11 @@ function fieldUnion<I extends z.ZodType<string | undefined>>(id: I) {
       ...baseField,
       kind: z.literal("money"),
       options: fieldOptionSchemas.money.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("datetime"),
+      options: fieldOptionSchemas.datetime.prefault({}),
     }),
     z.object({
       ...baseField,
@@ -251,6 +264,8 @@ export type FieldValue<K extends FieldKindName> = {
   longText: string;
   number: number;
   money: number;
+  /** UTC instant, YYYY-MM-DDTHH:mm:ss.sssZ */
+  datetime: string;
   rating: number;
   /** ISO date, YYYY-MM-DD */
   date: string;

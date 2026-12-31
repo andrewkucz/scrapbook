@@ -3,6 +3,7 @@
  * text converters (used for kind changes) and the SQL projection for per-type views.
  * Widgets live in the apps (web: apps/web/src/fields, iOS: apps/mobile/fields).
  */
+import { normalizeDateTime, parseDateTime } from "./datetime";
 import type { FieldDef, FieldDefOfKind, FieldKindName } from "./defs";
 import { parseMoney } from "./money";
 
@@ -173,6 +174,20 @@ export const fieldKinds: { [K in FieldKindName]: FieldKind<K> } = {
       return d ? ok(d) : fail(`"${t}" is not a date`);
     },
     sql: ({ data, key }) => `sb_try_date(${data}->>${key})`,
+  },
+
+  datetime: {
+    kind: "datetime",
+    schema: () => ({ type: "string", format: "date-time" }),
+    // One fixed UTC format, so values also sort and compare correctly as text.
+    normalize: (v, f) =>
+      typeof v === "string" ? (normalizeDateTime(v, f.options.timeZone) ?? v) : v,
+    toText: textOf,
+    fromText: (t, f) => {
+      const d = parseDateTime(t, f.options.timeZone);
+      return d ? ok(d) : fail(`"${t}" is not a date and time`);
+    },
+    sql: ({ data, key }) => `sb_try_timestamptz(${data}->>${key})`,
   },
 
   url: {

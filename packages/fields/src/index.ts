@@ -3,6 +3,7 @@
  * (Ajv validation, converters, SQL) is server-side.
  */
 export * from "./convert";
+export * from "./datetime";
 export * from "./defs";
 export * from "./kinds";
 export * from "./money";
