@@ -3,8 +3,11 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
 
+import { asFileValue, isImageFile } from "@scrapbook/fields/file";
+
 import { summaryLine } from "@/fields/format";
 import { imageUrl } from "@/fields/image";
+import { useFileSource } from "@/lib/files";
 
 import {
   ViewFrame,
@@ -33,6 +36,16 @@ export function GalleryView(props: ViewProps) {
     }
   }
 
+  const fileSource = useFileSource();
+  /** A picture URL, or an uploaded image (served to the session only). */
+  function pictureOf(record: RecordItem): Picture | undefined {
+    const value = imageField ? record.data[imageField.key] : undefined;
+    const file = asFileValue(value);
+    if (file) return isImageFile(file) ? fileSource(file.id) : undefined;
+    const uri = imageUrl(value);
+    return uri ? { uri } : undefined;
+  }
+
   const note = limitNote(items.length, total);
 
   return (
@@ -53,16 +66,14 @@ export function GalleryView(props: ViewProps) {
           note ? <Text className="py-2 text-center text-sm text-neutral-500">{note}</Text> : null
         }
         renderItem={({ item }) => (
-          <Card
-            record={item}
-            picture={imageField ? imageUrl(item.data[imageField.key]) : undefined}
-            subtitle={summaryLine(item, shown)}
-          />
+          <Card record={item} picture={pictureOf(item)} subtitle={summaryLine(item, shown)} />
         )}
       />
     </ViewFrame>
   );
 }
+
+type Picture = { uri: string; headers?: Record<string, string> };
 
 function Card({
   record,
@@ -70,11 +81,11 @@ function Card({
   subtitle,
 }: {
   record: RecordItem;
-  picture: string | undefined;
+  picture: Picture | undefined;
   subtitle: string;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const showPicture = picture && failed !== picture;
+  const showPicture = picture && failed !== picture.uri;
   const title = record.title ?? "Untitled";
   return (
     <Pressable
@@ -86,11 +97,11 @@ function Card({
       <View className="aspect-square w-full bg-neutral-200 dark:bg-neutral-800">
         {showPicture ? (
           <Image
-            source={{ uri: picture }}
+            source={picture}
             resizeMode="cover"
             accessibilityIgnoresInvertColors
             className="h-full w-full"
-            onError={() => setFailed(picture)}
+            onError={() => setFailed(picture.uri)}
           />
         ) : (
           <View className="flex-1 justify-center p-3">

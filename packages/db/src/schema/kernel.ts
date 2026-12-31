@@ -186,6 +186,20 @@ export const externalRefs = pgTable(
   ],
 );
 
+/** Uploaded files (ADR 0040). Bytes live in `FILES_DIR/<workspace id>/<id>`. */
+export const files = pgTable(
+  "files",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text("name").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("files_ws_idx").on(t.workspaceId), index("files_created_idx").on(t.createdAt)],
+);
+
 /** Encrypted credentials for one external system (ADR 0007, 0012). */
 export const accounts = pgTable(
   "accounts",

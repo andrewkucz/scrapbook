@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { isTimeZone } from "./datetime";
 import { DURATION_UNITS } from "./duration";
+import type { FileValue } from "./file";
 
 /** Keys become JSONB keys and SQL view column names, so they stay boring. */
 export const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
@@ -63,6 +64,8 @@ export const fieldOptionSchemas = {
   }),
   /** A length of time, as a number of `unit`s. */
   duration: z.object({ unit: z.enum(DURATION_UNITS).default("minutes") }),
+  /** One uploaded file. */
+  file: z.object({}),
   rating: z.object({ max: z.number().int().min(1).max(10).default(5) }),
   date: z.object({}),
   url: z.object({}),
@@ -102,6 +105,7 @@ export const FIELD_KIND_INFO: Record<FieldKindName, { label: string; description
   money: { label: "Money", description: "An amount in a currency" },
   datetime: { label: "Date and time", description: "A moment in time" },
   duration: { label: "Duration", description: "A length of time (e.g. 1h 30m)" },
+  file: { label: "File", description: "An uploaded file (PDF, photo…)" },
   rating: { label: "Rating", description: "Stars from 0 to a maximum" },
   date: { label: "Date", description: "A calendar date" },
   url: { label: "URL", description: "A web link" },
@@ -170,6 +174,11 @@ function fieldUnion<I extends z.ZodType<string | undefined>>(id: I) {
       ...baseField,
       kind: z.literal("duration"),
       options: fieldOptionSchemas.duration.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("file"),
+      options: fieldOptionSchemas.file.prefault({}),
     }),
     z.object({
       ...baseField,
@@ -276,6 +285,7 @@ export type FieldValue<K extends FieldKindName> = {
   /** UTC instant, YYYY-MM-DDTHH:mm:ss.sssZ */
   datetime: string;
   duration: number;
+  file: FileValue;
   rating: number;
   /** ISO date, YYYY-MM-DD */
   date: string;

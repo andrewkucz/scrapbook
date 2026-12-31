@@ -6,7 +6,7 @@ Completes the backup half of [0023](0023-importers-exporters-workspace-export.md
 
 ## Decision
 
-- **`workspaces.restore`** takes the export zip, or its `workspace.json`, as a file upload (up to 200 MB) and an optional name. It always creates a **new** workspace owned by the caller, named "<name> (restored)" by default with a free key. It never merges into an existing workspace.
+- **`workspaces.restore`** takes the export zip, or its `workspace.json`, as a file upload (up to 1 GB, uploaded files included) and an optional name. It always creates a **new** workspace owned by the caller, named "<name> (restored)" by default with a free key. It never merges into an existing workspace.
 - **Every id is replaced.** Ids are global, and the original workspace may still exist in the same database. A map from old id to new id is built over everything in the export:
   - types, traits, records, routes, rules, views, connectors, destinations, triggers, importers, exporters, enrichers, dashboard tiles.
 

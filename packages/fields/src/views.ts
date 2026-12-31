@@ -60,7 +60,9 @@ export const VIEW_KIND_INFO: Record<
   gallery: {
     label: "Gallery",
     description: "Cards with a picture",
-    bindings: [{ key: "image", label: "Picture", kinds: ["image", "url"], required: false }],
+    bindings: [
+      { key: "image", label: "Picture", kinds: ["image", "url", "file"], required: false },
+    ],
   },
   board: {
     label: "Board",

@@ -1,4 +1,4 @@
-# 0040 — More field kinds: money, datetime, duration
+# 0040 — More field kinds: money, datetime, duration, file
 
 Accepted
 
@@ -26,3 +26,19 @@ Builds kinds that [0004](0004-storage-postgres-with-metadata-layer.md) listed an
 - The value is a plain number in the field's `unit` option (`seconds`, `minutes`, `hours` or `days`; default `minutes`), like `money` and its currency. An API that says `runtime: 120` in minutes maps straight in, and `record.runtime > 90` reads naturally. Changing the unit relabels saved values; it doesn't convert them.
 - Text is parsed as `1h 30m`, `1:30` (h:mm), `1:30:00`, `1h30`, `2 days` or ISO 8601 (`PT1H30M`). ISO years, months and weeks are refused, since their length isn't fixed or `M` would be ambiguous. A bare number is in the field's unit.
 - The SQL view column is `interval`. As text it's the bare number.
+
+**`file`**
+
+- One uploaded file per field. Upload first (`files.upload`, `POST /api/v1/files`, multipart, up to 50 MB), then save the returned value or just its id. On save the hub fills in name, type and size from the upload, ignoring what the caller sent, and flags a file that isn't in the workspace.
+- The value is `{id, name, contentType, size}`; the SQL view column is `jsonb`. As text it's the file name. A file field can't become another kind: that would drop the only reference to the file.
+- A `files` row describes each upload. Bytes are on disk at `FILES_DIR/<workspace id>/<file id>`, a Docker volume of its own in compose. The original name is never used as a path.
+- `GET /api/files/{id}` serves the bytes to the owner (session or API key). Only images, PDFs, plain text, audio and video open in place. Everything else downloads as `application/octet-stream`, because an HTML or SVG upload would otherwise run on the app's origin.
+- Uploading happens when a file is picked, before the record is saved. A daily job (`files.cleanup`) deletes uploads older than a day that no record or waiting proposal references. Deleted records still count as references, since they stay in the database.
+- Workspace exports carry the files (`files/<id>/<name>`), and a restore makes its own copies. A restore upload may be up to 1 GB. Exports and restores hold the zip in memory.
+- Gallery views can use a file field; only uploaded images show as the picture.
+- iOS picks, uploads and previews with `expo-file-system` (the system picker and Quick Look), which Expo already links.
+
+## Revisit when
+
+- Uploads add up to more than fits comfortably in memory for an export: stream the zip, or keep files in S3.
+- A field needs several files: add `multiple`, as relations have.

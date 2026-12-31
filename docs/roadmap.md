@@ -179,6 +179,7 @@ _Code is in; the done check below still needs confirming in production._
 - `money`: an amount in the field's currency
 - `datetime`: a moment, stored in UTC and shown in your time zone; calendars show it at its time
 - `duration`: a length of time, typed as `1h 30m`, `1:30` or a number
+- `file`: an uploaded file, stored on a disk volume, in backups and restores
 - As built: [0040](decisions/0040-more-field-kinds.md)
 
 ## Not built
@@ -187,7 +188,6 @@ The one list of documented things that don't exist yet, numbered for reference, 
 
 **Data model and views**
 
-4. `file` field kind, with uploads and file storage (`image` only holds a URL)
 5. Filters on record lists: operators per field kind, in the API
 6. Filters and paging inside saved views ([0021](decisions/0021-view-kinds.md))
 7. On-demand indexes per field, e.g. btree for `status`, GiST for `geo`
@@ -224,7 +224,7 @@ The one list of documented things that don't exist yet, numbered for reference, 
 
 **Operations**
 
-26. Scheduled `pg_dump` backups to S3-compatible storage, with a tested restore
+26. Scheduled `pg_dump` backups to S3-compatible storage, with a tested restore; uploaded files (`FILES_DIR`) need copying too, since a dump only has their rows
 27. Off-site (S3) target for workspace exports
 28. Sentry error reporting (optional)
 29. Local daemon for jobs that need the home LAN or local files (Scrape Weaver's bridge is a start: [0038](decisions/0038-scrape-weaver.md))

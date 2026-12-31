@@ -29,6 +29,8 @@ export type RequestContext = {
   webFetch?: FetchFn;
   /** Where workspace exports are written. */
   exportDir: string;
+  /** Where uploaded files are kept. */
+  filesDir: string;
   /** Files in-app feedback as GitHub issues; null when no token is configured. */
   feedback: FeedbackConfig | null;
 };
@@ -46,6 +48,7 @@ export type Services = {
   weaver: WeaverServer | null;
   webFetch?: FetchFn;
   exportDir?: string;
+  filesDir?: string;
   feedback: FeedbackConfig | null;
 };
 
@@ -65,6 +68,7 @@ export async function createContext(services: Services, headers: Headers): Promi
     classifierModel: services.classifierModel ?? services.llm?.model ?? null,
     webFetch: services.webFetch,
     exportDir: services.exportDir ?? "./data/exports",
+    filesDir: services.filesDir ?? "./data/files",
     feedback: services.feedback ?? null,
   };
 }

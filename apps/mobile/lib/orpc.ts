@@ -14,6 +14,16 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30 * 1000 } },
 });
 
+/** The session and current workspace, for calls that don't go through the client below. */
+export async function authHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  const cookie = await authClient.getCookie();
+  if (cookie) headers.Cookie = cookie;
+  const workspaceId = getWorkspaceId();
+  if (workspaceId) headers[WORKSPACE_HEADER] = workspaceId;
+  return headers;
+}
+
 /** The same contract the web app uses, over `/api/rpc` (ADR 0013). */
 const link = new RPCLink({
   url: `${ENV.EXPO_PUBLIC_API_URL}/api/rpc`,
@@ -29,14 +39,7 @@ const link = new RPCLink({
       credentials: "omit",
     });
   },
-  async headers() {
-    const headers: Record<string, string> = {};
-    const cookie = await authClient.getCookie();
-    if (cookie) headers.Cookie = cookie;
-    const workspaceId = getWorkspaceId();
-    if (workspaceId) headers[WORKSPACE_HEADER] = workspaceId;
-    return headers;
-  },
+  headers: authHeaders,
 });
 
 export const client: ApiClient = createORPCClient(link);

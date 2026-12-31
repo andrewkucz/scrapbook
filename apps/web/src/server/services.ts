@@ -20,6 +20,7 @@ import {
   scheduledImportsJob,
   destinationSendJob,
   evalJob,
+  filesCleanupJob,
   importJob,
   workspaceExportJobs,
   inboxProcessJob,
@@ -45,8 +46,10 @@ function createServices() {
   // Websites, their logins and OAuth accounts live in Scrape Weaver (ADR 0038, 0039); null
   // when SCRAPE_WEAVER_URL isn't set. Each workspace pairs with it and keeps its own grant.
   const weaver: WeaverServer | null = createWeaverServer({ url: ENV.SCRAPE_WEAVER_URL, box });
-  const exportDeps: { exportDir: string; jobs?: JobRuntime } = {
+  const filesDir = ENV.FILES_DIR || "./data/files";
+  const exportDeps: { exportDir: string; filesDir: string; jobs?: JobRuntime } = {
     exportDir: ENV.EXPORT_DIR || "./data/exports",
+    filesDir,
   };
   // The inbox job queues destination sends, so it needs the runtime it runs in.
   const inboxDeps: InboxDeps = { box, llm };
@@ -67,6 +70,7 @@ function createServices() {
     scheduledImportsJob(db, enrichJobDeps),
     // Links or gives back connect sessions that completed in Weaver while nobody watched.
     weaverSweepJob(db, { box, weaver }),
+    filesCleanupJob(db, filesDir),
     ...workspaceExportJobs(db, scopeFor, exportDeps),
   ];
   const jobs = new JobRuntime([...systemJobs, ...kernelJobs], {
@@ -86,6 +90,7 @@ function createServices() {
     llm,
     classifierModel,
     exportDir: exportDeps.exportDir,
+    filesDir,
     feedback: ENV.GITHUB_FEEDBACK_TOKEN
       ? {
           token: ENV.GITHUB_FEEDBACK_TOKEN,

@@ -23,6 +23,8 @@ import { createWorkspace, listWorkspaces } from "./workspaces";
 
 const db = createTestDb();
 afterAll(() => db.$client.end());
+/** Nothing is uploaded here; files are covered in files.test.ts. */
+const filesDir = "/nonexistent";
 
 describe("workspace restore", () => {
   let scope: WorkspaceScope;
@@ -115,7 +117,7 @@ describe("workspace restore", () => {
       config: { typeId: items.id },
     });
 
-    zip = (await buildWorkspaceZip(scope)).zip;
+    zip = (await buildWorkspaceZip(scope, filesDir)).zip;
   });
 
   it("reads exports and rejects other files", () => {
@@ -135,7 +137,7 @@ describe("workspace restore", () => {
 
   it("restores everything into a new workspace with new ids", async () => {
     const before = (await listWorkspaces(db, userId)).length;
-    const result = await restoreWorkspace(db, userId, zip);
+    const result = await restoreWorkspace(db, userId, zip, { filesDir });
     expect(result.workspace.name).toBe("Source (restored)");
     expect(result.workspace.key).not.toBe("restore_src");
     expect((await listWorkspaces(db, userId)).length).toBe(before + 1);
@@ -209,7 +211,7 @@ describe("workspace restore", () => {
     data.routes.push({ ...data.routes[0]!, id: crypto.randomUUID() } as never);
     const before = (await listWorkspaces(db, userId)).length;
     await expect(
-      restoreWorkspace(db, userId, strToU8(JSON.stringify(data)), { name: "Broken" }),
+      restoreWorkspace(db, userId, strToU8(JSON.stringify(data)), { name: "Broken", filesDir }),
     ).rejects.toThrow("couldn't be restored");
     expect((await listWorkspaces(db, userId)).length).toBe(before);
   });

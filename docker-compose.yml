@@ -25,8 +25,10 @@ services:
       GITHUB_FEEDBACK_TOKEN: ${GITHUB_FEEDBACK_TOKEN:-}
       GITHUB_FEEDBACK_REPO: ${GITHUB_FEEDBACK_REPO:-andrewkucz/scrapbook}
       EXPORT_DIR: /app/apps/web/data/exports
+      FILES_DIR: /app/apps/web/data/files
     volumes:
       - scrapbook_exports:/app/apps/web/data/exports
+      - scrapbook_files:/app/apps/web/data/files
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,3 +66,4 @@ services:
 volumes:
   scrapbook_postgres_data:
   scrapbook_exports:
+  scrapbook_files:

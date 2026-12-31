@@ -4,6 +4,7 @@
  *   views, connectors, linked websites and destinations (no credentials), triggers, importers,
  *   exporters, enrichers and dashboard tiles:
  *   enough to rebuild the workspace (`workspace-restore.ts`);
+ * - `files/<id>/<name>`: uploaded files, as they are;
  * - `csv/<type>.csv`: one table per type, values as text;
  * - `markdown/<type>/<title>.md`: one note per record with YAML front matter (Obsidian).
  * Files go to `EXPORT_DIR`. Scheduled exports keep the newest N; manual ones stay until deleted.
@@ -15,10 +16,11 @@ import type { WorkspaceExport } from "@scrapbook/contract";
 import { type Database, schema } from "@scrapbook/db";
 import { type FieldDef, kindOf } from "@scrapbook/fields";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { strToU8, zipSync } from "fflate";
+import { type Zippable, strToU8, zipSync } from "fflate";
 
 import { toCsv } from "./csv";
 import { NotFoundError } from "./errors";
+import { readFileBytes } from "./files";
 import { type JobRuntime, defineJob } from "./jobs";
 import { listRecords } from "./records";
 import { WorkspaceScope } from "./scope";
@@ -29,7 +31,7 @@ const DEFAULT_KEEP = 7;
 
 type ExportRow = typeof schema.workspaceExports.$inferSelect;
 
-export type ExportDeps = { exportDir: string; jobs?: JobRuntime };
+export type ExportDeps = { exportDir: string; filesDir: string; jobs?: JobRuntime };
 
 function toExport(r: ExportRow): WorkspaceExport {
   return {
@@ -86,7 +88,7 @@ export async function startWorkspaceExport(
       exportId: row.id,
     });
   } else {
-    await runWorkspaceExport(scope, row.id, deps.exportDir);
+    await runWorkspaceExport(scope, row.id, deps);
   }
   return getWorkspaceExport(scope, row.id);
 }
@@ -172,6 +174,7 @@ async function allRecords(scope: WorkspaceScope) {
 
 export async function buildWorkspaceZip(
   scope: WorkspaceScope,
+  filesDir: string,
 ): Promise<{ zip: Uint8Array; counts: Record<string, number>; key: string }> {
   const [ws] = await scope.db
     .select()
@@ -192,6 +195,7 @@ export async function buildWorkspaceZip(
     connectors,
     enrichers,
     tiles,
+    uploads,
   ] = await Promise.all([
     scope.findMany(schema.typeDefs, { orderBy: asc(schema.typeDefs.createdAt) }),
     scope.findMany(schema.routes, { orderBy: asc(schema.routes.createdAt) }),
@@ -206,13 +210,14 @@ export async function buildWorkspaceZip(
     scope.findMany(schema.connectors, { orderBy: asc(schema.connectors.createdAt) }),
     scope.findMany(schema.enrichers, { orderBy: asc(schema.enrichers.createdAt) }),
     scope.findMany(schema.dashboardTiles, { orderBy: asc(schema.dashboardTiles.position) }),
+    scope.findMany(schema.files, { orderBy: asc(schema.files.createdAt) }),
   ]);
   const strip = <T extends Record<string, unknown>>(row: T) => {
     const { workspaceId: _ws, ...rest } = row;
     return rest;
   };
 
-  const files: Record<string, Uint8Array> = {};
+  const files: Zippable = {};
   const counts: Record<string, number> = { types: types.length };
   const allExported: unknown[] = [];
 
@@ -277,6 +282,13 @@ export async function buildWorkspaceZip(
   }
   counts.records = allExported.length;
 
+  for (const u of uploads) {
+    const bytes = await readFileBytes(scope, filesDir, u.id);
+    // Stored, not deflated: photos and PDFs are compressed already.
+    if (bytes) files[`files/${u.id}/${u.name}`] = [bytes, { level: 0 }];
+  }
+  if (uploads.length) counts.files = uploads.length;
+
   const json = {
     format: "scrapbook-workspace-export",
     version: 1,
@@ -297,10 +309,11 @@ export async function buildWorkspaceZip(
     connectors: connectors.map(strip),
     enrichers: enrichers.map(strip),
     dashboardTiles: tiles.map(strip),
+    files: uploads.map(strip),
   };
   files["workspace.json"] = strToU8(JSON.stringify(json, null, 2));
   files["README.md"] = strToU8(
-    `# ${ws.name}\n\nExported from Scrapbook on ${json.exportedAt}.\n\n- \`workspace.json\`: everything (types, records, routes, rules, views, destinations without credentials, triggers, importers, exporters).\n- \`csv/\`: one table per type.\n- \`markdown/\`: one note per record, with YAML front matter.\n`,
+    `# ${ws.name}\n\nExported from Scrapbook on ${json.exportedAt}.\n\n- \`workspace.json\`: everything (types, records, routes, rules, views, destinations without credentials, triggers, importers, exporters).\n- \`files/\`: uploaded files.\n- \`csv/\`: one table per type.\n- \`markdown/\`: one note per record, with YAML front matter.\n`,
   );
   return { zip: zipSync(files, { level: 6 }), counts, key: ws.key };
 }
@@ -308,13 +321,13 @@ export async function buildWorkspaceZip(
 export async function runWorkspaceExport(
   scope: WorkspaceScope,
   id: string,
-  exportDir: string,
+  { exportDir, filesDir }: Pick<ExportDeps, "exportDir" | "filesDir">,
 ): Promise<void> {
   const row = await scope.findById(schema.workspaceExports, id);
   if (!row || row.status === "done") return;
   await scope.update(schema.workspaceExports, id, { status: "running" });
   try {
-    const { zip, counts, key } = await buildWorkspaceZip(scope);
+    const { zip, counts, key } = await buildWorkspaceZip(scope, filesDir);
     const dir = path.resolve(exportDir);
     await mkdir(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -384,7 +397,7 @@ export function workspaceExportJobs(
       name: WORKSPACE_EXPORT_JOB,
       retryLimit: 0,
       handler: async (job) => {
-        await runWorkspaceExport(scopeFor(job.data.workspaceId), job.data.exportId, deps.exportDir);
+        await runWorkspaceExport(scopeFor(job.data.workspaceId), job.data.exportId, deps);
         return { ok: true };
       },
     }),

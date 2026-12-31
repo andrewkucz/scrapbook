@@ -467,7 +467,7 @@ const TOPICS: HelpTopic[] = [
     id: "backup",
     title: "Backup",
     tagline: "The whole workspace as one file, and restore it as a new workspace.",
-    what: "A backup contains types, records, categories, rules and settings. Credentials are never included. Restoring creates a fresh workspace from it with new ids.",
+    what: "A backup contains types, records, uploaded files, categories, rules and settings. Credentials are never included. Restoring creates a fresh workspace from it with new ids.",
     example: {
       title: "Before a big change",
       steps: [

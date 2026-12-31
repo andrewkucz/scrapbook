@@ -6,6 +6,7 @@
 import { normalizeDateTime, parseDateTime } from "./datetime";
 import type { FieldDef, FieldDefOfKind, FieldKindName } from "./defs";
 import { UNIT_SECONDS, parseDuration } from "./duration";
+import { asFileValue, isFileId } from "./file";
 import { parseMoney } from "./money";
 
 export type JSONSchema = Record<string, unknown>;
@@ -313,6 +314,27 @@ export const fieldKinds: { [K in FieldKindName]: FieldKind<K> } = {
     toText: textOf,
     fromText: (t) => (isHttpUrl(t.trim()) ? ok(t.trim()) : fail(`"${t}" is not an image URL`)),
     sql: ({ data, key }) => `${data}->>${key}`,
+  },
+
+  file: {
+    kind: "file",
+    schema: () => ({
+      type: "object",
+      description: "An uploaded file: upload it first, then send its id",
+      required: ["id"],
+      properties: {
+        id: { type: "string", format: "uuid" },
+        name: { type: "string" },
+        contentType: { type: "string" },
+        size: { type: "integer" },
+      },
+    }),
+    // A bare id is enough; saving fills in the rest from the upload.
+    normalize: (v) => (isFileId(v) ? { id: v } : v),
+    toText: (v) => asFileValue(v)?.name ?? textOf(v),
+    fromText: (t) => (isFileId(t.trim()) ? ok({ id: t.trim() }) : fail(`"${t}" is not a file`)),
+    sql: ({ data, key }) =>
+      `case when jsonb_typeof(${data}->${key}) = 'object' then ${data}->${key} end`,
   },
 
   geo: {

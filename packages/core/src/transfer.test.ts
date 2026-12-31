@@ -215,7 +215,7 @@ describe("transfer", () => {
   });
 
   it("exports the whole workspace as JSON, CSV and Markdown", async () => {
-    const started = await startWorkspaceExport(scope, { exportDir });
+    const started = await startWorkspaceExport(scope, { exportDir, filesDir: exportDir });
     expect(started.status).toBe("done");
     expect(started.counts).toMatchObject({ types: 1, reads: 4, records: 4 });
     expect(started.downloadPath).toBe(`/api/exports/${started.id}`);

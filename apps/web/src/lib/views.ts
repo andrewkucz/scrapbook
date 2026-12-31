@@ -12,6 +12,7 @@ import {
   type TypeSettings,
   titleFieldOf,
 } from "@scrapbook/fields/defs";
+import { asFileValue, filePath, isImageFile } from "@scrapbook/fields/file";
 import {
   SYSTEM_SORT_FIELDS,
   VIEW_KIND_INFO,
@@ -383,10 +384,12 @@ export function pointBounds(points: GeoPoint[]): [[number, number], [number, num
 
 // ---------- Gallery ----------
 
-/** The picture URL of a record (image or URL field), if it looks loadable. */
+/** The picture URL of a record (image, URL or file field), if it looks loadable. */
 export function pictureUrl(record: RecordItem, key: string | undefined): string | null {
   if (!key) return null;
   const v = record.data[key];
+  const file = asFileValue(v);
+  if (file) return isImageFile(file) ? filePath(file.id) : null;
   return typeof v === "string" && /^(https?:\/\/\S|data:image\/)/.test(v) ? v : null;
 }
 

@@ -11,6 +11,7 @@ import { NumberWidget } from "./number";
 import { MoneyWidget } from "./money";
 import { DateTimeWidget } from "./datetime";
 import { DurationWidget } from "./duration";
+import { FileWidget } from "./file";
 import { RankWidget } from "./rank";
 import { RatingWidget } from "./rating";
 import { RelationWidget } from "./relation";
@@ -28,6 +29,7 @@ export const widgets: WidgetRegistry = {
   money: MoneyWidget,
   datetime: DateTimeWidget,
   duration: DurationWidget,
+  file: FileWidget,
   rating: RatingWidget,
   date: DateWidget,
   url: UrlWidget,

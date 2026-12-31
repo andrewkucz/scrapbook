@@ -11,6 +11,7 @@ import {
   type RecordData,
   type RecordIssue,
   type TypeSettings,
+  isFileId,
   normalizeRecordData,
   quoteLiteral,
   titleFieldOf,
@@ -20,6 +21,7 @@ import {
 import { type SQL, and, asc, desc, eq, ilike, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { NotFoundError, ValidationError } from "./errors";
+import { filesById } from "./files";
 import type { WorkspaceScope } from "./scope";
 
 type RecordRow = typeof schema.records.$inferSelect;
@@ -223,6 +225,32 @@ async function checkExternalRefs(
   return issues;
 }
 
+/**
+ * Fills file values in from their uploads (callers may send only the id, and names or types
+ * they send aren't trusted), and flags files that aren't in this workspace.
+ */
+async function resolveFiles(
+  scope: WorkspaceScope,
+  type: LoadedType,
+  data: RecordData,
+): Promise<RecordIssue[]> {
+  const wanted = type.fields.flatMap((f) => {
+    const id = f.kind === "file" ? (data[f.key] as { id?: unknown } | undefined)?.id : undefined;
+    return isFileId(id) ? [{ field: f, id: id.toLowerCase() }] : [];
+  });
+  const found = await filesById(
+    scope,
+    wanted.map((w) => w.id),
+  );
+  const issues: RecordIssue[] = [];
+  for (const { field, id } of wanted) {
+    const file = found.get(id);
+    if (file) data[field.key] = file;
+    else issues.push({ field: field.key, message: `${field.name}: the file no longer exists` });
+  }
+  return issues;
+}
+
 async function writeLinks(scope: WorkspaceScope, recordId: string, links: Map<string, string[]>) {
   for (const [fieldKey, ids] of links) {
     await scope.db
@@ -296,6 +324,7 @@ async function prepare(
     delete data[f.key];
   }
   const normalized = type ? normalizeRecordData(type.fields, data) : data;
+  const fileIssues = type ? await resolveFiles(scope, type, normalized) : [];
 
   let links = new Map<string, string[]>();
   const issues: RecordIssue[] = [];
@@ -317,6 +346,7 @@ async function prepare(
     for (const i of fieldIssues) {
       if (!issues.some((x) => x.field === i.field)) issues.push(i);
     }
+    issues.push(...fileIssues);
     issues.push(...(await checkExternalRefs(scope, type, normalized, current?.id ?? null)));
   }
   return { data: normalized, links, issues, title: deriveTitle(type, normalized) };

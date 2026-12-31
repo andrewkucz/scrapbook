@@ -20,6 +20,7 @@ import { agentsContract } from "./agents";
 import { dashboardContract, digestsContract } from "./dashboard";
 import { enrichersContract } from "./enrichers";
 import { feedbackContract } from "./feedback";
+import { MAX_RESTORE_BYTES, filesContract } from "./files";
 import { transferContract } from "./transfer";
 import { automationContract } from "./automation";
 import { inboxContract } from "./inbox";
@@ -33,6 +34,7 @@ export * from "./agents";
 export * from "./dashboard";
 export * from "./enrichers";
 export * from "./feedback";
+export * from "./files";
 export * from "./transfer";
 export * from "./automation";
 export * from "./inbox";
@@ -236,7 +238,7 @@ const workspaces = {
     })
     .input(
       z.object({
-        file: z.file().max(200 * 1024 * 1024),
+        file: z.file().max(MAX_RESTORE_BYTES),
         /** Defaults to "<exported name> (restored)". */
         name: z.string().min(1).max(100).optional(),
       }),
@@ -664,6 +666,7 @@ export const contract = {
   ...transferContract,
   ...enrichersContract,
   ...feedbackContract,
+  ...filesContract,
   ...sitesContract,
   ...weaverContract,
   ...mapContract,

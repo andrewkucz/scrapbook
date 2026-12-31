@@ -25,6 +25,7 @@ Implements the "Importer / Exporter" capability from [0004](0004-storage-postgre
 **Workspace exports** (`exports.*`, table `workspace_exports`, `GET /api/exports/{id}`)
 
 - A zip containing:
+  - `files/<id>/<name>`: uploaded files ([0040](0040-more-field-kinds.md)).
   - `workspace.json`: types, records (data and link ids), routes, rules, views, destinations, triggers, importers, exporters. **No accounts or credentials.**
   - `csv/<type>.csv`: one table per type, values as their text form.
   - `markdown/<type>/<title>.md`: one note per record, with YAML front matter, long text as sections, and relations as `[[wikilinks]]`. Readable in Obsidian.

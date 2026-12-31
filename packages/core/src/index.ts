@@ -20,6 +20,7 @@ export * from "./inbox";
 export * from "./learning";
 export * from "./triggers";
 export * from "./views";
+export * from "./files";
 export * from "./agents";
 export * from "./csv";
 export * from "./importers";

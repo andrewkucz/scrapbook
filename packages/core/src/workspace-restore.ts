@@ -6,6 +6,7 @@
  * in `warnings`.
  */
 import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
 
 import { type Database, schema } from "@scrapbook/db";
 import { strFromU8, unzipSync } from "fflate";
@@ -13,6 +14,7 @@ import { quoteIdent, workspaceSchemaName } from "@scrapbook/fields";
 import { eq, sql } from "drizzle-orm";
 
 import { ValidationError } from "./errors";
+import { saveFile, workspaceFilesDir } from "./files";
 import { revalidateType } from "./records";
 import { WorkspaceScope } from "./scope";
 import { syncTypeView } from "./types";
@@ -46,6 +48,7 @@ export type WorkspaceExportJson = {
   exporters?: Row[];
   enrichers?: Row[];
   dashboardTiles?: Row[];
+  files?: { id: string; name: string; contentType: string }[];
 };
 
 export type RestoreResult = {
@@ -88,6 +91,12 @@ export function readWorkspaceExport(file: Uint8Array): WorkspaceExportJson {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The first file under `prefix` in an export zip; null without one (or for plain JSON). */
+function readZipFile(zip: Uint8Array, prefix: string): Uint8Array | null {
+  if (zip[0] !== 0x50 || zip[1] !== 0x4b) return null;
+  return Object.values(unzipSync(zip, { filter: (f) => f.name.startsWith(prefix) }))[0] ?? null;
+}
 
 /** Rewrites every string that is a known old id; leaves everything else as is. */
 function remapDeep(value: unknown, ids: Map<string, string>): unknown {
@@ -139,7 +148,7 @@ export async function restoreWorkspace(
   db: Database,
   ownerId: string,
   file: Uint8Array,
-  opts: { name?: string } = {},
+  opts: { name?: string; filesDir: string },
 ): Promise<RestoreResult> {
   const data = readWorkspaceExport(file);
   const warnings: string[] = [];
@@ -181,6 +190,20 @@ export async function restoreWorkspace(
   const counts: Record<string, number> = {};
 
   try {
+    // One at a time, so only one file is unpacked in memory. Records then point at the copies;
+    // a file that wasn't in the export leaves its record flagged.
+    const fileIds = new Map<string, string>();
+    for (const f of data.files ?? []) {
+      const bytes = readZipFile(file, `files/${f.id}/`);
+      if (!bytes) {
+        warnings.push(`The file "${f.name}" isn't in the export`);
+        continue;
+      }
+      const saved = await saveFile(scope, opts.filesDir, { ...f, bytes, id: randomUUID() });
+      fileIds.set(f.id, saved.id);
+    }
+    if (fileIds.size) counts.files = fileIds.size;
+
     await scope.transaction(async (tx) => {
       const insertAll = async <T extends Parameters<typeof tx.insertMany>[0]>(
         table: T,
@@ -217,9 +240,12 @@ export async function restoreWorkspace(
           typeId: r.type ? (typeIdByKey.get(r.type) ?? null) : null,
           title: r.title,
           // Relation values come back through `links`; the ids in `data` are the old ones.
-          data: Object.fromEntries(
-            Object.entries(r.data ?? {}).filter(([k]) => !(r.links && k in r.links)),
-          ),
+          data: remapDeep(
+            Object.fromEntries(
+              Object.entries(r.data ?? {}).filter(([k]) => !(r.links && k in r.links)),
+            ),
+            fileIds,
+          ) as Row,
           source: { kind: "restore" },
           ...(r.createdAt ? { createdAt: new Date(r.createdAt) } : {}),
           ...(r.updatedAt ? { updatedAt: new Date(r.updatedAt) } : {}),
@@ -268,6 +294,7 @@ export async function restoreWorkspace(
     });
   } catch (e) {
     // Leave nothing half-restored behind.
+    await rm(workspaceFilesDir(opts.filesDir, workspace.id), { recursive: true, force: true });
     await db.delete(schema.workspaces).where(eq(schema.workspaces.id, workspace.id));
     await db.execute(
       sql.raw(`drop schema if exists ${quoteIdent(workspaceSchemaName(workspace.key))} cascade`),

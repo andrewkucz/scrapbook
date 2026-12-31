@@ -120,6 +120,7 @@ import {
   updateDigest,
   receiveEmail,
   restoreWorkspace,
+  saveFile,
   applyTraitDiff,
   createTile,
   deleteTile,
@@ -319,7 +320,7 @@ export const router = os.router({
         context.db,
         context.user.id,
         new Uint8Array(await input.file.arrayBuffer()),
-        { name: input.name },
+        { name: input.name, filesDir: context.filesDir },
       );
       return { ...result, workspace: toWorkspace(result.workspace) };
     }),
@@ -675,10 +676,23 @@ export const router = os.router({
     ),
     run: scoped.exporters.run.handler(({ input, context }) => runExporter(context.scope, input.id)),
   },
+  files: {
+    upload: scoped.files.upload.handler(async ({ input: { file }, context }) =>
+      saveFile(context.scope, context.filesDir, {
+        name: file.name,
+        contentType: file.type,
+        bytes: new Uint8Array(await file.arrayBuffer()),
+      }),
+    ),
+  },
   exports: {
     list: scoped.exports.list.handler(({ context }) => listWorkspaceExports(context.scope)),
     create: scoped.exports.create.handler(({ context }) =>
-      startWorkspaceExport(context.scope, { exportDir: context.exportDir, jobs: context.jobs }),
+      startWorkspaceExport(context.scope, {
+        exportDir: context.exportDir,
+        filesDir: context.filesDir,
+        jobs: context.jobs,
+      }),
     ),
     delete: scoped.exports.delete.handler(async ({ input, context }) => ({
       ok: await deleteWorkspaceExport(context.scope, input.id, context.exportDir),

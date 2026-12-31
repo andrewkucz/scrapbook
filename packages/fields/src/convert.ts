@@ -22,6 +22,8 @@ export function convertValue(value: unknown, from: FieldDef, to: FieldDef): Pars
       ? { ok: true, value }
       : { ok: false, error: "Relations can only convert to relations" };
   }
+  // Its text is only the name: converting would lose the file, which then gets cleaned up.
+  if (from.kind === "file") return { ok: false, error: "Files can't become another kind" };
   // Choice kinds: keep keys that exist in the target, else match by label.
   if (to.kind === "multiSelect" && Array.isArray(value)) {
     const out: string[] = [];

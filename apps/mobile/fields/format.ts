@@ -8,6 +8,7 @@ import {
 } from "@scrapbook/fields/defs";
 import { formatDateTime } from "@scrapbook/fields/datetime";
 import { durationText } from "@scrapbook/fields/duration";
+import { asFileValue } from "@scrapbook/fields/file";
 import { formatMoney } from "@scrapbook/fields/money";
 
 import { parseInstant } from "./datetime";
@@ -50,6 +51,8 @@ export function formatValue(field: FieldDef, value: unknown, record?: RecordItem
       }
       return asText(value);
     }
+    case "file":
+      return asFileValue(value)?.name ?? asText(value);
     case "geo": {
       const point = geoPoint(value);
       return point ? (point.label ?? geoText(point)) : asText(value);

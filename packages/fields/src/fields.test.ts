@@ -357,6 +357,21 @@ describe("duration", () => {
   });
 });
 
+describe("file", () => {
+  const doc = f({ key: "doc", name: "Doc", kind: "file" });
+  const text = f({ key: "doc", name: "Doc", kind: "text" });
+  const id = "01a26fe9-29b6-7aa0-b61f-d0aa327b2900";
+  const value = { id, name: "a.pdf", contentType: "application/pdf", size: 3 };
+
+  it("takes an id, and never converts away from the file", () => {
+    expect(normalizeRecordData([doc], { doc: id })).toEqual({ doc: { id } });
+    expect(validateRecordData([doc], { doc: value })).toEqual([]);
+    expect(validateRecordData([doc], { doc: "a.pdf" })).toHaveLength(1);
+    expect(convertValue(value, doc, text).ok).toBe(false);
+    expect(convertValue(id, text, doc)).toEqual({ ok: true, value: { id } });
+  });
+});
+
 describe("geo and rank", () => {
   const geo = f({ key: "where", name: "Where", kind: "geo" });
   const rank = f({ key: "rank", name: "Rank", kind: "rank" });

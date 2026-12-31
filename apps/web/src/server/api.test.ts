@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createAuth } from "@scrapbook/auth";
@@ -8,6 +12,7 @@ import { TEST_DATABASE_URL, createTestDb } from "@scrapbook/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { createApi } from "./api";
+import { serveFile } from "./files";
 
 const BASE = "http://localhost:3001";
 const db = createTestDb();
@@ -21,7 +26,9 @@ const auth = createAuth(
 );
 const jobs = new JobRuntime(systemJobs, { connectionString: TEST_DATABASE_URL, work: false });
 const box = new SecretBox(Buffer.alloc(32, 7).toString("base64"));
-const api = createApi({
+const filesDir = mkdtempSync(path.join(tmpdir(), "sb-api-files-"));
+const services = {
+  filesDir,
   db,
   auth,
   jobs,
@@ -30,7 +37,8 @@ const api = createApi({
   llm: null,
   weaver: null,
   feedback: null,
-});
+};
+const api = createApi(services);
 
 let apiKey: string;
 
@@ -46,6 +54,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await jobs.stop();
   await db.$client.end();
+  rmSync(filesDir, { recursive: true, force: true });
 });
 
 const rest = (path: string, init: RequestInit = {}) =>
@@ -62,6 +71,22 @@ describe("sign-up allowlist", () => {
 });
 
 describe("REST /api/v1", () => {
+  it("takes a multipart upload (curl, iOS) and serves it back to its owner", async () => {
+    const body = new FormData();
+    body.set("file", new File(["hello"], "note.txt", { type: "text/plain" }));
+    const res = await rest("/files", { method: "POST", headers: { "x-api-key": apiKey }, body });
+    expect(res.status).toBe(200);
+    const file = await res.json();
+    expect(file).toMatchObject({ name: "note.txt", contentType: "text/plain", size: 5 });
+    const get = (headers: HeadersInit, id = file.id) =>
+      serveFile(services, new Request(`${BASE}/api/files/${id}`, { headers }), id);
+    const served = await get({ "x-api-key": apiKey });
+    expect(await served.text()).toBe("hello");
+    expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+    expect((await get({})).status).toBe(401);
+    expect((await get({ "x-api-key": apiKey }, "../secret")).status).toBe(404);
+  });
+
   it("authenticates an API key (curl-style)", async () => {
     const res = await rest("/me", { headers: { "x-api-key": apiKey } });
     expect(res.status).toBe(200);

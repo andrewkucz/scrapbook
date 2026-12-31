@@ -1,10 +1,11 @@
 /**
  * Pure helpers for restoring a workspace export (ADR 0026).
  */
+import { MAX_RESTORE_BYTES } from "@scrapbook/contract";
+
 import { formatBytes } from "./transfer";
 
-/** The API's limit for a restore upload (`workspaces.restore`). */
-export const MAX_RESTORE_BYTES = 200 * 1024 * 1024;
+export { MAX_RESTORE_BYTES };
 
 export const RESTORE_ACCEPT = ".zip,.json,application/zip,application/json";
 

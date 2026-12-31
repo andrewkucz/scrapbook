@@ -1,4 +1,5 @@
 import { createApi } from "./api";
+import { serveFile } from "./files";
 import { boot, services } from "./services";
 
 const api = createApi(services);
@@ -45,4 +46,10 @@ export async function handleExportDownload(request: Request, id: string) {
       "cache-control": "private, no-store",
     },
   });
+}
+
+/** `GET /api/files/{id}`: an uploaded file, to the owner of its workspace. */
+export async function handleFileDownload(request: Request, id: string) {
+  await boot();
+  return serveFile(services, request, id);
 }

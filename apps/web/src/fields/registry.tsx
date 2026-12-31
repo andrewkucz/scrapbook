@@ -14,6 +14,7 @@ import { number } from "./kinds/number";
 import { money } from "./kinds/money";
 import { datetime } from "./kinds/datetime";
 import { duration } from "./kinds/duration";
+import { file } from "./kinds/file";
 import { rank } from "./kinds/rank";
 import { rating } from "./kinds/rating";
 import { relation } from "./kinds/relation";
@@ -28,6 +29,7 @@ export const fieldKindUi: { [K in FieldKindName]: FieldKindUi<K> } = {
   money,
   datetime,
   duration,
+  file,
   rating,
   date,
   url,
