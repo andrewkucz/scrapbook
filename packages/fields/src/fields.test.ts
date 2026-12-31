@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { convertValue } from "./convert";
 import { parseDateTime, toWallClock } from "./datetime";
 import { type FieldDef, type FieldDefInput, fieldDefSchema, fieldListSchema, toKey } from "./defs";
+import { durationText, parseDuration } from "./duration";
 import { parseGeoText } from "./kinds";
 import { formatMoney, parseMoney } from "./money";
 import { typeViewSelect } from "./sql";
@@ -294,6 +295,65 @@ describe("datetime", () => {
       ok: true,
       value: "2026-07-01T04:00:00.000Z",
     });
+  });
+});
+
+describe("duration", () => {
+  const length = f({ key: "len", name: "Length", kind: "duration" });
+  const number = f({ key: "len", name: "Length", kind: "number" });
+  const min = (t: string) => parseDuration(t, "minutes");
+
+  it("parses the ways people write it", () => {
+    expect(min("90")).toBe(90);
+    expect(min("1:30")).toBe(90);
+    expect(min("1:30:30")).toBe(90.5);
+    expect(min("1h 30m")).toBe(90);
+    expect(min("1h30")).toBe(90);
+    expect(min("1 hour and 30 minutes")).toBe(90);
+    expect(min("1.5 hrs")).toBe(90);
+    expect(min("PT1H30M")).toBe(90);
+    expect(min("P1DT2H")).toBe(26 * 60);
+    expect(parseDuration("2 days", "hours")).toBe(48);
+  });
+
+  it("refuses what it can't read", () => {
+    for (const t of [
+      "",
+      "soon",
+      "-5",
+      "1:75",
+      "30m 1h",
+      "1h 2h",
+      "5 apples",
+      "P1M",
+      "P2Y",
+      "1 2",
+    ]) {
+      expect(min(t), t).toBeNull();
+    }
+  });
+
+  it("prints values that parse back", () => {
+    for (const [value, text] of [
+      [90, "1h 30m"],
+      [0, "0m"],
+      [0.5, "30s"],
+      [36 * 60, "36h"],
+      [76 * 60, "3d 4h"],
+    ] as const) {
+      expect(durationText(value, "minutes")).toBe(text);
+      expect(min(text)).toBe(value);
+    }
+    expect(durationText(4 / 3, "hours")).toBe("1h 20m");
+  });
+
+  it("validates, normalizes and converts in the field's unit", () => {
+    expect(length.options).toEqual({ unit: "minutes" });
+    expect(normalizeRecordData([length], { len: "1h 30m" })).toEqual({ len: 90 });
+    expect(validateRecordData([length], { len: "long" })).toHaveLength(1);
+    expect(validateRecordData([length], { len: -1 })).toHaveLength(1);
+    expect(convertValue(90, number, length)).toEqual({ ok: true, value: 90 });
+    expect(convertValue(90, length, number)).toEqual({ ok: true, value: 90 });
   });
 });
 

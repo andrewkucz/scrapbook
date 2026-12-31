@@ -7,6 +7,7 @@ import {
   type TypeSettings,
 } from "@scrapbook/fields/defs";
 import { formatDateTime } from "@scrapbook/fields/datetime";
+import { durationText } from "@scrapbook/fields/duration";
 import { formatMoney } from "@scrapbook/fields/money";
 
 import { parseInstant } from "./datetime";
@@ -33,6 +34,8 @@ export function formatValue(field: FieldDef, value: unknown, record?: RecordItem
       return field.options.unit ? `${asText(value)} ${field.options.unit}` : asText(value);
     case "datetime":
       return parseInstant(value) ? formatDateTime(String(value)) : asText(value);
+    case "duration":
+      return typeof value === "number" ? durationText(value, field.options.unit) : asText(value);
     case "money":
       return typeof value === "number" ? formatMoney(value, field.options.currency) : asText(value);
     case "relation": {
@@ -66,6 +69,7 @@ const SUMMARY_KINDS = new Set<FieldDef["kind"]>([
   "datetime",
   "number",
   "money",
+  "duration",
 ]);
 
 /** Up to two fields worth showing under a record's title in a list. */

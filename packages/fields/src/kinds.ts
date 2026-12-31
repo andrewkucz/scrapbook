@@ -5,6 +5,7 @@
  */
 import { normalizeDateTime, parseDateTime } from "./datetime";
 import type { FieldDef, FieldDefOfKind, FieldKindName } from "./defs";
+import { UNIT_SECONDS, parseDuration } from "./duration";
 import { parseMoney } from "./money";
 
 export type JSONSchema = Record<string, unknown>;
@@ -143,6 +144,23 @@ export const fieldKinds: { [K in FieldKindName]: FieldKind<K> } = {
     toText: textOf,
     fromText: (t, f) => parseMoney(t, f.options.currency),
     sql: numberSql,
+  },
+
+  duration: {
+    kind: "duration",
+    schema: (f) => ({
+      type: "number",
+      minimum: 0,
+      description: `A length of time in ${f.options.unit}`,
+    }),
+    normalize: (v, f) => (typeof v === "string" ? (parseDuration(v, f.options.unit) ?? v) : v),
+    toText: textOf,
+    fromText: (t, f) => {
+      const n = parseDuration(t, f.options.unit);
+      return n === null ? fail(`"${t}" is not a duration`) : ok(n);
+    },
+    sql: (ctx, f) =>
+      `make_interval(secs => (${numberSql(ctx)} * ${UNIT_SECONDS[f.options.unit]})::double precision)`,
   },
 
   rating: {

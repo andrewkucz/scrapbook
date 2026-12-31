@@ -10,6 +10,7 @@ import { MultiSelectWidget } from "./multi-select";
 import { NumberWidget } from "./number";
 import { MoneyWidget } from "./money";
 import { DateTimeWidget } from "./datetime";
+import { DurationWidget } from "./duration";
 import { RankWidget } from "./rank";
 import { RatingWidget } from "./rating";
 import { RelationWidget } from "./relation";
@@ -26,6 +27,7 @@ export const widgets: WidgetRegistry = {
   number: NumberWidget,
   money: MoneyWidget,
   datetime: DateTimeWidget,
+  duration: DurationWidget,
   rating: RatingWidget,
   date: DateWidget,
   url: UrlWidget,

@@ -17,6 +17,7 @@ const FIELDS = [
   { key: "name", name: "Name", kind: "text", options: {} },
   { key: "price", name: "Price", kind: "money", options: { currency: "EUR" } },
   { key: "starts", name: "Starts", kind: "datetime", options: { timeZone: "America/New_York" } },
+  { key: "takes", name: "Takes", kind: "duration", options: { unit: "minutes" } },
 ] as FieldListInput;
 
 describe("field kinds in Postgres", () => {
@@ -29,9 +30,9 @@ describe("field kinds in Postgres", () => {
     scope = new WorkspaceScope(db, workspace.id);
     typeId = (await createType(scope, workspace, { name: "Things", fields: FIELDS })).id;
     const add = (data: Record<string, unknown>) => createRecord(scope, { typeId, data });
-    await add({ name: "a", price: "€1,234.50", starts: "2026-07-01 18:30" });
-    await add({ name: "b", price: 9, starts: "2026-07-01T20:00:00Z" });
-    await add({ name: "bad", price: "£5", starts: "whenever" });
+    await add({ name: "a", price: "€1,234.50", starts: "2026-07-01 18:30", takes: "1h 30m" });
+    await add({ name: "b", price: 9, starts: "2026-07-01T20:00:00Z", takes: 45 });
+    await add({ name: "bad", price: "£5", starts: "whenever", takes: "ages" });
   });
 
   const view = async (select: string, name: string) => {
@@ -43,8 +44,10 @@ describe("field kinds in Postgres", () => {
 
   it("saves values it can't read, flagged", async () => {
     const { items } = await listRecords(scope, { typeId, needsFixing: true });
-    expect(items.map((r) => r.data)).toEqual([{ name: "bad", price: "£5", starts: "whenever" }]);
-    expect(items[0]!.issues.map((i) => i.field).sort()).toEqual(["price", "starts"]);
+    expect(items.map((r) => r.data)).toEqual([
+      { name: "bad", price: "£5", starts: "whenever", takes: "ages" },
+    ]);
+    expect(items[0]!.issues.map((i) => i.field).sort()).toEqual(["price", "starts", "takes"]);
   });
 
   it("sorts by value", async () => {
@@ -53,6 +56,7 @@ describe("field kinds in Postgres", () => {
         .map((r) => r.title)
         .filter((t) => t !== "bad");
     expect(await names("price")).toEqual(["b", "a"]);
+    expect(await names("takes")).toEqual(["b", "a"]);
     expect(await names("starts")).toEqual(["b", "a"]);
   });
 
@@ -60,10 +64,15 @@ describe("field kinds in Postgres", () => {
     expect(
       await view(
         `price::float as price, pg_typeof(starts)::text as t,
-         starts = '2026-07-01T22:30:00Z'::timestamptz as same`,
+         starts = '2026-07-01T22:30:00Z'::timestamptz as same,
+         takes = interval '90 minutes' as took`,
         "a",
       ),
-    ).toEqual({ price: 1234.5, t: "timestamp with time zone", same: true });
-    expect(await view("price, starts", "bad")).toEqual({ price: null, starts: null });
+    ).toEqual({ price: 1234.5, t: "timestamp with time zone", same: true, took: true });
+    expect(await view("price, starts, takes", "bad")).toEqual({
+      price: null,
+      starts: null,
+      takes: null,
+    });
   });
 });

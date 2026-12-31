@@ -5,6 +5,7 @@
 export * from "./convert";
 export * from "./datetime";
 export * from "./defs";
+export * from "./duration";
 export * from "./kinds";
 export * from "./money";
 export * from "./sql";
