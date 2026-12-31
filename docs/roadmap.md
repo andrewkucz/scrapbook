@@ -174,13 +174,17 @@ _Code is in; the done check below still needs confirming in production._
 - As built: [0039](decisions/0039-weaver-connect-sessions.md)
 - **Done when** a fresh workspace pairs, connects an OAuth account and a website login through Weaver's pages with nothing configured per client in Weaver, and deploys with `@scrapeloom/client` 2.0 pinned.
 
+## Phase 19 — More field kinds, filters
+
+- `money`: an amount in the field's currency
+- As built: [0040](decisions/0040-more-field-kinds.md)
+
 ## Not built
 
 The one list of documented things that don't exist yet, numbered for reference, not priority. When one is built, remove it here, keep the other numbers, and add a phase above.
 
 **Data model and views**
 
-1. `money` field kind ([0004](decisions/0004-storage-postgres-with-metadata-layer.md))
 2. `datetime` field kind
 3. `duration` field kind
 4. `file` field kind, with uploads and file storage (`image` only holds a URL)

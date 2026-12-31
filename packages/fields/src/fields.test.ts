@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { convertValue } from "./convert";
 import { type FieldDef, type FieldDefInput, fieldDefSchema, fieldListSchema, toKey } from "./defs";
 import { parseGeoText } from "./kinds";
+import { formatMoney, parseMoney } from "./money";
 import { typeViewSelect } from "./sql";
 import { normalizeRecordData, recordJsonSchema, validateRecordData } from "./validate";
 import { moveInOrder, viewIssues, viewSort } from "./views";
@@ -209,6 +210,49 @@ describe("SQL view projection", () => {
 
   it("refuses non-uuid type ids", () => {
     expect(() => typeViewSelect("1; drop table records", ALL)).toThrow();
+  });
+});
+
+describe("money", () => {
+  const price = f({ key: "price", name: "Price", kind: "money", options: { currency: "EUR" } });
+  const text = f({ key: "price", name: "Price", kind: "text" });
+
+  it("parses amounts as people write them", () => {
+    const eur = (t: string) => {
+      const r = parseMoney(t, "EUR");
+      return r.ok ? r.value : null;
+    };
+    expect(eur("1,234.50")).toBe(1234.5);
+    expect(eur("1.234,50 €")).toBe(1234.5);
+    expect(eur("1.234.567")).toBe(1234567);
+    expect(eur("12,5")).toBe(12.5);
+    expect(eur("1,234")).toBe(1234);
+    expect(eur("EUR 12")).toBe(12);
+    expect(eur("(5.00)")).toBe(-5);
+    expect(eur("-€5")).toBe(-5);
+    expect(eur("")).toBeNull();
+    expect(eur("1,2,3")).toBeNull();
+    expect(eur("free")).toBeNull();
+  });
+
+  it("refuses another currency instead of relabelling it", () => {
+    expect(parseMoney("£5", "EUR").ok).toBe(false);
+    expect(parseMoney("5 USD", "EUR").ok).toBe(false);
+    expect(parseMoney("$5", "CAD")).toEqual({ ok: true, value: 5 });
+  });
+
+  it("validates, normalizes, converts and formats", () => {
+    expect(f({ key: "m", name: "M", kind: "money" }).options).toEqual({ currency: "USD" });
+    expect(normalizeRecordData([price], { price: "€1,234.50" })).toEqual({ price: 1234.5 });
+    expect(validateRecordData([price], { price: 1234.5 })).toEqual([]);
+    expect(validateRecordData([price], { price: "£5" })).toHaveLength(1);
+    expect(convertValue(12.5, price, text)).toEqual({ ok: true, value: "12.5" });
+    expect(convertValue("12,50 €", text, price)).toEqual({ ok: true, value: 12.5 });
+    expect(convertValue(12, f({ key: "n", name: "N", kind: "number" }), price)).toEqual({
+      ok: true,
+      value: 12,
+    });
+    expect(formatMoney(1234.5, "USD", "en-US")).toBe("$1,234.50");
   });
 });
 

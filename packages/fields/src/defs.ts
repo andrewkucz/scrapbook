@@ -45,6 +45,14 @@ export const fieldOptionSchemas = {
     integer: z.boolean().optional(),
     unit: z.string().optional(),
   }),
+  /** An amount in one currency; a second currency is a second field. */
+  money: z.object({
+    /** ISO 4217 code. */
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/, "Use a three-letter currency code, e.g. USD")
+      .default("USD"),
+  }),
   rating: z.object({ max: z.number().int().min(1).max(10).default(5) }),
   date: z.object({}),
   url: z.object({}),
@@ -81,6 +89,7 @@ export const FIELD_KIND_INFO: Record<FieldKindName, { label: string; description
   text: { label: "Text", description: "A single line of text" },
   longText: { label: "Long text", description: "Paragraphs, notes" },
   number: { label: "Number", description: "A number, optionally with a unit" },
+  money: { label: "Money", description: "An amount in a currency" },
   rating: { label: "Rating", description: "Stars from 0 to a maximum" },
   date: { label: "Date", description: "A calendar date" },
   url: { label: "URL", description: "A web link" },
@@ -134,6 +143,11 @@ function fieldUnion<I extends z.ZodType<string | undefined>>(id: I) {
       ...baseField,
       kind: z.literal("number"),
       options: fieldOptionSchemas.number.prefault({}),
+    }),
+    z.object({
+      ...baseField,
+      kind: z.literal("money"),
+      options: fieldOptionSchemas.money.prefault({}),
     }),
     z.object({
       ...baseField,
@@ -236,6 +250,7 @@ export type FieldValue<K extends FieldKindName> = {
   text: string;
   longText: string;
   number: number;
+  money: number;
   rating: number;
   /** ISO date, YYYY-MM-DD */
   date: string;

@@ -8,6 +8,7 @@ import { ImageWidget } from "./image";
 import { LongTextWidget } from "./long-text";
 import { MultiSelectWidget } from "./multi-select";
 import { NumberWidget } from "./number";
+import { MoneyWidget } from "./money";
 import { RankWidget } from "./rank";
 import { RatingWidget } from "./rating";
 import { RelationWidget } from "./relation";
@@ -22,6 +23,7 @@ export const widgets: WidgetRegistry = {
   text: TextWidget,
   longText: LongTextWidget,
   number: NumberWidget,
+  money: MoneyWidget,
   rating: RatingWidget,
   date: DateWidget,
   url: UrlWidget,

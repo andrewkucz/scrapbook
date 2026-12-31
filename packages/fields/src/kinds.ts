@@ -4,6 +4,7 @@
  * Widgets live in the apps (web: apps/web/src/fields, iOS: apps/mobile/fields).
  */
 import type { FieldDef, FieldDefOfKind, FieldKindName } from "./defs";
+import { parseMoney } from "./money";
 
 export type JSONSchema = Record<string, unknown>;
 
@@ -85,6 +86,9 @@ const stringKind = <K extends "text" | "longText">(kind: K): FieldKind<K> => ({
 
 const choiceSql = ({ data, key }: { data: string; key: string }) => `${data}->>${key}`;
 
+const numberSql = ({ data, key }: { data: string; key: string }) =>
+  `case when jsonb_typeof(${data}->${key}) = 'number' then (${data}->>${key})::numeric end`;
+
 type ChoiceField = FieldDefOfKind<"select" | "multiSelect" | "status">;
 const choicesOf = (f: unknown) => (f as ChoiceField).options.choices;
 
@@ -124,8 +128,20 @@ export const fieldKinds: { [K in FieldKindName]: FieldKind<K> } = {
       if (f.options.integer && !Number.isInteger(n)) return fail(`${n} is not a whole number`);
       return ok(n);
     },
-    sql: ({ data, key }) =>
-      `case when jsonb_typeof(${data}->${key}) = 'number' then (${data}->>${key})::numeric end`,
+    sql: numberSql,
+  },
+
+  money: {
+    kind: "money",
+    schema: (f) => ({ type: "number", description: `Amount in ${f.options.currency}` }),
+    normalize: (v, f) => {
+      if (typeof v !== "string") return v;
+      const parsed = parseMoney(v, f.options.currency);
+      return parsed.ok ? parsed.value : v;
+    },
+    toText: textOf,
+    fromText: (t, f) => parseMoney(t, f.options.currency),
+    sql: numberSql,
   },
 
   rating: {
@@ -139,8 +155,7 @@ export const fieldKinds: { [K in FieldKindName]: FieldKind<K> } = {
       if (n < 0 || n > f.options.max) return fail(`${n} is outside 0–${f.options.max}`);
       return ok(n);
     },
-    sql: ({ data, key }) =>
-      `case when jsonb_typeof(${data}->${key}) = 'number' then (${data}->>${key})::numeric end`,
+    sql: numberSql,
   },
 
   date: {
@@ -319,8 +334,7 @@ export const fieldKinds: { [K in FieldKindName]: FieldKind<K> } = {
       const n = Number(t.trim());
       return t.trim() !== "" && Number.isFinite(n) ? ok(n) : fail(`"${t}" is not a number`);
     },
-    sql: ({ data, key }) =>
-      `case when jsonb_typeof(${data}->${key}) = 'number' then (${data}->>${key})::numeric end`,
+    sql: numberSql,
   },
 };
 

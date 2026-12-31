@@ -5,6 +5,7 @@
 export * from "./convert";
 export * from "./defs";
 export * from "./kinds";
+export * from "./money";
 export * from "./sql";
 export * from "./validate";
 export * from "./views";

@@ -22,8 +22,8 @@ export function recordJsonSchema(fields: FieldDef[], title?: string) {
   for (const f of fields) {
     properties[f.key] = {
       title: f.name,
-      ...(f.description ? { description: f.description } : {}),
       ...kindOf(f).schema(f),
+      ...(f.description ? { description: f.description } : {}),
     };
   }
   return {

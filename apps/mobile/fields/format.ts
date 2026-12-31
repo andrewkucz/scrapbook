@@ -6,6 +6,7 @@ import {
   type FieldDef,
   type TypeSettings,
 } from "@scrapbook/fields/defs";
+import { formatMoney } from "@scrapbook/fields/money";
 
 import { geoPoint, geoText } from "./geo";
 import { asText } from "./label";
@@ -28,6 +29,8 @@ export function formatValue(field: FieldDef, value: unknown, record?: RecordItem
     }
     case "number":
       return field.options.unit ? `${asText(value)} ${field.options.unit}` : asText(value);
+    case "money":
+      return typeof value === "number" ? formatMoney(value, field.options.currency) : asText(value);
     case "relation": {
       const refs = record?.relations[field.key];
       if (refs?.length) return refs.map((r) => r.title ?? "Untitled").join(", ");
@@ -51,7 +54,14 @@ export function formatValue(field: FieldDef, value: unknown, record?: RecordItem
   }
 }
 
-const SUMMARY_KINDS = new Set<FieldDef["kind"]>(["status", "select", "rating", "date", "number"]);
+const SUMMARY_KINDS = new Set<FieldDef["kind"]>([
+  "status",
+  "select",
+  "rating",
+  "date",
+  "number",
+  "money",
+]);
 
 /** Up to two fields worth showing under a record's title in a list. */
 export function summaryFields(fields: FieldDef[], settings: TypeSettings): FieldDef[] {
