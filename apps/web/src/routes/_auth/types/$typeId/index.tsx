@@ -11,7 +11,9 @@ import {
 import { Input } from "@scrapbook/ui/components/input";
 import { Label } from "@scrapbook/ui/components/label";
 import { Switch } from "@scrapbook/ui/components/switch";
+import { cn } from "@scrapbook/ui/lib/utils";
 import type { TypeDef, View } from "@scrapbook/contract";
+import { isPlainList } from "@scrapbook/fields/defs";
 import {
   keepPreviousData,
   useMutation,
@@ -29,7 +31,7 @@ import { Pager } from "@/components/pager";
 import { RecordsTable } from "@/components/records-table";
 import { TraitUpdatesNotice } from "@/components/trait-diff-dialog";
 import { TriggersTable } from "@/components/triggers-table";
-import { ViewBody } from "@/components/views/view-body";
+import { ViewBody, ViewRecords } from "@/components/views/view-body";
 import { ViewEditorDialog } from "@/components/views/view-editor";
 import { ViewTabs } from "@/components/views/view-tabs";
 import { errorMessage } from "@/lib/errors";
@@ -40,7 +42,7 @@ import {
   recordsListInput,
 } from "@/lib/records-search";
 import { useDebounced } from "@/lib/use-debounced";
-import { parseViewParam, viewRecordsInput } from "@/lib/views";
+import { LIST_VIEW, TABLE_VIEW, parseViewParam, viewRecordsInput } from "@/lib/views";
 import { client, orpc } from "@/utils/orpc";
 
 type TypePageSearch = RecordsSearch & { view?: string };
@@ -62,36 +64,51 @@ export const Route = createFileRoute("/_auth/types/$typeId/")({
         orpc.triggers.list.queryOptions({ input: { typeId: params.typeId } }),
       ),
     ]);
-    const view = views.find((v) => v.id === deps.view);
-    if (!view) {
-      await queryClient.ensureQueryData(
-        orpc.records.list.queryOptions({ input: recordsListInput(params.typeId, deps) }),
-      );
-    } else if (view.issues.length === 0) {
-      await queryClient.ensureQueryData(
-        orpc.records.list.queryOptions({
-          input: viewRecordsInput(type, view, { page: deps.page }),
-        }),
-      );
-    }
+    const saved = views.find((v) => v.id === deps.view);
+    if (saved?.issues.length) return;
+    const view = saved ?? (opensAsList(type, deps) ? LIST_VIEW : null);
+    await queryClient.ensureQueryData(
+      orpc.records.list.queryOptions({
+        input: view
+          ? viewRecordsInput(type, view, { page: deps.page })
+          : recordsListInput(params.typeId, deps),
+      }),
+    );
   },
   component: TypeRecords,
 });
+
+/** Whether a type kept as a list shows its list: it does unless its table is asked for. */
+const opensAsList = (type: TypeDef, search: TypePageSearch) =>
+  !!type.settings.list && search.view !== TABLE_VIEW;
 
 function TypeRecords() {
   const { typeId } = Route.useParams();
   const search = Route.useSearch();
   const { data: type } = useSuspenseQuery(orpc.types.get.queryOptions({ input: { id: typeId } }));
   const { data: views } = useSuspenseQuery(orpc.views.list.queryOptions({ input: { typeId } }));
+  const navigate = Route.useNavigate();
   const activeView = views.find((v) => v.id === search.view);
+  const isList = !!type.settings.list;
+  // Nothing but text: no talk of records, fields, tables or SQL until there are fields.
+  const plain = isPlainList(type);
+  const noun = isList ? "item" : "record";
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl content-start gap-4 p-4">
+    <div
+      className={cn(
+        "mx-auto grid w-full content-start gap-4 p-4",
+        plain && !views.length ? "max-w-3xl" : "max-w-6xl",
+      )}
+    >
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold">
           {type.icon} {type.name}
         </h1>
-        <span className="text-muted-foreground text-sm">{type.recordCount} records</span>
+        <span className="text-muted-foreground text-sm">
+          {type.recordCount} {noun}
+          {type.recordCount === 1 ? "" : "s"}
+        </span>
         {type.invalidCount > 0 && (
           <Badge variant="destructive">{type.invalidCount} need fixing</Badge>
         )}
@@ -101,23 +118,49 @@ function TypeRecords() {
             params={{ typeId }}
             className={buttonVariants({ variant: "outline" })}
           >
-            <Settings2 /> Edit type
+            <Settings2 /> {isList ? "Edit list" : "Edit type"}
           </Link>
-          <Link to="/types/$typeId/new" params={{ typeId }} className={buttonVariants()}>
-            <Plus /> New record
-          </Link>
+          {plain ? (
+            <Link
+              to="/types/$typeId/edit"
+              params={{ typeId }}
+              hash="fields"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Plus /> Add fields
+            </Link>
+          ) : (
+            <Link to="/types/$typeId/new" params={{ typeId }} className={buttonVariants()}>
+              <Plus /> New {noun}
+            </Link>
+          )}
         </span>
       </div>
-      <p className="text-muted-foreground text-xs">
-        Query it in SQL as <code className="text-foreground">{type.sqlView}</code>
-      </p>
+      {!plain && (
+        <p className="text-muted-foreground text-xs">
+          Query it in SQL as <code className="text-foreground">{type.sqlView}</code>
+        </p>
+      )}
       <TraitUpdatesNotice typeId={typeId} />
 
-      <TypeViews type={type} views={views} activeView={activeView} />
+      {(!plain || views.length > 0) && (
+        <TypeViews type={type} views={views} activeView={activeView} />
+      )}
 
-      {!activeView && <ImplicitTable type={type} />}
+      {!activeView &&
+        (opensAsList(type, search) ? (
+          <ViewRecords
+            key={typeId}
+            type={type}
+            view={LIST_VIEW}
+            page={search.page ?? 0}
+            onPage={(p) => void navigate({ search: (s) => ({ ...s, page: p || undefined }) })}
+          />
+        ) : (
+          <ImplicitTable type={type} />
+        ))}
 
-      <TypeTriggers typeId={typeId} />
+      <TypeTriggers typeId={typeId} onlyIfAny={plain} />
     </div>
   );
 }
@@ -133,7 +176,7 @@ function TypeViews({
   activeView: View | undefined;
 }) {
   const navigate = Route.useNavigate();
-  const { page = 0 } = Route.useSearch();
+  const { page = 0, view } = Route.useSearch();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<{ view?: View } | null>(null);
   const [deleting, setDeleting] = useState<View | null>(null);
@@ -159,8 +202,9 @@ function TypeViews({
     <>
       <ViewTabs
         typeId={type.id}
+        isList={!!type.settings.list}
         views={views}
-        activeId={activeView?.id}
+        activeId={activeView?.id ?? (view === TABLE_VIEW ? TABLE_VIEW : undefined)}
         onAdd={() => setEditing({})}
         onEdit={(view) => setEditing({ view })}
         onDelete={setDeleting}
@@ -262,8 +306,9 @@ function ImplicitTable({ type }: { type: TypeDef }) {
 }
 
 /** What this type's records are sent on: its triggers, and a way to add one. */
-function TypeTriggers({ typeId }: { typeId: string }) {
+function TypeTriggers({ typeId, onlyIfAny }: { typeId: string; onlyIfAny: boolean }) {
   const triggers = useQuery(orpc.triggers.list.queryOptions({ input: { typeId } }));
+  if (onlyIfAny && !triggers.data?.length) return null;
   return (
     <Card>
       <CardHeader>

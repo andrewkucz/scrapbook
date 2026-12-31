@@ -462,7 +462,10 @@ const types = {
     .route({ method: "GET", path: "/types/{id}", tags: ["types"], summary: "Get a type" })
     .input(z.object({ id: z.uuid() }))
     .output(typeDefSchema),
-  /** Trait fields are copied in first (with provenance), then `fields`. */
+  /**
+   * Trait fields are copied in first (with provenance), then `fields`. With `settings.list`
+   * and no fields at all, the type is a plain list: one text field with the key `text`.
+   */
   create: oc
     .route({ method: "POST", path: "/types", tags: ["types"], summary: "Create a type" })
     .input(
@@ -488,6 +491,7 @@ const types = {
         id: z.uuid(),
         name: z.string().min(1).max(100),
         icon: z.string().max(32).nullish(),
+        /** Replaces all settings; left out, they stay as they are. */
         settings: typeSettingsSchema.optional(),
         fields: fieldListInputSchema,
       }),
@@ -518,15 +522,21 @@ const types = {
         ),
       }),
     ),
-  /** Only types without live records can be deleted. */
+  /** A type with live records is refused, unless `withRecords` deletes them along with it. */
   delete: oc
     .route({
       method: "DELETE",
       path: "/types/{id}",
       tags: ["types"],
-      summary: "Delete a type with no records",
+      summary: "Delete a type",
     })
-    .input(z.object({ id: z.uuid() }))
+    .input(
+      z.object({
+        id: z.uuid(),
+        // Not `z.coerce`: that would read `?withRecords=false` as true.
+        withRecords: z.union([z.boolean(), z.stringbool()]).optional(),
+      }),
+    )
     .output(z.object({ ok: z.boolean() })),
 };
 
@@ -575,6 +585,8 @@ export const recordSchema = z.object({
       origin: z.enum(["field", "action"]),
     }),
   ),
+  /** Place in the type's manual order, once it has been given one (ADR 0043). */
+  position: z.number().int().optional(),
   /** Automatic enrichment on capture, when it ran. */
   enrichment: z.array(enrichmentOutcomeSchema).optional(),
   createdAt: z.iso.datetime(),
@@ -597,7 +609,7 @@ const records = {
          * Fields are named by key and need `typeId`; `_title`, `_createdAt` and `_updatedAt` don't.
          */
         filters: filtersSchema.optional(),
-        /** Field key, or `_title` / `_createdAt` / `_updatedAt`. */
+        /** Field key, or `_title` / `_createdAt` / `_updatedAt` / `_position` (the manual order). */
         sort: z.string().max(60).default("_updatedAt"),
         dir: z.enum(["asc", "desc"]).default("desc"),
         limit: z.coerce.number().int().min(1).max(500).default(100),
@@ -653,6 +665,45 @@ const records = {
       }),
     )
     .output(z.object({ updated: z.number().int() })),
+  /**
+   * Adds list items (ADR 0043): one record per text, which goes into the type's display
+   * field. They go after the record `after`, first when it's null, last when it's left out.
+   */
+  addItems: oc
+    .route({
+      method: "POST",
+      path: "/types/{typeId}/items",
+      tags: ["records"],
+      summary: "Add records from text",
+    })
+    .input(
+      z.object({
+        typeId: z.uuid(),
+        texts: z.array(z.string().max(10_000)).min(1).max(500),
+        after: z.uuid().nullable().optional(),
+      }),
+    )
+    .output(z.object({ items: z.array(recordSchema) })),
+  /** Sets the display field from text; blank text clears it. */
+  setText: oc
+    .route({
+      method: "PUT",
+      path: "/records/{id}/text",
+      tags: ["records"],
+      summary: "Set a record's text",
+    })
+    .input(z.object({ id: z.uuid(), text: z.string().max(10_000) }))
+    .output(recordSchema),
+  /** Moves the record in its type's manual order: after the record `after`, or first. */
+  move: oc
+    .route({
+      method: "POST",
+      path: "/records/{id}/move",
+      tags: ["records"],
+      summary: "Move a record in the manual order",
+    })
+    .input(z.object({ id: z.uuid(), after: z.uuid().nullable() }))
+    .output(recordSchema),
 };
 
 export const contract = {

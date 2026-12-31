@@ -71,6 +71,7 @@ export function TypeEditor({
   const [keyTouched, setKeyTouched] = useState(false);
   const [description, setDescription] = useState(type?.settings.description ?? "");
   const [strict, setStrict] = useState(!!type?.settings.strict);
+  const [list, setList] = useState(!!type?.settings.list);
   const [titleField, setTitleField] = useState(type?.settings.titleField ?? "");
   const [fields, setFields] = useState<FieldDef[]>(type?.fields ?? []);
   const [traitIds, setTraitIds] = useState<string[]>([]);
@@ -94,7 +95,7 @@ export function TypeEditor({
   const keyInvalid = !type && !KEY_PATTERN.test(effectiveKey);
   const canSave = name.trim() && !keyInvalid && problems.length === 0 && collisions.length === 0;
 
-  /** Keeps the title field pointing at the same field when its key is renamed. */
+  /** Keeps the display field pointing at the same field when its key is renamed. */
   const changeFields = (next: FieldDef[]) => {
     const current = fields.find((f) => f.key === titleField);
     const moved = current && next.find((f) => f.id === current.id);
@@ -106,6 +107,7 @@ export function TypeEditor({
     ...type?.settings,
     titleField: titleField || undefined,
     strict: strict || undefined,
+    list: list || undefined,
     description: description.trim() || undefined,
   };
 
@@ -180,11 +182,13 @@ export function TypeEditor({
   });
 
   const remove = useMutation({
-    mutationFn: () => client.types.delete({ id: type!.id }),
+    // A list is deleted with its items; other types only once they're empty.
+    mutationFn: () => client.types.delete({ id: type!.id, withRecords: !!type!.settings.list }),
     onSuccess: async () => {
       toast.success(`Deleted ${type!.name}`);
+      // Leave first: this page would refetch the type that's gone.
+      await navigate({ to: type!.settings.list ? "/lists" : "/types" });
       await invalidate();
-      await navigate({ to: "/types" });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -210,7 +214,7 @@ export function TypeEditor({
             params={{ typeId: type.id }}
             className="text-muted-foreground text-sm"
           >
-            Back to records
+            {type.settings.list ? "Back to list" : "Back to records"}
           </Link>
         )}
       </div>
@@ -330,7 +334,7 @@ export function TypeEditor({
         </Card>
       )}
 
-      <Card>
+      <Card id="fields" className="scroll-mt-16">
         <CardHeader>
           <CardTitle>Fields</CardTitle>
           {actions && <CardAction>{actions}</CardAction>}
@@ -365,7 +369,7 @@ export function TypeEditor({
         </CardHeader>
         <CardContent className="grid gap-3">
           <div className="grid gap-1">
-            <Label htmlFor="title-field">Title field</Label>
+            <Label htmlFor="title-field">Display field</Label>
             <NativeSelect
               id="title-field"
               value={titleField}
@@ -378,7 +382,18 @@ export function TypeEditor({
                 </NativeSelectOption>
               ))}
             </NativeSelect>
+            <p className="text-muted-foreground text-xs">
+              Its value is the record's title and what a list shows. Text typed into a list goes
+              into it.
+            </p>
           </div>
+          <Label className="flex items-center gap-2">
+            <Switch checked={list} onCheckedChange={setList} />
+            Keep as a list
+            <span className="text-muted-foreground text-xs font-normal">
+              Opens as lines of text you can type into, and is found under Lists.
+            </span>
+          </Label>
           <Label className="flex items-center gap-2">
             <Switch checked={strict} onCheckedChange={setStrict} />
             Strict validation
@@ -398,7 +413,13 @@ export function TypeEditor({
       )}
       <div className="flex items-center gap-2">
         <Button onClick={save} disabled={!canSave || busy}>
-          {busy ? "Saving…" : type ? "Save type" : "Create type"}
+          {busy
+            ? "Saving…"
+            : type?.settings.list
+              ? "Save list"
+              : type
+                ? "Save type"
+                : "Create type"}
         </Button>
         {type && (
           <span className="ml-auto">
@@ -407,9 +428,11 @@ export function TypeEditor({
               pending={remove.isPending}
               onConfirm={() => remove.mutate()}
             >
-              {type.recordCount > 0
-                ? `It has ${type.recordCount} record(s); only types without records can be deleted.`
-                : "This can't be undone."}
+              {type.settings.list && type.recordCount > 0
+                ? `Its ${type.recordCount} item${type.recordCount === 1 ? "" : "s"} will be deleted too. This can't be undone.`
+                : type.recordCount > 0
+                  ? `It has ${type.recordCount} record(s); only types without records can be deleted.`
+                  : "This can't be undone."}
             </DeleteButton>
           </span>
         )}

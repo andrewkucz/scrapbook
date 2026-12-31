@@ -41,6 +41,7 @@ import { ViewFilters } from "./view-filters";
 const SHOWS_FIELDS: ViewKind[] = ["table", "list", "gallery", "board", "ranked"];
 
 const SYSTEM_SORT_LABELS: Record<(typeof SYSTEM_SORT_FIELDS)[number], string> = {
+  _position: "Manual order",
   _title: "Title",
   _createdAt: "Created",
   _updatedAt: "Last updated",

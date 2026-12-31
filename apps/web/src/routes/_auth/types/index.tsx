@@ -13,7 +13,9 @@ export const Route = createFileRoute("/_auth/types/")({
 });
 
 function TypesIndex() {
-  const { data: types } = useSuspenseQuery(orpc.types.list.queryOptions());
+  const { data } = useSuspenseQuery(orpc.types.list.queryOptions());
+  // Those kept as lists are under Lists.
+  const types = data.filter((t) => !t.settings.list);
   return (
     <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-4">
       <div className="flex items-center justify-between">
@@ -32,8 +34,9 @@ function TypesIndex() {
           <EmptyHeader>
             <EmptyTitle>No types yet</EmptyTitle>
             <EmptyDescription>
-              A type is a list you keep: give it fields, then add records. Add a ready-made one from
-              the <Link to="/types/library">library</Link>, or make your own.
+              A type is something you keep records of, with fields you choose. Add a ready-made one
+              from the <Link to="/types/library">library</Link>, or make your own. For plain lines
+              of text, make a <Link to="/lists">list</Link>.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

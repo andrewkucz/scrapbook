@@ -7,6 +7,7 @@ import { type Database, schema } from "@scrapbook/db";
 import {
   type FieldDef,
   type FieldListInput,
+  LIST_FIELD,
   type TypeSettings,
   convertValue,
   dropTypeViewStatement,
@@ -135,6 +136,16 @@ export async function getType(
   return toTypeDef(row, workspace, counts.get(id));
 }
 
+/** `base`, or with `search` the first of `base`, `base_2`, `base_3`… that no type has. */
+async function freeKey(scope: WorkspaceScope, base: string, search: boolean): Promise<string> {
+  if (!search) return base;
+  const taken = new Set((await scope.findMany(schema.typeDefs)).map((t) => t.key));
+  let key = base;
+  for (let n = 2; taken.has(key); n++) key = `${base.slice(0, 36)}_${n}`;
+  return key;
+}
+
+/** Creates a type. One set to be a list (ADR 0043) gets a single text field if none are given. */
 export async function createType(
   scope: WorkspaceScope,
   workspace: Workspace,
@@ -147,7 +158,10 @@ export async function createType(
     fields?: FieldListInput;
   },
 ): Promise<TypeDef> {
-  const key = input.key ?? toKey(input.name, "type");
+  const isList = !!input.settings?.list;
+  // A list is made from just a name, so its key steps aside for one that's taken.
+  const key =
+    input.key ?? (await freeKey(scope, toKey(input.name, isList ? "list" : "type"), isList));
   const clash = await scope.findMany(schema.typeDefs, { where: eq(schema.typeDefs.key, key) });
   if (clash.length) throw new ConflictError(`A type with key "${key}" already exists`);
 
@@ -188,14 +202,17 @@ export async function createType(
       );
     }
   }
-  const fields = await checkFields(scope, [...copied, ...(input.fields ?? [])]);
+  const given = [...copied, ...(input.fields ?? [])];
+  const plainList = isList && !given.length;
+  const fields = await checkFields(scope, plainList ? [LIST_FIELD] : given);
 
   const row = await scope.insert(schema.typeDefs, {
     key,
     name: input.name,
     icon: input.icon ?? null,
     fields,
-    settings: input.settings ?? {},
+    // Named outright, so fields added later (in any order) don't change what the list shows.
+    settings: { ...input.settings, ...(plainList ? { titleField: LIST_FIELD.key } : {}) },
   });
   await syncTypeView(scope, workspace, row);
   return toTypeDef(row, workspace);
@@ -348,7 +365,8 @@ export async function updateType(
       })),
   };
   const fieldsChanged = changes.length > 0;
-  const settings = { ...(current.settings as TypeSettings), ...input.settings };
+  // Replaced as a whole when given: a setting left out is off again.
+  const settings = input.settings ?? (current.settings as TypeSettings);
   const settingsChanged = stable(settings) !== stable(current.settings);
 
   const row = await scope.update(schema.typeDefs, current.id, {
@@ -399,15 +417,16 @@ export async function previewKindChange(
   return { total: rows.length, converted, failed: rows.length - converted, samples };
 }
 
-/** Only types without live records can be deleted (records are never dropped silently). */
+/** A type with live records is only deleted when asked to take them along (`withRecords`). */
 export async function deleteType(
   scope: WorkspaceScope,
   workspace: Workspace,
   id: string,
+  { withRecords = false }: { withRecords?: boolean } = {},
 ): Promise<boolean> {
   const row = await requireTypeRow(scope, id);
   const counts = await countsByType(scope, [id]);
-  if ((counts.get(id)?.total ?? 0) > 0) {
+  if (!withRecords && (counts.get(id)?.total ?? 0) > 0) {
     throw new ConflictError("This type still has records; delete or move them first");
   }
   const referenced = (await scope.findMany(schema.typeDefs)).find(
@@ -418,7 +437,7 @@ export async function deleteType(
   if (referenced) throw new ConflictError(`"${referenced.name}" has a relation to this type`);
   await scope.db.execute(sql.raw(dropTypeViewStatement(workspace.key, row.key)));
   await syncFieldIndexes(scope.db, id, []);
-  // Soft-deleted records still reference the type; remove them with it.
+  // Records (soft-deleted ones too) reference the type; remove them with it.
   await scope.db
     .delete(schema.records)
     .where(scope.where(schema.records, eq(schema.records.typeId, id)));

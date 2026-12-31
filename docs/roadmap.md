@@ -185,6 +185,13 @@ _Code is in; the done check below still needs confirming in production._
 - Saved views have filters, and tables, lists and galleries have pages
 - As built: [0040](decisions/0040-more-field-kinds.md), [0041](decisions/0041-record-filters.md), [0042](decisions/0042-field-indexes.md)
 
+## Phase 20 — Lists
+
+- Lists: lines of text made from just a name, edited in place on web and iOS, in your own order
+- Add fields to a list at any time; it keeps working as a list, and gets a table and views
+- Any type can be kept as a list, or have a list view; its display field is the line's text
+- As built: [0043](decisions/0043-lists.md)
+
 ## Not built
 
 The one list of documented things that don't exist yet, numbered for reference, not priority. When one is built, remove it here, keep the other numbers, and add a phase above.

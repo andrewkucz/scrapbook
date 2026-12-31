@@ -19,6 +19,7 @@ import {
   VIEW_KIND_INFO,
   type ViewConfig,
   type ViewKind,
+  defaultViewConfig,
   fieldsForBinding,
   moveInOrder,
   viewFilters,
@@ -31,28 +32,46 @@ import { PAGE_SIZE } from "./records-search";
 /** Views that need all their records load up to this many (the `records.list` maximum). */
 export const VIEW_LIMIT = 500;
 
-/** `?view=<id>` on a type page; absent means the implicit table. */
+/** `?view=` for the table every type has, on a type that opens as a list. */
+export const TABLE_VIEW = "table";
+
+/** What a type kept as a list opens to (ADR 0043). */
+export const LIST_VIEW: Pick<View, "kind" | "config"> = {
+  kind: "list",
+  config: defaultViewConfig("list", []),
+};
+
+/**
+ * `?view=<id>` on a type page, or `table`; absent means what the type opens to: the implicit
+ * table, or the list for a type kept as one.
+ */
 export function parseViewParam(value: unknown): string | undefined {
-  return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  return value === TABLE_VIEW || /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
+}
+
+/** Records per page. A list is a line each, and dragging needs its neighbours: up to the maximum. */
+export function viewPageSize(kind: ViewKind): number {
+  return PAGED_VIEW_KINDS.includes(kind) && kind !== "list" ? PAGE_SIZE : VIEW_LIMIT;
 }
 
 /**
- * The `records.list` input for a saved view. Tables, lists and galleries load one page; the
- * other kinds load everything up to `VIEW_LIMIT`. A sort here overrides the view's.
+ * The `records.list` input for a view. Tables, lists and galleries load one page; the other
+ * kinds load everything up to `VIEW_LIMIT`. A sort here overrides the view's.
  */
 export function viewRecordsInput(
   type: { id: string; fields: FieldDef[] },
   view: { kind: ViewKind; config: ViewConfig },
   { sort, page = 0 }: { sort?: { sort: string; dir: "asc" | "desc" }; page?: number } = {},
 ) {
-  const paged = PAGED_VIEW_KINDS.includes(view.kind);
+  const limit = viewPageSize(view.kind);
   const filters = viewFilters(view.config, type.fields);
   return {
     typeId: type.id,
     ...(filters ? { filters } : {}),
     ...(sort ?? viewSort(view.config, type.fields)),
-    limit: paged ? PAGE_SIZE : VIEW_LIMIT,
-    offset: paged ? page * PAGE_SIZE : 0,
+    limit,
+    offset: PAGED_VIEW_KINDS.includes(view.kind) ? page * limit : 0,
   };
 }
 

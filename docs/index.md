@@ -150,13 +150,14 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0033](decisions/0033-sites-sign-in-sessions.md)               | _Superseded by 0038._ Sites: sign-in definitions, login accounts, sessions as a credential                                                     |
 | [0034](decisions/0034-ai-drafts-site-sign-ins.md)              | _Superseded by 0038._ AI drafts site sign-ins                                                                                                  |
 | [0035](decisions/0035-site-capabilities.md)                    | _Superseded by 0038._ Site capabilities as versioned, tested actions                                                                           |
-| [0036](decisions/0036-navigation-and-in-app-help.md)           | Sidebar by data flow (10 sections with tabs), plain UI names, in-app help with real examples                                                   |
+| [0036](decisions/0036-navigation-and-in-app-help.md)           | Sidebar by data flow (11 sections with tabs), plain UI names, in-app help with real examples                                                   |
 | [0037](decisions/0037-map-builder.md)                          | The map: draws existing references, edits via normal procedures; not a workflow engine                                                         |
 | [0038](decisions/0038-scrape-weaver.md)                        | Websites, logins, sessions, the bridge and OAuth live in Scrape Weaver; the hub links them (config, OAuth apps and linking superseded by 0039) |
 | [0039](decisions/0039-weaver-connect-sessions.md)              | Connect sessions on Weaver's pages, polled; one scoped grant per workspace, per connection                                                     |
 | [0040](decisions/0040-more-field-kinds.md)                     | More field kinds: money, datetime, duration, file                                                                                              |
 | [0041](decisions/0041-record-filters.md)                       | Record filters                                                                                                                                 |
 | [0042](decisions/0042-field-indexes.md)                        | On-demand field indexes                                                                                                                        |
+| [0043](decisions/0043-lists.md)                                | Lists: a type with one text field, edited as lines; display field; manual order                                                                |
 
 ## Docs conventions
 

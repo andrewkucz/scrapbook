@@ -1,11 +1,13 @@
 import { Label, Section, Text } from "@expo/ui/swift-ui";
 import { foregroundStyle } from "@expo/ui/swift-ui/modifiers";
 import type { TypeDef, View as SavedView } from "@scrapbook/contract";
+import { isPlainList } from "@scrapbook/fields/defs";
 import { VIEW_KIND_INFO, viewFilters, viewSort } from "@scrapbook/fields/views";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
+import { ItemList } from "@/components/item-list";
 import { RecordList } from "@/components/record-list";
 import { BoardView } from "@/components/views/board-view";
 import { CalendarView } from "@/components/views/calendar-view";
@@ -22,8 +24,8 @@ const orange = foregroundStyle("orange");
 const lastView = new Map<string, string | null>();
 
 /**
- * One type's records: the implicit list, or one of the type's saved views (ADR 0021), picked
- * from the toolbar menu. Views are created and edited on the web; iOS shows them natively.
+ * One type's records: the implicit list (editable in place for a type kept as a list, ADR
+ * 0043), or one of the type's saved views (ADR 0021), picked from the toolbar menu. Views are created and edited on the web; iOS shows them natively.
  */
 export default function TypeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,7 +39,8 @@ export default function TypeScreen() {
   const saved = views.data ?? [];
   // A view deleted elsewhere falls back to the list.
   const view = saved.find((v) => v.id === selectedId) ?? null;
-  const canEdit = view?.kind === "ranked" && view.issues.length === 0;
+  const isList = Boolean(type.data?.settings.list);
+  const canEdit = view ? view.kind === "ranked" && view.issues.length === 0 : isList;
 
   function select(next: string | null) {
     lastView.set(id, next);
@@ -89,6 +92,8 @@ export default function TypeScreen() {
           {editing ? "Done" : "Edit"}
         </Stack.Toolbar.Button>
         <Stack.Toolbar.Button
+          // A plain list is added to on its last line.
+          hidden={type.data && isPlainList(type.data)}
           icon="plus"
           accessibilityLabel="New record"
           onPress={() =>
@@ -104,6 +109,8 @@ export default function TypeScreen() {
           search={debounced}
           editing={editing}
         />
+      ) : type.data?.settings.list ? (
+        <ItemList type={type.data} search={debounced} editing={editing} />
       ) : (
         <RecordList typeId={id} search={debounced} types={type.data ? [type.data] : []} />
       )}

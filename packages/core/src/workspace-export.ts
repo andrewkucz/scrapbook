@@ -275,6 +275,7 @@ export async function buildWorkspaceZip(
           url: x.url,
           origin: x.origin,
         })),
+        position: r.position,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       })),

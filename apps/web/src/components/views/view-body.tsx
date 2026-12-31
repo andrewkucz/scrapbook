@@ -9,8 +9,7 @@ import { useState } from "react";
 import Loader from "@/components/loader";
 import { Pager } from "@/components/pager";
 import type { SortState } from "@/components/records-table";
-import { PAGE_SIZE } from "@/lib/records-search";
-import { VIEW_LIMIT } from "@/lib/views";
+import { VIEW_LIMIT, viewPageSize } from "@/lib/views";
 
 import { BoardView } from "./board-view";
 import { CalendarView } from "./calendar-view";
@@ -60,14 +59,15 @@ export function ViewBody({
   return <ViewRecords key={view.id} type={type} view={view} page={page} onPage={onPage} />;
 }
 
-function ViewRecords({
+/** The records a view shows, as that kind of view. Remount it to switch views. */
+export function ViewRecords({
   type,
   view,
   page,
   onPage,
 }: {
   type: TypeDef;
-  view: View;
+  view: Pick<View, "kind" | "config">;
   page: number;
   onPage: (page: number) => void;
 }) {
@@ -78,6 +78,7 @@ function ViewRecords({
   const fields = type.fields;
   const config = view.config;
   const paged = PAGED_VIEW_KINDS.includes(view.kind);
+  const pageSize = viewPageSize(view.kind);
   const filters = (config.filters ?? []).flatMap((filter) => {
     const field = filterField(fields, filter.field, "id");
     return field ? [filterText(filter, field)] : [];
@@ -105,7 +106,15 @@ function ViewRecords({
           }}
         />
       )}
-      {view.kind === "list" && <ListView type={type} records={records} config={config} />}
+      {view.kind === "list" && (
+        <ListView
+          type={type}
+          records={records}
+          config={config}
+          queryKey={queryKey}
+          lastPage={total <= (page + 1) * pageSize}
+        />
+      )}
       {view.kind === "gallery" && <GalleryView type={type} records={records} config={config} />}
       {view.kind === "board" && (
         <BoardView type={type} records={records} config={config} queryKey={queryKey} />
@@ -117,8 +126,8 @@ function ViewRecords({
       {view.kind === "ranked" && (
         <RankedView type={type} records={records} config={config} queryKey={queryKey} />
       )}
-      {paged && (total > PAGE_SIZE || page > 0) && (
-        <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={onPage} />
+      {paged && (total > pageSize || page > 0) && (
+        <Pager page={page} pageSize={pageSize} total={total} onPage={onPage} />
       )}
     </div>
   );

@@ -4,7 +4,6 @@ import { useState } from "react";
 
 import { cardFields, fieldById, pictureUrl } from "@/lib/views";
 
-import { Empty } from "./list-view";
 import { RecordFieldLines, RecordTitleLink } from "./record-card";
 import { useOpenRecord } from "./use-view-records";
 
@@ -62,4 +61,8 @@ function Picture({ src, title }: { src: string | null; title: string | null }) {
       className="bg-muted aspect-[4/3] w-full object-cover"
     />
   );
+}
+
+function Empty() {
+  return <p className="text-muted-foreground border py-6 text-center text-sm">No records.</p>;
 }

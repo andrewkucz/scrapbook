@@ -24,6 +24,7 @@ import {
   Cable,
   Inbox,
   LayoutDashboard,
+  List,
   type LucideIcon,
   Network,
   Send,
@@ -33,6 +34,7 @@ import {
 } from "lucide-react";
 
 import { GUIDE, NAV, type NavIcon, type NavSection, isActive, isSectionActive } from "@/lib/nav";
+import { useNavPath } from "@/lib/use-nav-path";
 import { orpc } from "@/utils/orpc";
 
 import { NavUser } from "./nav-user";
@@ -44,13 +46,15 @@ function useInboxCount(): number {
   return tabCount(stats.data?.open, "open");
 }
 
-/** Each type, under "Types", so its records are one click away. */
-function TypeLinks({ pathname }: { pathname: string }) {
+/** Each list under "Lists" and each other type under "Types", so its records are one click away. */
+function TypeLinks({ lists }: { lists: boolean }) {
+  const { pathname } = useLocation();
   const types = useQuery(orpc.types.list.queryOptions());
-  if (!types.data?.length) return null;
+  const shown = types.data?.filter((t) => !!t.settings.list === lists);
+  if (!shown?.length) return null;
   return (
     <SidebarMenuSub>
-      {types.data.map((t) => {
+      {shown.map((t) => {
         const to = `/types/${t.id}`;
         return (
           <SidebarMenuSubItem key={t.id}>
@@ -72,6 +76,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   home: LayoutDashboard,
   inbox: Inbox,
   map: Network,
+  lists: List,
   types: Shapes,
   sorting: Signpost,
   sending: Send,
@@ -107,7 +112,7 @@ function NavLink({
 }
 
 export function AppSidebar({ me }: { me: Me }) {
-  const { pathname } = useLocation();
+  const pathname = useNavPath();
   const inbox = useInboxCount();
 
   return (
@@ -127,7 +132,8 @@ export function AppSidebar({ me }: { me: Me }) {
                     pathname={pathname}
                     badge={item.to === "/inbox" ? inbox : undefined}
                   />
-                  {item.to === "/types" && <TypeLinks pathname={pathname} />}
+                  {item.to === "/lists" && <TypeLinks lists />}
+                  {item.to === "/types" && <TypeLinks lists={false} />}
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { createTile, listTiles } from "./dashboard";
 import { ValidationError } from "./errors";
+import { addItems } from "./lists";
 import { createRecord, getRecord, listRecords } from "./records";
 import { WorkspaceScope } from "./scope";
 import { createTestUser } from "./test-helpers";
@@ -133,6 +134,22 @@ describe("workspace restore", () => {
         ),
       ),
     ).toThrow("isn't supported");
+  });
+
+  it("keeps the manual order of a list", async () => {
+    const ws = await createWorkspace(db, userId, { key: "restore_list", name: "Lists" });
+    const from = new WorkspaceScope(db, ws.id);
+    const list = await createType(from, ws, { name: "Ordered", settings: { list: true } });
+    const [a] = await addItems(from, { typeId: list.id, texts: ["b", "c"] });
+    await addItems(from, { typeId: list.id, texts: ["a"], after: null });
+    await addItems(from, { typeId: list.id, texts: ["b2"], after: a!.id });
+    const exported = (await buildWorkspaceZip(from, filesDir)).zip;
+
+    const restored = await restoreWorkspace(db, userId, exported, { filesDir });
+    const there = new WorkspaceScope(db, restored.workspace.id);
+    const copy = (await listTypes(there, restored.workspace)).find((t) => t.key === "ordered")!;
+    const { items } = await listRecords(there, { typeId: copy.id, sort: "_position", dir: "asc" });
+    expect(items.map((r) => r.title)).toEqual(["a", "b", "b2", "c"]);
   });
 
   it("restores everything into a new workspace with new ids", async () => {

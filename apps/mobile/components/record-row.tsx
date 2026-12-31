@@ -11,21 +11,24 @@ const subheadline = font({ textStyle: "subheadline" });
 
 /**
  * One record in a native list: optional leading text (e.g. a rank), a thumbnail, the title, a
- * secondary line and an invalid marker. Tapping opens the record.
+ * secondary line and an invalid marker. Tapping opens the record, unless `onPress` does
+ * something else.
  */
 export function RecordRow({
   record,
   subtitle,
   thumbnail,
   leading,
+  onPress = () => router.push(`/record/${record.id}`),
 }: {
   record: RecordItem;
   subtitle?: string;
   thumbnail?: string;
   leading?: string;
+  onPress?: () => void;
 }) {
   return (
-    <Button onPress={() => router.push(`/record/${record.id}`)} modifiers={[primary]}>
+    <Button onPress={onPress} modifiers={[primary]}>
       <HStack spacing={10}>
         {leading ? <Text modifiers={[secondary, monospacedDigit()]}>{leading}</Text> : null}
         {thumbnail ? <ImageThumbnail key={thumbnail} url={thumbnail} size={40} /> : null}

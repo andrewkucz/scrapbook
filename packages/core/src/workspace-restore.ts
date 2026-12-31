@@ -35,6 +35,7 @@ export type WorkspaceExportJson = {
     data: Row;
     links?: Record<string, string[]>;
     externalRefs?: { provider: string; externalId: string; url: string | null; origin: string }[];
+    position?: number;
     createdAt?: string;
     updatedAt?: string;
   }[];
@@ -247,6 +248,7 @@ export async function restoreWorkspace(
             fileIds,
           ) as Row,
           source: { kind: "restore" },
+          position: r.position ?? null,
           ...(r.createdAt ? { createdAt: new Date(r.createdAt) } : {}),
           ...(r.updatedAt ? { updatedAt: new Date(r.updatedAt) } : {}),
         }));

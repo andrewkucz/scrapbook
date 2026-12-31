@@ -4,6 +4,7 @@ import type { ViewConfig } from "@scrapbook/fields/views";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  LIST_VIEW,
   addDays,
   applyRanks,
   asDateOnly,
@@ -54,7 +55,8 @@ const fields: FieldDef[] = [
 ];
 
 describe("parseViewParam", () => {
-  it("accepts ids only", () => {
+  it("accepts ids and the table", () => {
+    expect(parseViewParam("table")).toBe("table");
     expect(parseViewParam("00000000-0000-4000-8000-000000000001")).toBe(
       "00000000-0000-4000-8000-000000000001",
     );
@@ -88,6 +90,14 @@ describe("viewRecordsInput", () => {
       offset: 100,
     });
     expect(viewRecordsInput(type, { kind: "map", config: {} }, { page: 2 }).offset).toBe(0);
+    // A list's pages are as long as they can be.
+    expect(viewRecordsInput(type, LIST_VIEW, { page: 1 })).toEqual({
+      typeId: "t",
+      sort: "_position",
+      dir: "asc",
+      limit: 500,
+      offset: 500,
+    });
   });
 });
 

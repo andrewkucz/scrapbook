@@ -105,7 +105,7 @@ export function createAgentServer(agent: AgentIdentity, deps: McpDeps): McpServe
     {
       title: "Search records",
       description:
-        "Records, optionally of one type (by key), matching a title search and filters. Sort by a field key or _title, _createdAt, _updatedAt.",
+        "Records, optionally of one type (by key), matching a title search and filters. Sort by a field key or _title, _createdAt, _updatedAt, _position (the order the owner put them in).",
       inputSchema: {
         type: z.string().optional().describe("Type key from list_types"),
         query: z.string().max(200).optional().describe("Text the title contains"),

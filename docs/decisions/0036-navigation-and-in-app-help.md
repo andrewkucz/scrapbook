@@ -4,13 +4,14 @@ Accepted
 
 ## Decision
 
-**The sidebar follows the data**, in → sorted → stored → out, with ten entries instead of twenty-two. Pages that belong together are tabs of one section; their URLs don't change.
+**The sidebar follows the data**, in → sorted → stored → out, with eleven entries instead of twenty-two. Pages that belong together are tabs of one section; their URLs don't change.
 
 | Group | Section         | Tabs (URL)                                                                                     |
 | ----- | --------------- | ---------------------------------------------------------------------------------------------- |
 |       | Home            | (`/dashboard`)                                                                                 |
 |       | Inbox           | (`/inbox`)                                                                                     |
 |       | Map             | (`/map`)                                                                                       |
+| Data  | Lists           | (`/lists`); each list's own pages are under `/types` ([0043](0043-lists.md))                   |
 | Data  | Types           | Types, Traits, Lookups (`/enrichers`), Library, Needs fixing                                   |
 | Flow  | Sorting         | Categories (`/routes`), Rules, History (`/decisions`), Accuracy (`/decisions/evals`)           |
 | Flow  | Sending         | Destinations, Triggers, Digests, Send log (`/runs`)                                            |

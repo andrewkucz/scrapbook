@@ -156,6 +156,7 @@ function toItem(
     issues: (row.issues ?? []) as RecordIssue[],
     relations,
     externalRefs,
+    ...(row.position === null ? {} : { position: row.position }),
     ...(Array.isArray(row.source?.enrichment)
       ? { enrichment: row.source.enrichment as RecordItem["enrichment"] }
       : {}),
@@ -455,6 +456,14 @@ export async function getRecord(scope: WorkspaceScope, id: string): Promise<Reco
   return toItem(row, type, links.get(id), refs.get(id));
 }
 
+/** The manual order (ADR 0043): placed records first, then the rest, oldest first. */
+export function manualOrder(dir: "asc" | "desc" = "asc"): SQL[] {
+  const { position, createdAt, id } = schema.records;
+  return dir === "asc"
+    ? [sql`${position} asc nulls last`, asc(createdAt), asc(id)]
+    : [sql`${position} desc nulls first`, desc(createdAt), desc(id)];
+}
+
 export type ListRecordsQuery = {
   typeId?: string;
   needsFixing?: boolean;
@@ -486,12 +495,15 @@ export async function listRecords(
     q.search ? ilike(r.title, containsPattern(q.search)) : undefined,
   );
   const dir = q.dir === "asc" ? asc : desc;
-  let order: SQL;
-  if (q.sort === "_title") order = dir(r.title);
-  else if (q.sort === "_createdAt") order = dir(r.createdAt);
-  else if (!q.sort || q.sort === "_updatedAt") order = dir(r.updatedAt);
+  let order: SQL[];
+  if (q.sort === "_position") order = manualOrder(q.dir);
+  else if (q.sort === "_title") order = [dir(r.title)];
+  else if (q.sort === "_createdAt") order = [dir(r.createdAt)];
+  else if (!q.sort || q.sort === "_updatedAt") order = [dir(r.updatedAt)];
   else if (KEY_PATTERN.test(q.sort)) {
-    order = sql`${r.data}->${sql.raw(quoteLiteral(q.sort))} ${sql.raw(q.dir === "asc" ? "asc" : "desc")} nulls last`;
+    order = [
+      sql`${r.data}->${sql.raw(quoteLiteral(q.sort))} ${sql.raw(q.dir === "asc" ? "asc" : "desc")} nulls last`,
+    ];
   } else throw new ValidationError(`Can't sort by "${q.sort}"`);
 
   const [rows, [count]] = await Promise.all([
@@ -499,7 +511,7 @@ export async function listRecords(
       .select()
       .from(r)
       .where(where)
-      .orderBy(order, desc(r.id))
+      .orderBy(...order, desc(r.id))
       .limit(q.limit ?? 100)
       .offset(q.offset ?? 0),
     scope.db

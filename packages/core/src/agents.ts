@@ -121,6 +121,8 @@ export type AgentType = {
   name: string;
   description: string | null;
   records: number;
+  /** Key of the field that is each record's title, and its text in a list. */
+  displayField: string | null;
   fields: {
     key: string;
     name: string;
@@ -150,6 +152,7 @@ export async function agentTypes(scope: WorkspaceScope): Promise<AgentType[]> {
       name: t.name,
       description: settings.description ?? null,
       records: counts.find((c) => c.typeId === t.id)?.n ?? 0,
+      displayField: titleFieldOf(fields, settings)?.key ?? null,
       fields: fields.map((f) => ({
         key: f.key,
         name: f.name,

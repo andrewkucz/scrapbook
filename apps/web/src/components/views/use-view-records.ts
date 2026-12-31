@@ -16,10 +16,10 @@ import { orpc } from "@/utils/orpc";
 
 export type RecordList = { items: RecordItem[]; total: number };
 
-/** The records a saved view shows: one page, or all of them for kinds that need that. */
+/** The records a view shows: one page, or all of them for kinds that need that. */
 export function useViewRecords(
   type: TypeDef,
-  view: View,
+  view: Pick<View, "kind" | "config">,
   opts: { sort?: { sort: string; dir: "asc" | "desc" }; page?: number } = {},
 ) {
   const options = orpc.records.list.queryOptions({

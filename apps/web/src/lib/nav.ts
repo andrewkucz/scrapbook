@@ -24,6 +24,7 @@ export type NavIcon =
   | "home"
   | "inbox"
   | "map"
+  | "lists"
   | "types"
   | "sorting"
   | "sending"
@@ -35,7 +36,7 @@ export type NavIcon =
 export type NavGroup = { label: string | null; sections: NavSection[] };
 
 /**
- * The sidebar follows the data: capture and look (Home, Inbox, Map), what's stored (Types),
+ * The sidebar follows the data: capture and look (Home, Inbox, Map), what's stored (Lists, Types),
  * how it moves (Sorting, Sending, Import & export), then what everything relies on.
  */
 export const NAV: NavGroup[] = [
@@ -50,6 +51,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Data",
     sections: [
+      { to: "/lists", label: "Lists", icon: "lists", help: "list" },
       {
         to: "/types",
         label: "Types",
@@ -130,6 +132,17 @@ export const GUIDE: NavSection = { to: "/help", label: "Guide", icon: "guide", h
 
 export function isActive(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
+}
+
+/**
+ * The path to place in the nav. A list is a type (ADR 0043), so its pages are under `/types`,
+ * but they belong to Lists.
+ */
+export function navPath(pathname: string, listIds: ReadonlySet<string>): string {
+  const [, root, id] = pathname.split("/");
+  return root === "types" && id && listIds.has(id)
+    ? `/lists${pathname.slice("/types".length)}`
+    : pathname;
 }
 
 type Hit = { section: NavSection; group: string | null; tab: NavTab | null; length: number };

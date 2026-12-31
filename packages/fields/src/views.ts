@@ -20,7 +20,7 @@ export const VIEW_KINDS = [
 export type ViewKind = (typeof VIEW_KINDS)[number];
 export const viewKindSchema = z.enum(VIEW_KINDS);
 
-/** Field-id references; `_title`, `_createdAt`, `_updatedAt` are accepted for sorting. */
+/** Field-id references; sorting also accepts `SYSTEM_SORT_FIELDS`. */
 const fieldRef = z.string().min(1).max(40);
 
 export const viewConfigSchema = z.object({
@@ -59,7 +59,7 @@ export const VIEW_KIND_INFO: Record<
   { label: string; description: string; bindings: ViewBinding[] }
 > = {
   table: { label: "Table", description: "Rows and columns", bindings: [] },
-  list: { label: "List", description: "A compact list of titles", bindings: [] },
+  list: { label: "List", description: "One line per record; type to add or edit", bindings: [] },
   gallery: {
     label: "Gallery",
     description: "Cards with a picture",
@@ -92,7 +92,8 @@ export const VIEW_KIND_INFO: Record<
   },
 };
 
-export const SYSTEM_SORT_FIELDS = ["_title", "_createdAt", "_updatedAt"] as const;
+/** `_position` is the manual order that dragging in a list sets (ADR 0043). */
+export const SYSTEM_SORT_FIELDS = ["_position", "_title", "_createdAt", "_updatedAt"] as const;
 
 /** Fields a binding can use. */
 export function fieldsForBinding(binding: ViewBinding, fields: FieldDef[]): FieldDef[] {
@@ -116,6 +117,7 @@ export function defaultViewConfig(kind: ViewKind, fields: FieldDef[]): ViewConfi
     const f = fieldsForBinding(b, fields)[0];
     if (f) config[b.key] = f.id;
   }
+  if (kind === "list") config.sort = { field: "_position", dir: "asc" };
   if (kind === "ranked" && config.rank) config.sort = { field: config.rank, dir: "asc" };
   if (kind === "calendar" && config.date) config.sort = { field: config.date, dir: "asc" };
   return config;

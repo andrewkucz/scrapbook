@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { HELP } from "./help";
-import { GUIDE, NAV, locate } from "./nav";
+import { GUIDE, NAV, locate, navPath } from "./nav";
 
 function where(pathname: string) {
   const hit = locate(pathname);
@@ -37,6 +37,18 @@ describe("locate", () => {
 
   it("knows the guide", () => {
     expect(where("/help")?.section).toBe(GUIDE.label);
+  });
+});
+
+describe("navPath", () => {
+  it("puts a list's pages under Lists, and leaves the rest alone", () => {
+    const lists = new Set(["1"]);
+    expect(navPath("/types/1", lists)).toBe("/lists/1");
+    expect(navPath("/types/1/edit", lists)).toBe("/lists/1/edit");
+    expect(where(navPath("/types/1/edit", lists))?.section).toBe("Lists");
+    for (const path of ["/types", "/types/2", "/types/library", "/records/1"]) {
+      expect(navPath(path, lists)).toBe(path);
+    }
   });
 });
 

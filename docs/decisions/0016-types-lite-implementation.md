@@ -11,7 +11,7 @@ Implements [0004](0004-storage-postgres-with-metadata-layer.md) for the Phase 1 
 - A field is `{id, key, name, kind, options, required, hidden, description?, trait?: {id, version}}`. `id` is stable (a uuid), and `key` (`[a-z][a-z0-9_]{0,39}`) is what records use as the JSONB key. Renaming a key keeps the `id`, which is how a change is recognised as a rename rather than a remove plus an add.
 - Zod schemas live in `@scrapbook/fields/defs`, which has no server dependencies so web and mobile import it directly. The full package (`@scrapbook/fields`) adds the kind registry: per-kind JSON Schema, normalize, text round-trip (`toText` / `fromText`), SQL column expression, and converters.
 - Type keys and workspace keys are fixed once created. They name the SQL view, and changing them would break anything outside reading those views. Display names can change freely.
-- Type settings: `titleField` (defaults to the first text field), `strict`, `description`.
+- Type settings: `titleField` (the **display field** in the UI; defaults to the first text field), `strict`, `description`, `list` ([0043](0043-lists.md)). An update that sends settings replaces them all.
 
 **Traits**
 

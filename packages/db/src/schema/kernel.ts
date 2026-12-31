@@ -132,6 +132,8 @@ export const records = pgTable(
     source: jsonb("source").$type<Record<string, unknown>>(),
     valid: boolean("valid").notNull().default(true),
     issues: jsonb("issues").$type<unknown[]>().notNull().default([]),
+    /** Manual order within the type (ADR 0043). NULL = never placed: after the rest, oldest first. */
+    position: integer("position"),
     ...timestamps(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },

@@ -40,7 +40,15 @@ function TypeRow({ type }: { type: TypeDef }) {
       modifiers={[primary, badge(String(type.recordCount))]}
     >
       <HStack spacing={10}>
-        {icon ? <Text>{icon}</Text> : <Image systemName="square.stack" color="gray" size={17} />}
+        {icon ? (
+          <Text>{icon}</Text>
+        ) : (
+          <Image
+            systemName={type.settings.list ? "list.bullet" : "square.stack"}
+            color="gray"
+            size={17}
+          />
+        )}
         <Text modifiers={[lineLimit(1)]}>{type.name}</Text>
         <Spacer />
         {type.invalidCount > 0 ? (
@@ -69,6 +77,8 @@ export default function HomeScreen() {
   }, [me.error]);
 
   const workspaces = me.data?.workspaces ?? [];
+  const lists = types.data?.filter((t) => t.settings.list) ?? [];
+  const others = types.data?.filter((t) => !t.settings.list) ?? [];
 
   async function refresh() {
     await queryClient.invalidateQueries();
@@ -81,6 +91,20 @@ export default function HomeScreen() {
       client.workspaces.create({ name: trimmed }).then(
         (ws) => switchWorkspace(ws.id),
         (e: unknown) => Alert.alert("Couldn't create workspace", errorMessage(e)),
+      );
+    });
+  }
+
+  function newList() {
+    Alert.prompt("New list", "Give it a name.", (name) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      client.types.create({ name: trimmed, settings: { list: true } }).then(
+        (list) => {
+          void queryClient.invalidateQueries({ queryKey: orpc.types.key() });
+          router.push(`/types/${list.id}`);
+        },
+        (e: unknown) => Alert.alert("Couldn't create the list", errorMessage(e)),
       );
     });
   }
@@ -137,10 +161,17 @@ export default function HomeScreen() {
             <Button label="New workspace…" systemImage="plus" onPress={newWorkspace} />
           </Section>
 
+          <Section title="Lists">
+            {lists.map((t) => (
+              <TypeRow key={t.id} type={t} />
+            ))}
+            <Button label="New list…" systemImage="plus" onPress={newList} />
+          </Section>
+
           <Section title="Types">
             {types.data ? (
-              types.data.length ? (
-                types.data.map((t) => <TypeRow key={t.id} type={t} />)
+              others.length ? (
+                others.map((t) => <TypeRow key={t.id} type={t} />)
               ) : (
                 <Text modifiers={[secondary]}>No types yet. Create one on the web.</Text>
               )

@@ -105,6 +105,9 @@ import {
   updateDestination,
   NotFoundError,
   ValidationError,
+  addItems,
+  moveItem,
+  setItemText,
   createRecord,
   createTrait,
   createType,
@@ -398,7 +401,7 @@ export const router = os.router({
       previewKindChange(context.scope, input.id, input.fieldId, input.toField),
     ),
     delete: scoped.types.delete.handler(async ({ input, context }) => ({
-      ok: await deleteType(context.scope, context.workspace, input.id),
+      ok: await deleteType(context.scope, context.workspace, input.id, input),
     })),
   },
   records: {
@@ -425,6 +428,21 @@ export const router = os.router({
       }
       return { updated: changed.length };
     }),
+    addItems: scoped.records.addItems.handler(async ({ input, context }) => {
+      const items = await addItems(context.scope, input);
+      for (const item of items) await fireTriggers(context.scope, null, item, inboxDeps(context));
+      return { items };
+    }),
+    setText: scoped.records.setText.handler(async ({ input, context }) => {
+      const before = await getRecord(context.scope, input.id);
+      const record = await setItemText(context.scope, input.id, input.text);
+      await fireTriggers(context.scope, before, record, inboxDeps(context));
+      return record;
+    }),
+    // The order isn't record data, so a move fires no triggers.
+    move: scoped.records.move.handler(({ input, context }) =>
+      moveItem(context.scope, input.id, input.after),
+    ),
   },
   connectors: {
     list: scoped.connectors.list.handler(({ context }) => listConnectors(context.scope)),

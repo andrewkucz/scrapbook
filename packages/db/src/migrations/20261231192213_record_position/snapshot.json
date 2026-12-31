@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f2f23542-1a9a-4a90-b636-73d88306d95d",
+  "prevIds": [
+    "a3afd82c-c9a7-48a5-b386-a699eecd8fe7"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "records",
+        "position"
+      ],
+      "writes": [
+        "s|col|public.records.position",
+        "n|col|public.records.position",
+        "e|col|public.records.position"
+      ],
+      "reads": [
+        "n|tbl|public.records",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "records",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

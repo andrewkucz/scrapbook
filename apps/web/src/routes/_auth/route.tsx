@@ -18,6 +18,7 @@ import { HelpButton } from "@/components/help";
 import { SectionTabs } from "@/components/section-tabs";
 import { locate } from "@/lib/nav";
 import { readSidebarOpen } from "@/lib/sidebar-state";
+import { useNavPath } from "@/lib/use-nav-path";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_auth")({
@@ -73,7 +74,7 @@ function PageBreadcrumb({ where }: { where: NonNullable<ReturnType<typeof locate
 function AuthLayout() {
   const { me } = Route.useRouteContext();
   const { sidebarOpen } = Route.useLoaderData();
-  const { pathname } = useLocation();
+  const pathname = useNavPath();
   const where = locate(pathname);
   const help = where?.tab?.help ?? where?.section.help;
   return (

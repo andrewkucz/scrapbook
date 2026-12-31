@@ -34,7 +34,7 @@ import { useId } from "react";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/lib/errors";
-import { moveView } from "@/lib/views";
+import { TABLE_VIEW, moveView } from "@/lib/views";
 import { client, orpc } from "@/utils/orpc";
 
 import { pointerListeners } from "./dnd";
@@ -48,11 +48,13 @@ const tabClass = (active: boolean) =>
   );
 
 /**
- * The type page's tabs: the implicit table, then saved views in their order. Drag a tab (or
+ * The type page's tabs: the list for a type kept as one, the implicit table, then saved views
+ * in their order. Drag a tab (or
  * use its menu) to reorder; the active tab's menu edits or deletes it.
  */
 export function ViewTabs({
   typeId,
+  isList,
   views,
   activeId,
   onAdd,
@@ -60,7 +62,10 @@ export function ViewTabs({
   onDelete,
 }: {
   typeId: string;
+  /** The type opens as a list, so its table is a tab of its own. */
+  isList: boolean;
   views: View[];
+  /** A view's id, `TABLE_VIEW`, or nothing for the first tab. */
   activeId: string | undefined;
   onAdd: () => void;
   onEdit: (view: View) => void;
@@ -117,8 +122,19 @@ export function ViewTabs({
         className={tabClass(!activeId)}
         aria-current={!activeId ? "page" : undefined}
       >
-        Table
+        {isList ? "List" : "Table"}
       </Link>
+      {isList && (
+        <Link
+          to="/types/$typeId"
+          params={{ typeId }}
+          search={(s) => ({ ...s, view: TABLE_VIEW, page: undefined })}
+          className={tabClass(activeId === TABLE_VIEW)}
+          aria-current={activeId === TABLE_VIEW ? "page" : undefined}
+        >
+          Table
+        </Link>
+      )}
       <DndContext
         id={dndId}
         sensors={sensors}

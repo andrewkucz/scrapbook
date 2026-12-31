@@ -355,19 +355,51 @@ export function choiceLabel(field: FieldDef, key: string): string {
 // ---------- Type settings ----------
 
 export const typeSettingsSchema = z.object({
-  /** Field whose value becomes the record title. Defaults to the first text field. */
+  /**
+   * The display field: its value is the record's title, what a list shows for the record, and
+   * what a new list item's text goes into. Defaults to the first text field.
+   */
   titleField: z.string().optional(),
+  /** Kept as a list (ADR 0043): opens as an editable list of its display field. */
+  list: z.boolean().optional(),
   /** Reject invalid records instead of saving them with `valid=false`. */
   strict: z.boolean().optional(),
   description: z.string().max(500).optional(),
 });
 export type TypeSettings = z.infer<typeof typeSettingsSchema>;
 
-/** The field that provides a record's title. */
+/** The display field: it provides a record's title and its text in a list. */
 export function titleFieldOf(fields: FieldDef[], settings: TypeSettings): FieldDef | undefined {
   return (
     fields.find((f) => f.key === settings.titleField) ??
     fields.find((f) => f.kind === "text") ??
     fields.find((f) => f.kind === "url" || f.kind === "longText")
   );
+}
+
+// ---------- Lists (ADR 0043) ----------
+
+/** The one field a new list starts with. */
+export const LIST_FIELD = { key: "text", name: "Text", kind: "text", options: {} } as const;
+
+/** Whether the type is a list nobody has added fields to: the UI then doesn't mention fields. */
+export function isPlainList(type: { fields: FieldDef[]; settings: TypeSettings }): boolean {
+  return !!type.settings.list && type.fields.length <= 1;
+}
+
+/** The display field, if its values can be typed as text (a link to a record or a file can't). */
+export function itemFieldOf(fields: FieldDef[], settings: TypeSettings): FieldDef | undefined {
+  const field = titleFieldOf(fields, settings);
+  return field && field.kind !== "relation" && field.kind !== "file" ? field : undefined;
+}
+
+const STORED_AS_TEXT: readonly FieldKindName[] = ["text", "longText", "url", "image"];
+
+/** A record as list text: the stored text where there is one, else its title ("To do", "12"). */
+export function itemText(
+  record: { title: string | null; data: Record<string, unknown> },
+  field: FieldDef | undefined,
+): string {
+  const value = field && STORED_AS_TEXT.includes(field.kind) ? record.data[field.key] : undefined;
+  return typeof value === "string" ? value : (record.title ?? "");
 }

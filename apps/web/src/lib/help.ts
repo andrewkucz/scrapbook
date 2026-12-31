@@ -32,6 +32,7 @@ export type HelpId =
   | "dashboard"
   | "inbox"
   | "map"
+  | "list"
   | "type"
   | "record"
   | "trait"
@@ -176,7 +177,26 @@ const TOPICS: HelpTopic[] = [
     stage: "store",
     connects: { from: "Categories, imports", to: "Triggers, exports, dashboard" },
     page: "/types",
-    related: ["record", "trait", "library", "lookup"],
+    related: ["list", "record", "trait", "library", "lookup"],
+  },
+  {
+    id: "list",
+    title: "List",
+    tagline: "Lines of text, like any bulleted list.",
+    what: "Type to add or edit, Enter for the next line, paste several lines at once, drag to reorder. Underneath, a list is a type with one text field, so you can add fields to it later: each item then opens as a record, and the list gets a table and other views. The type's display field decides which field the list shows and types into.",
+    example: {
+      title: "Gift ideas that grew",
+      steps: [
+        "Make the list \u201cGift ideas\u201d and paste a few lines from your notes.",
+        "Later, add the fields \u201cFor\u201d (choice) and \u201cPrice\u201d (money).",
+        "The list still works as before; each item now opens to fill those in, and a board groups them by person.",
+      ],
+    },
+    stage: "store",
+    connects: { from: "Typing, categories, imports", to: "Triggers, exports, dashboard" },
+    apiName: "type with settings.list",
+    page: "/lists",
+    related: ["type", "record"],
   },
   {
     id: "record",
