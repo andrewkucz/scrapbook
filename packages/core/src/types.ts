@@ -3,7 +3,7 @@
  * validation and a generated SQL view per type. Traits are copied in on create.
  */
 import type { TypeDef } from "@scrapbook/contract";
-import { schema } from "@scrapbook/db";
+import { type Database, schema } from "@scrapbook/db";
 import {
   type FieldDef,
   type FieldListInput,
@@ -17,6 +17,7 @@ import {
 } from "@scrapbook/fields";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
+import { syncFieldIndexes } from "./field-indexes";
 import { parseFieldList } from "./field-list";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { defineJob, type JobRuntime } from "./jobs";
@@ -85,11 +86,12 @@ async function requireTypeRow(scope: WorkspaceScope, id: string): Promise<TypeRo
   return row;
 }
 
-/** (Re)creates `ws_<workspace>.<type>` from the current field list. */
+/** (Re)creates `ws_<workspace>.<type>` and the fields' indexes from the current field list. */
 export async function syncTypeView(scope: WorkspaceScope, workspace: Workspace, row: TypeRow) {
   const statements = typeViewStatements(workspace.key, row.key, row.id, row.fields as FieldDef[]);
   await scope.db.transaction(async (tx) => {
     for (const s of statements) await tx.execute(sql.raw(s));
+    await syncFieldIndexes(tx as unknown as Database, row.id, row.fields as FieldDef[]);
   });
 }
 
@@ -415,6 +417,7 @@ export async function deleteType(
   );
   if (referenced) throw new ConflictError(`"${referenced.name}" has a relation to this type`);
   await scope.db.execute(sql.raw(dropTypeViewStatement(workspace.key, row.key)));
+  await syncFieldIndexes(scope.db, id, []);
   // Soft-deleted records still reference the type; remove them with it.
   await scope.db
     .delete(schema.records)

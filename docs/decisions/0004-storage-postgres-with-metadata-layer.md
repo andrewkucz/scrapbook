@@ -34,17 +34,13 @@ external_refs (record_id, provider, external_id, url)                  -- dedupe
 - **Validation is lenient:** an invalid record still saves with `valid=false` + `issues` and shows up in a "needs fixing" view. Strict mode is opt-in per type.
 - Relations live in `links`, never as ids inside JSONB.
 - A **SQL view is generated per type** (e.g. `ws_personal.movie`) so external tools see real tables.
-- There's a GIN index on `data`. Field kinds add expression indexes on demand (btree on `data->>'status'`, GiST for geo).
+- There's a GIN index on `data`. Fields add expression indexes on demand (btree for a status, GiST for geo; [0042](0042-field-indexes.md)).
 - **Forms:** our own renderer driven by the registry (not JSON Forms/RJSF).
 - **Traits are copy-on-create with provenance.** Fields record `{trait, version}`. Editing a trait never silently changes existing types; the type editor offers a per-type diff to apply.
 - **One type per record (or untyped).** Express overlap with relations, multiSelect tags or shared traits.
 - Hub code handles records as `Record<FieldKey, FieldValue<Kind>>`, typed per field kind. Typed clients for external scripts can be generated from the JSON Schema.
 
 **Schema evolution:** adding, hiding or renaming the display name of a field is metadata only. Renaming a key or changing a kind runs as a pg-boss job (kind changes go through the converter with a preview). Conversion failures are flagged, not dropped.
-
-## Not built
-
-Tracked in the [roadmap](../roadmap.md#not-built): on-demand expression indexes (only the GIN index on `data` exists).
 
 ## Acceptance tests (config only, no domain code)
 

@@ -16,6 +16,7 @@ import {
   type FieldDef,
   type FieldKindName,
   KEY_PATTERN,
+  isIndexable,
   newFieldId,
   toKey,
 } from "@scrapbook/fields/defs";
@@ -206,6 +207,18 @@ export function FieldListEditor({
                 />
                 Hidden
               </Label>
+              {isIndexable(field.kind) && (
+                <Label
+                  className="flex items-center gap-2 text-xs"
+                  title="Filters on this field stay fast with many thousands of records. Not needed for fewer."
+                >
+                  <Checkbox
+                    checked={!!field.indexed}
+                    onCheckedChange={(v) => update(i, { ...field, indexed: v || undefined })}
+                  />
+                  Index for filters
+                </Label>
+              )}
             </div>
 
             {uiFor(field.kind).OptionsEditor && (

@@ -41,12 +41,13 @@ function differs(a: FieldDef, b: FieldDef): Prop[] {
   });
 }
 
-/** The type's field rebuilt from the trait's: keeps the type's id and `hidden`. */
+/** The type's field rebuilt from the trait's: keeps the type's id, `hidden` and `indexed`. */
 function fromTrait(tf: FieldDef, local: FieldDef | null, trait: { id: string; version: number }) {
   return {
     ...tf,
     id: local?.id ?? newFieldId(),
     hidden: local?.hidden,
+    indexed: local ? local.indexed : tf.indexed,
     trait: { id: trait.id, version: trait.version, fieldId: tf.id },
   } as FieldDef;
 }

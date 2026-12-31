@@ -3,6 +3,7 @@ import { quoteIdent, toKey, workspaceSchemaName } from "@scrapbook/fields";
 import { and, asc, eq, like, or, sql } from "drizzle-orm";
 
 import { ConflictError, NotFoundError } from "./errors";
+import { dropOrphanFieldIndexes } from "./field-indexes";
 import { WorkspaceScope } from "./scope";
 import { seedTraits } from "./traits";
 
@@ -56,6 +57,7 @@ async function setUpWorkspace(db: Database, workspace: Workspace) {
 export async function setUpAllWorkspaces(db: Database) {
   const all = await db.select().from(schema.workspaces);
   for (const w of all) await setUpWorkspace(db, w);
+  await dropOrphanFieldIndexes(db);
   await dropOrphanWorkspaceSchemas(db, new Set(all.map((w) => workspaceSchemaName(w.key))));
 }
 

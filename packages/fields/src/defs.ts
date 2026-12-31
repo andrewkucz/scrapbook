@@ -119,6 +119,21 @@ export const FIELD_KIND_INFO: Record<FieldKindName, { label: string; description
   rank: { label: "Rank", description: "A manual order you set by dragging (1 is first)" },
 };
 
+/** Kinds with one comparable value, or a point. Multi-selects and relations always have an index. */
+export const INDEXABLE_KINDS: readonly FieldKindName[] = [
+  "number",
+  "money",
+  "duration",
+  "rating",
+  "rank",
+  "date",
+  "datetime",
+  "select",
+  "status",
+  "geo",
+];
+export const isIndexable = (kind: FieldKindName) => INDEXABLE_KINDS.includes(kind);
+
 const fieldIdSchema = z.string().min(1).max(40);
 
 /** `fieldId` is the trait's own field id, so trait-side key renames still match (ADR 0025). */
@@ -134,6 +149,8 @@ const baseFieldRest = {
   description: z.string().max(500).optional(),
   required: z.boolean().optional(),
   hidden: z.boolean().optional(),
+  /** Keep a database index on this field, for kinds in `INDEXABLE_KINDS` (ADR 0042). */
+  indexed: z.boolean().optional(),
   /** Provenance when copied from a trait (copy-on-create). */
   trait: traitRefSchema.optional(),
 };
