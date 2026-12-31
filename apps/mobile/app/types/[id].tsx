@@ -1,7 +1,7 @@
 import { Label, Section, Text } from "@expo/ui/swift-ui";
 import { foregroundStyle } from "@expo/ui/swift-ui/modifiers";
 import type { TypeDef, View as SavedView } from "@scrapbook/contract";
-import { VIEW_KIND_INFO, viewSort } from "@scrapbook/fields/views";
+import { VIEW_KIND_INFO, viewFilters, viewSort } from "@scrapbook/fields/views";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -160,6 +160,7 @@ function SavedViewContent({
           search={search}
           types={[type]}
           sort={viewSort(view.config, type.fields)}
+          filters={viewFilters(view.config, type.fields)}
           summary={view.config.fields?.length ? shownFields(type, view) : undefined}
         />
       );

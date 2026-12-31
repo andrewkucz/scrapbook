@@ -12,6 +12,7 @@ import {
 import { frame, onAppear, refreshable } from "@expo/ui/swift-ui/modifiers";
 import type { RecordItem, TypeDef } from "@scrapbook/contract";
 import type { FieldDef } from "@scrapbook/fields/defs";
+import type { Filter } from "@scrapbook/fields/filters";
 import { keepPreviousData, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -38,6 +39,7 @@ export function RecordList({
   search,
   types,
   sort,
+  filters,
   summary,
   header,
 }: {
@@ -48,12 +50,14 @@ export function RecordList({
   types: TypeDef[];
   /** A saved view's sort (`viewSort`); the server default otherwise. */
   sort?: { sort: string; dir: "asc" | "desc" };
+  /** A saved view's filters (`viewFilters`). */
+  filters?: Filter[];
   /** A saved view's shown fields, instead of the type's summary fields. */
   summary?: FieldDef[];
   /** Rows above the records (e.g. a saved view's issues), shown even when there are none. */
   header?: ReactNode;
 }) {
-  const query = { typeId, needsFixing, search: search.trim() || undefined, ...sort };
+  const query = { typeId, needsFixing, search: search.trim() || undefined, filters, ...sort };
   const infinite = {
     input: (offset: number) => ({ ...query, limit: PAGE_SIZE, offset }),
     initialPageParam: 0,
@@ -174,7 +178,15 @@ export function RecordList({
           </VStack>
         ) : empty && !header ? (
           <ContentUnavailableView
-            title={search ? "No results" : needsFixing ? "Nothing to fix" : "No records yet"}
+            title={
+              search
+                ? "No results"
+                : needsFixing
+                  ? "Nothing to fix"
+                  : filters?.length
+                    ? "Nothing matches this view's filters"
+                    : "No records yet"
+            }
             systemImage={search ? "magnifyingglass" : needsFixing ? "checkmark.seal" : "tray"}
             description={search ? `Nothing matches “${search}”.` : undefined}
           />

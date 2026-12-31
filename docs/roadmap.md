@@ -181,6 +181,7 @@ _Code is in; the done check below still needs confirming in production._
 - `duration`: a length of time, typed as `1h 30m`, `1:30` or a number
 - `file`: an uploaded file, stored on a disk volume, in backups and restores
 - Filters on `records.list`, REST and MCP, with operators per field kind
+- Saved views have filters, and tables, lists and galleries have pages
 - As built: [0040](decisions/0040-more-field-kinds.md), [0041](decisions/0041-record-filters.md)
 
 ## Not built
@@ -189,7 +190,6 @@ The one list of documented things that don't exist yet, numbered for reference, 
 
 **Data model and views**
 
-6. Filters and paging inside saved views ([0021](decisions/0021-view-kinds.md))
 7. On-demand indexes per field, e.g. btree for `status`, GiST for `geo`
 
 **Search and workspaces**

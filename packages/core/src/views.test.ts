@@ -13,7 +13,15 @@ import { createRecord, getRecord, listRecords } from "./records";
 import { WorkspaceScope } from "./scope";
 import { createTestUser } from "./test-helpers";
 import { createType, updateType } from "./types";
-import { createView, deleteView, listViews, rankRecords, reorderViews, updateView } from "./views";
+import {
+  createView,
+  deleteView,
+  listViews,
+  mergeRankedOrder,
+  rankRecords,
+  reorderViews,
+  updateView,
+} from "./views";
 import { createWorkspace } from "./workspaces";
 
 const db = createTestDb();
@@ -167,6 +175,20 @@ describe("views", () => {
     const listed = await listRecords(scope, { typeId, sort: "rank", dir: "asc" });
     expect(listed.items.slice(0, 3).map((r) => r.data.name)).toEqual(["Z", "Y", "X"]);
 
+    // A filtered view shows only X and Y: swapping them leaves Z first, with no shared ranks.
+    await rankRecords(scope, { typeId, field: "rank", ids: [x!.id, y!.id] });
+    const after = await listRecords(scope, {
+      typeId,
+      sort: "rank",
+      dir: "asc",
+      filters: [{ field: "rank", op: "notEmpty" }],
+    });
+    expect(after.items.map((r) => [r.data.name, r.data.rank])).toEqual([
+      ["Z", 1],
+      ["X", 2],
+      ["Y", 3],
+    ]);
+
     await expect(rankRecords(scope, { typeId, field: "name", ids: [x!.id] })).rejects.toThrow(
       /not a rank field/,
     );
@@ -183,5 +205,39 @@ describe("views", () => {
         rankRecords(scope, { typeId, field: "rank", ids: [stray[0].id] }),
       ).rejects.toThrow(/aren't of this type/);
     }
+  });
+
+  it("checks a view's filters, and reports ones a field change broke", async () => {
+    const stage = fields.find((f) => f.key === "stage")!;
+    const save = (value: string[]) =>
+      createView(scope, {
+        typeId,
+        kind: "list",
+        name: "Been",
+        config: { filters: [{ field: stage.id, op: "in", value }] },
+      });
+    await expect(save(["nope"])).rejects.toThrow(/not one of the choices/);
+    const view = await save(["been"]);
+    expect(view.issues).toEqual([]);
+
+    const without = fields.filter((f) => f.id !== stage.id);
+    await updateType(scope, workspace, { id: typeId, name: "Places", fields: without });
+    const broken = (await listViews(scope, typeId)).find((v) => v.id === view.id)!;
+    expect(broken.issues).toEqual(["A filter's field no longer exists"]);
+    await updateType(scope, workspace, { id: typeId, name: "Places", fields });
+    await deleteView(scope, view.id);
+  });
+});
+
+describe("mergeRankedOrder", () => {
+  it("keeps unseen records after the same number of seen ones", () => {
+    const merge = (current: string, ids: string) =>
+      mergeRankedOrder(current.split(""), ids.split("")).join("");
+    expect(merge("abc", "cba")).toBe("cba");
+    expect(merge("1a2b3", "ba")).toBe("1b2a3");
+    // `n` is newly ranked, behind `a`.
+    expect(merge("a1b2", "anb")).toBe("a1nb2");
+    expect(merge("12", "n")).toBe("12n");
+    expect(merge("", "ab")).toBe("ab");
   });
 });

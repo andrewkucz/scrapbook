@@ -14,16 +14,21 @@ import {
 } from "@scrapbook/fields/defs";
 import { asFileValue, filePath, isImageFile } from "@scrapbook/fields/file";
 import {
+  PAGED_VIEW_KINDS,
   SYSTEM_SORT_FIELDS,
   VIEW_KIND_INFO,
   type ViewConfig,
   type ViewKind,
   fieldsForBinding,
   moveInOrder,
+  viewFilters,
   viewSort,
 } from "@scrapbook/fields/views";
+import { filterField, filterOpsFor } from "@scrapbook/fields/filters";
 
-/** Views load up to this many records (the `records.list` maximum). */
+import { PAGE_SIZE } from "./records-search";
+
+/** Views that need all their records load up to this many (the `records.list` maximum). */
 export const VIEW_LIMIT = 500;
 
 /** `?view=<id>` on a type page; absent means the implicit table. */
@@ -31,14 +36,24 @@ export function parseViewParam(value: unknown): string | undefined {
   return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
 }
 
-/** The `records.list` input for a saved view (an optional sort overrides the view's). */
+/**
+ * The `records.list` input for a saved view. Tables, lists and galleries load one page; the
+ * other kinds load everything up to `VIEW_LIMIT`. A sort here overrides the view's.
+ */
 export function viewRecordsInput(
-  typeId: string,
-  config: ViewConfig,
-  fields: FieldDef[],
-  sortOverride?: { sort: string; dir: "asc" | "desc" },
+  type: { id: string; fields: FieldDef[] },
+  view: { kind: ViewKind; config: ViewConfig },
+  { sort, page = 0 }: { sort?: { sort: string; dir: "asc" | "desc" }; page?: number } = {},
 ) {
-  return { typeId, ...(sortOverride ?? viewSort(config, fields)), limit: VIEW_LIMIT, offset: 0 };
+  const paged = PAGED_VIEW_KINDS.includes(view.kind);
+  const filters = viewFilters(view.config, type.fields);
+  return {
+    typeId: type.id,
+    ...(filters ? { filters } : {}),
+    ...(sort ?? viewSort(view.config, type.fields)),
+    limit: paged ? PAGE_SIZE : VIEW_LIMIT,
+    offset: paged ? page * PAGE_SIZE : 0,
+  };
 }
 
 /**
@@ -56,7 +71,7 @@ export function kindUnavailableReason(kind: ViewKind, fields: FieldDef[]): strin
 
 /**
  * A config with references the editor can't show dropped: bindings to missing or wrong-kind
- * fields, shown fields that are gone, a sort on a missing field. Saving the result clears
+ * fields, shown fields that are gone, a sort or filter on a missing field. Saving the result clears
  * the view's issues except for bindings that still need a pick.
  */
 export function sanitizeConfig(kind: ViewKind, config: ViewConfig, fields: FieldDef[]): ViewConfig {
@@ -70,6 +85,13 @@ export function sanitizeConfig(kind: ViewKind, config: ViewConfig, fields: Field
   const sort = out.sort?.field;
   if (sort && !byId.has(sort) && !(SYSTEM_SORT_FIELDS as readonly string[]).includes(sort)) {
     delete out.sort;
+  }
+  if (out.filters) {
+    out.filters = out.filters.filter((filter) => {
+      const f = filterField(fields, filter.field, "id");
+      return f && filterOpsFor(f.kind).includes(filter.op);
+    });
+    if (!out.filters.length) delete out.filters;
   }
   return out;
 }

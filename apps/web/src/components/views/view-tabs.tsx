@@ -111,7 +111,7 @@ export function ViewTabs({
       <Link
         to="/types/$typeId"
         params={{ typeId }}
-        search={(s) => ({ ...s, view: undefined })}
+        search={(s) => ({ ...s, view: undefined, page: undefined })}
         // Only "no view selected" counts as this tab being active.
         activeOptions={{ explicitUndefined: true }}
         className={tabClass(!activeId)}
@@ -181,7 +181,7 @@ function ViewTab({
       <Link
         to="/types/$typeId"
         params={{ typeId }}
-        search={(s) => ({ ...s, view: view.id })}
+        search={(s) => ({ ...s, view: view.id, page: undefined })}
         draggable={false}
         className={tabClass(active)}
         aria-current={active ? "page" : undefined}

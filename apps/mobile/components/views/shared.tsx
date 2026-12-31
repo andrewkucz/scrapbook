@@ -8,8 +8,8 @@ import {
 } from "@expo/ui/swift-ui";
 import type { RecordItem, TypeDef, View as SavedView } from "@scrapbook/contract";
 import { titleFieldOf, type FieldDef } from "@scrapbook/fields/defs";
-import { viewSort, type ViewKind } from "@scrapbook/fields/views";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { viewFilters, viewSort, type ViewKind } from "@scrapbook/fields/views";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
@@ -17,7 +17,7 @@ import { summaryFields } from "@/fields/format";
 import { errorMessage } from "@/lib/errors";
 import { orpc, queryClient } from "@/lib/orpc";
 
-/** Views load up to this many records at once (ADR 0021). */
+/** Views that need all their records load up to this many (ADR 0021). */
 export const VIEW_LIMIT = 500;
 
 /** SF Symbols per view kind, for the view switcher. */
@@ -37,15 +37,44 @@ export interface ViewProps {
   search: string;
 }
 
-/** A saved view's records: one `records.list` call with the view's sort, up to 500. */
-export function useViewRecords({ type, view, search }: ViewProps) {
+/** What a saved view asks `records.list` for, besides how many. */
+const viewQuery = ({ type, view, search }: ViewProps) => ({
+  typeId: type.id,
+  search: search.trim() || undefined,
+  filters: viewFilters(view.config, type.fields),
+  ...viewSort(view.config, type.fields),
+});
+
+const PAGE_SIZE = 50;
+
+/** A saved view's records a page at a time, for kinds that don't need all of them. */
+export function useViewPages(props: ViewProps) {
+  const query = useInfiniteQuery({
+    ...orpc.records.list.infiniteOptions({
+      input: (offset: number) => ({ ...viewQuery(props), limit: PAGE_SIZE, offset }),
+      initialPageParam: 0,
+      getNextPageParam: (last, _all, offset) => {
+        const next = offset + last.items.length;
+        return last.items.length > 0 && next < last.total ? next : undefined;
+      },
+    }),
+    placeholderData: keepPreviousData,
+  });
+  // Offset paging can repeat a row when records are added between pages; keep the first.
+  const byId = new Map<string, RecordItem>();
+  for (const r of query.data?.pages.flatMap((p) => p.items) ?? []) {
+    if (!byId.has(r.id)) byId.set(r.id, r);
+  }
+  const loadMore = () => {
+    if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
+  };
+  return { query, items: [...byId.values()], loadMore };
+}
+
+/** All of a saved view's records, up to `VIEW_LIMIT`, for kinds that group or place them. */
+export function useViewRecords(props: ViewProps) {
   const options = orpc.records.list.queryOptions({
-    input: {
-      typeId: type.id,
-      search: search.trim() || undefined,
-      ...viewSort(view.config, type.fields),
-      limit: VIEW_LIMIT,
-    },
+    input: { ...viewQuery(props), limit: VIEW_LIMIT },
   });
   const query = useQuery({ ...options, placeholderData: keepPreviousData });
 
@@ -107,7 +136,7 @@ export function ViewFrame({
   query,
   children,
 }: {
-  query: ReturnType<typeof useViewRecords>["query"];
+  query: { data: unknown; error: Error | null; refetch: () => Promise<unknown> };
   children: ReactNode;
 }) {
   if (query.data) return children;

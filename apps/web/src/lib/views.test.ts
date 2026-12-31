@@ -1,5 +1,6 @@
 import type { RecordItem, View } from "@scrapbook/contract";
 import type { FieldDef } from "@scrapbook/fields/defs";
+import type { ViewConfig } from "@scrapbook/fields/views";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -63,15 +64,30 @@ describe("parseViewParam", () => {
 });
 
 describe("viewRecordsInput", () => {
-  it("maps the view's sort to field keys and loads up to 500", () => {
-    expect(viewRecordsInput("t", { sort: { field: "f4", dir: "asc" } }, fields)).toEqual({
+  const type = { id: "t", fields };
+  it("maps sort and filters to field keys", () => {
+    const config: ViewConfig = {
+      sort: { field: "f4", dir: "asc" },
+      filters: [{ field: "f4", op: "gte", value: "today" }],
+    };
+    expect(viewRecordsInput(type, { kind: "board", config })).toEqual({
       typeId: "t",
+      filters: [{ field: "when", op: "gte", value: "today" }],
       sort: "when",
       dir: "asc",
       limit: 500,
       offset: 0,
     });
-    expect(viewRecordsInput("t", {}, fields, { sort: "_title", dir: "desc" }).sort).toBe("_title");
+  });
+  it("pages tables, lists and galleries; the rest load everything", () => {
+    const sort = { sort: "_title", dir: "desc" } as const;
+    expect(viewRecordsInput(type, { kind: "table", config: {} }, { sort, page: 2 })).toEqual({
+      typeId: "t",
+      ...sort,
+      limit: 50,
+      offset: 100,
+    });
+    expect(viewRecordsInput(type, { kind: "map", config: {} }, { page: 2 }).offset).toBe(0);
   });
 });
 
@@ -276,6 +292,19 @@ describe("editor helpers", () => {
         fields,
       ),
     ).toEqual({ endDate: "f4", fields: ["f1"] });
+    expect(
+      sanitizeConfig(
+        "table",
+        {
+          filters: [
+            { field: "gone", op: "empty" },
+            { field: "f4", op: "near" },
+            { field: "f4", op: "empty" },
+          ],
+        },
+        fields,
+      ),
+    ).toEqual({ filters: [{ field: "f4", op: "empty" }] });
     expect(sanitizeConfig("table", { sort: { field: "_title", dir: "asc" } }, fields)).toEqual({
       sort: { field: "_title", dir: "asc" },
     });

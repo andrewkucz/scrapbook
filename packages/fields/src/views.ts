@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import type { FieldDef, FieldKindName } from "./defs";
+import { type Filter, filterField, filtersSchema, resolveFilter } from "./filters";
 
 export const VIEW_KINDS = [
   "table",
@@ -26,6 +27,8 @@ export const viewConfigSchema = z.object({
   /** Fields shown (table columns, card lines), in order. Empty or absent: a sensible default. */
   fields: z.array(fieldRef).max(50).optional(),
   sort: z.object({ field: fieldRef, dir: z.enum(["asc", "desc"]) }).optional(),
+  /** Which records the view shows: those that match every filter (fields by id). */
+  filters: filtersSchema.optional(),
   /** Board: a select or status field; one column per choice. */
   groupBy: fieldRef.optional(),
   /** Board: hide columns with no cards. */
@@ -141,6 +144,15 @@ export function viewIssues(kind: ViewKind, config: ViewConfig, fields: FieldDef[
   if (sort && !byId.has(sort) && !(SYSTEM_SORT_FIELDS as readonly string[]).includes(sort)) {
     issues.push("The sort field no longer exists");
   }
+  for (const filter of config.filters ?? []) {
+    const f = filterField(fields, filter.field, "id");
+    if (!f) {
+      issues.push("A filter's field no longer exists");
+      continue;
+    }
+    const resolved = resolveFilter(filter, f);
+    if (!resolved.ok) issues.push(`Filter on ${resolved.error}`);
+  }
   const missing = (config.fields ?? []).filter((id) => !byId.has(id)).length;
   if (missing) issues.push(`${missing} shown field${missing === 1 ? " is" : "s are"} gone`);
   return issues;
@@ -159,6 +171,18 @@ export function viewSort(
   const f = fields.find((x) => x.id === s.field);
   return f ? { sort: f.key, dir: s.dir } : { sort: "_updatedAt", dir: "desc" };
 }
+
+/** The `records.list` filters for a view (field ids become keys). */
+export function viewFilters(config: ViewConfig, fields: FieldDef[]): Filter[] | undefined {
+  if (!config.filters?.length) return undefined;
+  return config.filters.flatMap((filter) => {
+    const f = filterField(fields, filter.field, "id");
+    return f ? [{ ...filter, field: f.key }] : [];
+  });
+}
+
+/** Kinds shown a page at a time; the others need all their records at once. */
+export const PAGED_VIEW_KINDS: readonly ViewKind[] = ["table", "list", "gallery"];
 
 /**
  * Ranks after moving `movedId` to `toIndex` in `orderedIds` (the current order, ranked

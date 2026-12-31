@@ -16,14 +16,14 @@ import { orpc } from "@/utils/orpc";
 
 export type RecordList = { items: RecordItem[]; total: number };
 
-/** The records a saved view shows (up to 500, in the view's sort). */
+/** The records a saved view shows: one page, or all of them for kinds that need that. */
 export function useViewRecords(
   type: TypeDef,
   view: View,
-  sortOverride?: { sort: string; dir: "asc" | "desc" },
+  opts: { sort?: { sort: string; dir: "asc" | "desc" }; page?: number } = {},
 ) {
   const options = orpc.records.list.queryOptions({
-    input: viewRecordsInput(type.id, view.config, type.fields, sortOverride),
+    input: viewRecordsInput(type, view, opts),
   });
   const query = useQuery({ ...options, placeholderData: keepPreviousData });
   return { query, queryKey: options.queryKey as QueryKey };

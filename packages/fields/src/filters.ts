@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import { isTimeZone, normalizeDateTime, parseDateTime, toWallClock } from "./datetime";
-import type { FieldDef, FieldKindName } from "./defs";
+import { type FieldDef, type FieldKindName, choiceLabel } from "./defs";
 import { kindOf } from "./kinds";
 
 export const FILTER_OPS = [
@@ -260,6 +260,31 @@ export function resolveFilter(filter: Filter, field: FieldDef, now = new Date())
     return { ok: true, test: { type: "compare", op: cmp, value: parsed.value as number, not } };
   }
   return { ok: true, test: { type: "compare", op: cmp, value, not } };
+}
+
+/** "Status is any of Done, Dropped": a filter in words. */
+export function filterText(filter: Filter, field: FieldDef): string {
+  const { op, value } = filter;
+  const start = `${field.name} ${filterOpLabel(field.kind, op)}`;
+  if (!filterTakesValue(op) || value === undefined) return start;
+  const days = relativeDays(value);
+  if (days !== null && (field.kind === "date" || field.kind === "datetime")) {
+    const n = Math.abs(days);
+    const unit = n === 1 ? "day" : "days";
+    return `${start} ${days === 0 ? "today" : days < 0 ? `${n} ${unit} ago` : `${n} ${unit} from today`}`;
+  }
+  if (typeof value === "object" && !Array.isArray(value)) {
+    return `${field.name} is within ${value.km} km of ${value.lat}, ${value.lng}`;
+  }
+  const values = Array.isArray(value) ? value : [value];
+  if (field.kind === "relation") {
+    return `${start} ${values.length} ${values.length === 1 ? "record" : "records"}`;
+  }
+  return `${start} ${values
+    .map((v) =>
+      typeof v === "number" ? (kindOf(field).toText(v, field) ?? v) : choiceLabel(field, v),
+    )
+    .join(", ")}`;
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

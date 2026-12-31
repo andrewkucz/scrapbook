@@ -13,7 +13,7 @@ import {
   viewIssues,
   viewKindSchema,
 } from "@scrapbook/fields/views";
-import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 
 import { NotFoundError, ValidationError } from "./errors";
 import { getRecord, updateRecord } from "./records";
@@ -131,7 +131,29 @@ export async function reorderViews(
 }
 
 /**
- * Gives `ids` ranks 1…n in a rank field. Each changed record goes through `updateRecord`
+ * The whole ranked order after `ids` were put in a new order. Records that aren't in `ids`
+ * (a filtered view doesn't show them) stay after the same number of them; a newly ranked one
+ * goes right after the record it was dropped behind.
+ */
+export function mergeRankedOrder(current: string[], ids: string[]): string[] {
+  const given = new Set(ids);
+  const others: string[][] = [[]];
+  for (const id of current) {
+    if (given.has(id)) others.push([]);
+    else others.at(-1)!.push(id);
+  }
+  const wasRanked = new Set(current);
+  const out = [...others[0]!];
+  let passed = 0;
+  for (const id of ids) {
+    out.push(id);
+    if (wasRanked.has(id)) out.push(...others[++passed]!);
+  }
+  return out;
+}
+
+/**
+ * Puts `ids` in this order in a rank field, and numbers all ranked records 1…n. Each changed record goes through `updateRecord`
  * (validation, title, `updated_at`); unchanged ones are skipped. Returns before/after pairs
  * so callers can fire triggers.
  */
@@ -159,9 +181,22 @@ export async function rankRecords(
   if (rows.length !== input.ids.length) {
     throw new ValidationError("Some records aren't of this type or no longer exist");
   }
-  const byId = new Map(rows.map((r) => [r.id, r]));
+  const ranked = await scope.findMany(schema.records, {
+    where: and(
+      eq(schema.records.typeId, input.typeId),
+      isNull(schema.records.deletedAt),
+      sql`jsonb_typeof(${schema.records.data}->${field.key}::text) = 'number'`,
+    ),
+  });
+  const rankOf = (r: (typeof ranked)[number]) => r.data[field.key] as number;
+  ranked.sort((a, b) => rankOf(a) - rankOf(b) || (a.title ?? "").localeCompare(b.title ?? ""));
+  const order = mergeRankedOrder(
+    ranked.map((r) => r.id),
+    input.ids,
+  );
+  const byId = new Map([...ranked, ...rows].map((r) => [r.id, r]));
   const changed: { before: RecordItem; after: RecordItem }[] = [];
-  for (const [i, id] of input.ids.entries()) {
+  for (const [i, id] of order.entries()) {
     const rank = i + 1;
     if (byId.get(id)!.data[field.key] === rank) continue;
     const before = await getRecord(scope, id);

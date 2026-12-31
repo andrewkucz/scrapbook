@@ -4,6 +4,7 @@ import { convertValue } from "./convert";
 import { parseDateTime, toWallClock } from "./datetime";
 import { type FieldDef, type FieldDefInput, fieldDefSchema, fieldListSchema, toKey } from "./defs";
 import { durationText, parseDuration } from "./duration";
+import { filterText, resolveFilter } from "./filters";
 import { parseGeoText } from "./kinds";
 import { formatMoney, parseMoney } from "./money";
 import { typeViewSelect } from "./sql";
@@ -417,5 +418,51 @@ describe("geo and rank", () => {
     });
     expect(moveInOrder(["a", "b", "c", "d"], "d", 1)).toEqual(["a", "d", "b", "c"]);
     expect(moveInOrder(["a", "b", "c"], "a", 9)).toEqual(["b", "c", "a"]);
+  });
+});
+
+describe("filters", () => {
+  const field = (kind: string, options = {}) =>
+    ({ id: "f", key: "f", name: "F", kind, options }) as FieldDef;
+
+  it("resolves relative days in the filter's zone", () => {
+    const now = new Date("2026-03-01T02:00:00Z");
+    const filter = {
+      field: "f",
+      op: "lt",
+      value: "today+1",
+      timeZone: "America/New_York",
+    } as const;
+    expect(resolveFilter(filter, field("date"), now)).toEqual({
+      ok: true,
+      test: { type: "compare", op: "lt", value: "2026-03-01", not: false },
+    });
+    // The day the clocks change in New York is 23 hours long.
+    expect(
+      resolveFilter(
+        { field: "f", op: "eq", value: "2026-03-08" },
+        field("datetime", { timeZone: "America/New_York" }),
+        now,
+      ),
+    ).toEqual({
+      ok: true,
+      test: {
+        type: "between",
+        from: "2026-03-08T05:00:00.000Z",
+        to: "2026-03-09T04:00:00.000Z",
+        not: false,
+      },
+    });
+  });
+
+  it("puts filters in words", () => {
+    const choices = [{ key: "a", label: "First" }];
+    expect(filterText({ field: "f", op: "in", value: ["a"] }, field("status", { choices }))).toBe(
+      "F is any of First",
+    );
+    expect(filterText({ field: "f", op: "gte", value: "today-1" }, field("date"))).toBe(
+      "F is on or after 1 day ago",
+    );
+    expect(filterText({ field: "f", op: "notEmpty" }, field("number"))).toBe("F isn't empty");
   });
 });

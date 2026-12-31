@@ -29,17 +29,18 @@ Implements the view kinds from [0004](0004-storage-postgres-with-metadata-layer.
 **Interactions write ordinary record updates**
 
 - Dragging a board card to another column sets the group field (`records.update`). Rescheduling on the calendar sets the date. Both fire triggers like any edit, so "moved to Done → send" works.
-- Dragging in a ranked view calls `records.rank {typeId, field, ids}`. It writes ranks 1…n in the given order and skips records whose rank didn't change. Each change goes through `updateRecord` and fires triggers. Unranked records are listed after ranked ones; dragging one in ranks it.
-- Views load records through `records.list` (up to 500, sorted by the view's sort). Filters and paging inside views are later.
+- Dragging in a ranked view calls `records.rank {typeId, field, ids}`. It puts the records in the given order, numbers all ranked records 1…n and skips those whose rank didn't change. Ranked records missing from `ids`, because a filter hides them, keep their place among the others. Each change goes through `updateRecord` and fires triggers. Unranked records are listed after ranked ones; dragging one in ranks it.
+- Views load records through `records.list`, with the view's filters and sort. Tables, lists and galleries load 50 at a time (Previous/Next on the web, more on scrolling on iOS). Boards, calendars, maps and ranked lists need all their records at once, so they load up to 500 and say when there are more.
+- **Filters** (`filters`, [0041](0041-record-filters.md)) name fields by id, like the rest of the config, and are checked like bindings: a deleted field or choice shows up in `issues`. The web editor sets them and stores the browser's time zone on date filters; iOS applies them and doesn't edit views. A line above the records says what's filtered.
 
 **Libraries** (web, [stack](../stack.md)): table via TanStack Table (existing), board and ranked via dnd-kit, calendar via FullCalendar, map via MapLibre GL with OpenFreeMap tiles, gallery in CSS. Each is a thin wrapper that takes records plus the bound fields. iOS shows the same saved views natively and doesn't mirror the web UI.
 
 ## Consequences
 
 - Adding a view kind means adding it to `VIEW_KINDS` with its bindings, plus one wrapper per app. No schema change.
-- Ranks are dense integers, so a drag can rewrite many records. That's fine at personal scale (≤500 per view); fractional ranks are the fix if it ever isn't.
+- Ranks are dense integers, so a drag can rewrite many records. That's fine at personal scale; fractional ranks are the fix if it ever isn't.
 - Map tiles come from OpenFreeMap at view time; there's no API key and no server-side call.
 
 ## Revisit when
 
-A type outgrows loading up to 500 records per view, or views need per-view filters and saved searches.
+A board, calendar, map or ranked list outgrows 500 records even with a filter. A calendar would load by visible month first.

@@ -10,6 +10,7 @@ import {
   defaultViewConfig,
   fieldsForBinding,
 } from "@scrapbook/fields/views";
+import { filterField, resolveFilter } from "@scrapbook/fields/filters";
 import { Alert, AlertDescription } from "@scrapbook/ui/components/alert";
 import { Button } from "@scrapbook/ui/components/button";
 import {
@@ -34,6 +35,8 @@ import { errorMessage } from "@/lib/errors";
 import { kindUnavailableReason, sanitizeConfig } from "@/lib/views";
 import { client, orpc } from "@/utils/orpc";
 
+import { ViewFilters } from "./view-filters";
+
 /** Kinds whose renderer shows field values (columns, card lines). */
 const SHOWS_FIELDS: ViewKind[] = ["table", "list", "gallery", "board", "ranked"];
 
@@ -43,7 +46,7 @@ const SYSTEM_SORT_LABELS: Record<(typeof SYSTEM_SORT_FIELDS)[number], string> = 
   _updatedAt: "Last updated",
 };
 
-/** Add or edit a saved view: name, kind, the fields it binds, shown fields and sort. */
+/** Add or edit a saved view: name, kind, the fields it binds, shown fields, filters and sort. */
 export function ViewEditorDialog({
   type,
   view,
@@ -130,6 +133,7 @@ function ViewForm({
     setConfig({
       ...defaults,
       ...(config.fields?.length ? { fields: config.fields } : {}),
+      ...(config.filters?.length ? { filters: config.filters } : {}),
       ...(defaults.sort ? {} : config.sort ? { sort: config.sort } : {}),
     });
     save.reset();
@@ -145,13 +149,18 @@ function ViewForm({
 
   const bindings = VIEW_KIND_INFO[kind].bindings;
   const missingRequired = bindings.some((b) => b.required && !config[b.key]);
+  const unfinishedFilter = (config.filters ?? []).some((filter) => {
+    const field = filterField(fields, filter.field, "id");
+    return !field || !resolveFilter(filter, field).ok;
+  });
+  const incomplete = !name.trim() || missingRequired || unfinishedFilter;
 
   return (
     <form
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim() && !missingRequired) save.mutate();
+        if (!incomplete) save.mutate();
       }}
     >
       {save.error && (
@@ -230,10 +239,16 @@ function ViewForm({
         />
       )}
 
+      <ViewFilters
+        fields={fields}
+        value={config.filters ?? []}
+        onChange={(filters) => set({ filters: filters.length ? filters : undefined })}
+      />
+
       <SortPicker fields={fields} value={config.sort} onChange={(sort) => set({ sort })} />
 
       <DialogFooter>
-        <Button type="submit" disabled={!name.trim() || missingRequired || save.isPending}>
+        <Button type="submit" disabled={incomplete || save.isPending}>
           {view ? "Save" : "Add view"}
         </Button>
       </DialogFooter>

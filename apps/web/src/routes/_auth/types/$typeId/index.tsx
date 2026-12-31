@@ -70,7 +70,7 @@ export const Route = createFileRoute("/_auth/types/$typeId/")({
     } else if (view.issues.length === 0) {
       await queryClient.ensureQueryData(
         orpc.records.list.queryOptions({
-          input: viewRecordsInput(params.typeId, view.config, type.fields),
+          input: viewRecordsInput(type, view, { page: deps.page }),
         }),
       );
     }
@@ -133,6 +133,7 @@ function TypeViews({
   activeView: View | undefined;
 }) {
   const navigate = Route.useNavigate();
+  const { page = 0 } = Route.useSearch();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<{ view?: View } | null>(null);
   const [deleting, setDeleting] = useState<View | null>(null);
@@ -142,7 +143,10 @@ function TypeViews({
     onSuccess: async (_ok, view) => {
       setDeleting(null);
       if (view.id === activeView?.id) {
-        await navigate({ search: (s) => ({ ...s, view: undefined }), replace: true });
+        await navigate({
+          search: (s) => ({ ...s, view: undefined, page: undefined }),
+          replace: true,
+        });
       }
       await queryClient.invalidateQueries({
         queryKey: orpc.views.list.key({ input: { typeId: type.id } }),
@@ -162,14 +166,22 @@ function TypeViews({
         onDelete={setDeleting}
       />
       {activeView && (
-        <ViewBody type={type} view={activeView} onFix={() => setEditing({ view: activeView })} />
+        <ViewBody
+          type={type}
+          view={activeView}
+          page={page}
+          onPage={(p) => void navigate({ search: (s) => ({ ...s, page: p || undefined }) })}
+          onFix={() => setEditing({ view: activeView })}
+        />
       )}
       <ViewEditorDialog
         type={type}
         view={editing?.view}
         open={!!editing}
         onOpenChange={(open) => !open && setEditing(null)}
-        onSaved={(view) => void navigate({ search: (s) => ({ ...s, view: view.id }) })}
+        onSaved={(view) =>
+          void navigate({ search: (s) => ({ ...s, view: view.id, page: undefined }) })
+        }
       />
       <ConfirmDialog
         open={!!deleting}

@@ -1,7 +1,15 @@
 import type { RecordItem } from "@scrapbook/contract";
 import { router } from "expo-router";
 import { useState } from "react";
-import { FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Pressable,
+  RefreshControl,
+  Text,
+  View,
+} from "react-native";
 
 import { asFileValue, isImageFile } from "@scrapbook/fields/file";
 
@@ -12,17 +20,16 @@ import { useFileSource } from "@/lib/files";
 import {
   ViewFrame,
   boundField,
-  limitNote,
   refreshRecords,
   shownFields,
-  useViewRecords,
+  useViewPages,
   type ViewProps,
 } from "./shared";
 
 /** Gallery: a two-column grid of cards with the bound picture, or the title when there's none. */
 export function GalleryView(props: ViewProps) {
   const { type, view } = props;
-  const { query, items, total } = useViewRecords(props);
+  const { query, items, loadMore } = useViewPages(props);
   const [refreshing, setRefreshing] = useState(false);
   const imageField = boundField(type, view.config.image);
   const shown = shownFields(type, view, [imageField]);
@@ -46,8 +53,6 @@ export function GalleryView(props: ViewProps) {
     return uri ? { uri } : undefined;
   }
 
-  const note = limitNote(items.length, total);
-
   return (
     <ViewFrame query={query}>
       <FlatList
@@ -60,11 +65,23 @@ export function GalleryView(props: ViewProps) {
         columnWrapperClassName="gap-3"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
         ListEmptyComponent={
-          <Text className="mt-16 text-center text-base text-neutral-500">No records yet</Text>
+          <Text className="mt-16 text-center text-base text-neutral-500">
+            {view.config.filters?.length ? "Nothing matches this view's filters" : "No records yet"}
+          </Text>
         }
         ListFooterComponent={
-          note ? <Text className="py-2 text-center text-sm text-neutral-500">{note}</Text> : null
+          query.isFetchNextPageError ? (
+            <Pressable onPress={loadMore} accessibilityRole="button">
+              <Text className="py-2 text-center text-sm text-blue-500">
+                Couldn't load more. Retry
+              </Text>
+            </Pressable>
+          ) : query.hasNextPage ? (
+            <ActivityIndicator className="py-2" />
+          ) : null
         }
+        // After a failed page only the Retry button loads more.
+        onEndReached={query.isFetchNextPageError ? undefined : loadMore}
         renderItem={({ item }) => (
           <Card record={item} picture={pictureOf(item)} subtitle={summaryLine(item, shown)} />
         )}
