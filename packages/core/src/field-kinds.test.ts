@@ -47,7 +47,9 @@ describe("field kinds in Postgres", () => {
     expect(items.map((r) => r.data)).toEqual([
       { name: "bad", price: "£5", starts: "whenever", takes: "ages" },
     ]);
-    expect(items[0]!.issues.map((i) => i.field).sort()).toEqual(["price", "starts", "takes"]);
+    expect(new Set(items[0]!.issues.map((i) => i.field))).toEqual(
+      new Set(["price", "starts", "takes"]),
+    );
   });
 
   it("sorts by value", async () => {

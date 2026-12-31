@@ -89,7 +89,7 @@ const stringKind = <K extends "text" | "longText">(kind: K): FieldKind<K> => ({
 
 const choiceSql = ({ data, key }: { data: string; key: string }) => `${data}->>${key}`;
 
-const numberSql = ({ data, key }: { data: string; key: string }) =>
+export const numberSql = ({ data, key }: { data: string; key: string }) =>
   `case when jsonb_typeof(${data}->${key}) = 'number' then (${data}->>${key})::numeric end`;
 
 type ChoiceField = FieldDefOfKind<"select" | "multiSelect" | "status">;

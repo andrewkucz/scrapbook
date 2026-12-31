@@ -23,6 +23,8 @@ import {
   typeByKey,
 } from "@scrapbook/core";
 import { type Database, schema } from "@scrapbook/db";
+import type { FieldDef } from "@scrapbook/fields/defs";
+import { filtersSchema } from "@scrapbook/fields/filters";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 
@@ -103,10 +105,20 @@ export function createAgentServer(agent: AgentIdentity, deps: McpDeps): McpServe
     {
       title: "Search records",
       description:
-        "Records, optionally of one type (by key) and matching a title search. Sort by a field key or _title, _createdAt, _updatedAt.",
+        "Records, optionally of one type (by key), matching a title search and filters. Sort by a field key or _title, _createdAt, _updatedAt.",
       inputSchema: {
         type: z.string().optional().describe("Type key from list_types"),
         query: z.string().max(200).optional().describe("Text the title contains"),
+        filters: filtersSchema
+          .optional()
+          .describe(
+            [
+              "Conditions that must all match: {field, op, value}. `field` is a field key (needs `type`), _title, _createdAt or _updatedAt.",
+              "Text: contains, notContains, eq, ne. Numbers and dates: eq, ne, lt, lte, gt, gte; days can be 2026-12-31, today or today-7.",
+              "select, status: in, notIn. multiSelect, relation: in (any of), all, notIn; relations take record ids. geo: near {lat, lng, km}.",
+              "Every kind: empty, notEmpty.",
+            ].join(" "),
+          ),
         sort: z.string().max(60).optional(),
         direction: z.enum(["asc", "desc"]).optional(),
         limit: z.number().int().min(1).max(50).optional(),
@@ -117,9 +129,16 @@ export function createAgentServer(agent: AgentIdentity, deps: McpDeps): McpServe
     (args) =>
       run(async () => {
         const type = args.type ? await typeByKey(scope, args.type) : null;
+        // Matching or ordering by a hidden field would give its values away.
+        const used = [args.sort, ...(args.filters ?? []).map((f) => f.field)];
+        const hidden = (type?.fields as FieldDef[] | undefined)?.find(
+          (f) => f.hidden && used.includes(f.key),
+        );
+        if (hidden) throw new ValidationError(`This type has no field "${hidden.key}"`);
         const res = await listRecords(scope, {
           typeId: type?.id,
           search: args.query,
+          filters: args.filters,
           sort: args.sort ?? "_updatedAt",
           dir: args.direction ?? "desc",
           limit: args.limit ?? 20,

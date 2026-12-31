@@ -7,6 +7,7 @@ import type { RecordItem, RecordRef } from "@scrapbook/contract";
 import { schema } from "@scrapbook/db";
 import {
   type FieldDef,
+  type Filter,
   KEY_PATTERN,
   type RecordData,
   type RecordIssue,
@@ -22,6 +23,7 @@ import { type SQL, and, asc, desc, eq, ilike, inArray, isNull, ne, sql } from "d
 
 import { NotFoundError, ValidationError } from "./errors";
 import { filesById } from "./files";
+import { containsPattern, filterConditions } from "./filters";
 import type { WorkspaceScope } from "./scope";
 
 type RecordRow = typeof schema.records.$inferSelect;
@@ -457,6 +459,8 @@ export type ListRecordsQuery = {
   typeId?: string;
   needsFixing?: boolean;
   search?: string;
+  /** All must match; fields are named by key. */
+  filters?: Filter[];
   sort?: string;
   dir?: "asc" | "desc";
   limit?: number;
@@ -468,12 +472,18 @@ export async function listRecords(
   q: ListRecordsQuery,
 ): Promise<{ items: RecordItem[]; total: number }> {
   const r = schema.records;
+  let conditions: SQL[] = [];
+  if (q.filters?.length) {
+    const fields = q.typeId ? (await requireType(scope, q.typeId)).fields : null;
+    conditions = filterConditions(scope, q.filters, fields);
+  }
   const where = scope.where(
     r,
     isNull(r.deletedAt),
+    ...conditions,
     q.typeId ? eq(r.typeId, q.typeId) : undefined,
     q.needsFixing ? eq(r.valid, false) : undefined,
-    q.search ? ilike(r.title, `%${q.search.replace(/[%_\\]/g, "\\$&")}%`) : undefined,
+    q.search ? ilike(r.title, containsPattern(q.search)) : undefined,
   );
   const dir = q.dir === "asc" ? asc : desc;
   let order: SQL;

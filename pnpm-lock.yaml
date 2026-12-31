@@ -814,6 +814,9 @@ importers:
       '@scrapbook/db':
         specifier: workspace:*
         version: link:../db
+      '@scrapbook/fields':
+        specifier: workspace:*
+        version: link:../fields
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)

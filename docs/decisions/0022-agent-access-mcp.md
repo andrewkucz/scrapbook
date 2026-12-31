@@ -20,7 +20,7 @@ Implements stages 2 and 3 of [0008](0008-agent-positioning-system-of-record.md) 
 - Streamable HTTP in **stateless** mode with JSON responses. Each request resolves `Authorization: Bearer sbm_…` to a workspace and gets a fresh server. There are no sessions to store.
 - Read tools, generated from the type definitions:
   - `list_types`: keys, names, record counts, fields (kind, choices), and the JSON Schema for record data (the same schema Ajv validates with).
-  - `search_records`: by type key, title search and sort. Returns data keyed by field key, plus an app link.
+  - `search_records`: by type key, title search, filters ([0041](0041-record-filters.md)) and sort. Hidden fields can't be filtered or sorted by, since that would give their values away. Returns data keyed by field key, plus an app link.
   - `get_record`: data, linked record titles, external ids.
 - Hidden fields stay hidden. Expected failures (unknown type, wrong workspace) come back as tool errors, not HTTP errors.
 - Tool annotations mark reads `readOnlyHint` and proposals non-destructive.

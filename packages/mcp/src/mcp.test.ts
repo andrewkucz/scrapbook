@@ -58,6 +58,7 @@ describe("mcp", () => {
       fields: [
         { key: "title", name: "Title", kind: "text", options: {} },
         { key: "link", name: "Link", kind: "url", options: {} },
+        { key: "secret", name: "Secret", kind: "text", options: {}, hidden: true },
       ],
     });
     const types = await scope.db.query.typeDefs.findMany();
@@ -100,6 +101,20 @@ describe("mcp", () => {
       records: [
         { id: recordId, type: "clips", title: "First clip", url: `${APP}/records/${recordId}` },
       ],
+    });
+
+    const filtered = async (field: string, value: string) =>
+      json(
+        await client.callTool({
+          name: "search_records",
+          arguments: { type: "clips", filters: [{ field, op: "contains", value }] },
+        }),
+      );
+    expect((await filtered("title", "FIRST")).value).toMatchObject({ total: 1 });
+    expect((await filtered("title", "second")).value).toMatchObject({ total: 0 });
+    expect(await filtered("secret", "x")).toEqual({
+      error: true,
+      value: 'This type has no field "secret"',
     });
 
     const missing = json(

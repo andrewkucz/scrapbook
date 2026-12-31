@@ -155,6 +155,7 @@ Every phase also needs: `vp check` clean, tests passing, `docker compose up` wor
 | [0038](decisions/0038-scrape-weaver.md)                        | Websites, logins, sessions, the bridge and OAuth live in Scrape Weaver; the hub links them (config, OAuth apps and linking superseded by 0039) |
 | [0039](decisions/0039-weaver-connect-sessions.md)              | Connect sessions on Weaver's pages, polled; one scoped grant per workspace, per connection                                                     |
 | [0040](decisions/0040-more-field-kinds.md)                     | More field kinds: money, datetime, duration, file                                                                                              |
+| [0041](decisions/0041-record-filters.md)                       | Record filters                                                                                                                                 |
 
 ## Docs conventions
 

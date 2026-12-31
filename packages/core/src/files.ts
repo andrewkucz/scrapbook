@@ -39,7 +39,9 @@ const filePath = (filesDir: string, r: { workspaceId: string; id: string }) =>
 /** A display name: no path, no control characters. It's never used as a path on disk. */
 function cleanName(name: string): string {
   const base = name.split(/[/\\]/).pop() ?? "";
-  const printable = [...base].filter((c) => c >= " " && c !== "\u007f").join("");
+  const printable = Array.from(base)
+    .filter((c) => c >= " " && c !== "\u007f")
+    .join("");
   return printable.trim().slice(-200) || "file";
 }
 

@@ -44,7 +44,7 @@ external_refs (record_id, provider, external_id, url)                  -- dedupe
 
 ## Not built
 
-Tracked in the [roadmap](../roadmap.md#not-built): per-kind filter operators and on-demand expression indexes (only the GIN index on `data` exists).
+Tracked in the [roadmap](../roadmap.md#not-built): on-demand expression indexes (only the GIN index on `data` exists).
 
 ## Acceptance tests (config only, no domain code)
 

@@ -13,6 +13,7 @@ import {
   keySchema,
   typeSettingsSchema,
 } from "@scrapbook/fields/defs";
+import { filtersSchema } from "@scrapbook/fields/filters";
 import { viewConfigSchema, viewKindSchema } from "@scrapbook/fields/views";
 import { z } from "zod";
 
@@ -591,6 +592,11 @@ const records = {
         needsFixing: z.coerce.boolean().optional(),
         /** Full-text search over titles. */
         search: z.string().max(200).optional(),
+        /**
+         * All must match, e.g. `filters[0][field]=status&filters[0][op]=in&filters[0][value]=done`.
+         * Fields are named by key and need `typeId`; `_title`, `_createdAt` and `_updatedAt` don't.
+         */
+        filters: filtersSchema.optional(),
         /** Field key, or `_title` / `_createdAt` / `_updatedAt`. */
         sort: z.string().max(60).default("_updatedAt"),
         dir: z.enum(["asc", "desc"]).default("desc"),

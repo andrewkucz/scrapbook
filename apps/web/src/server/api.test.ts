@@ -87,6 +87,21 @@ describe("REST /api/v1", () => {
     expect((await get({ "x-api-key": apiKey }, "../secret")).status).toBe(404);
   });
 
+  it("filters records from the query string", async () => {
+    const list = async (query: string) => {
+      const res = await rest(`/records?${query}`, { headers: { "x-api-key": apiKey } });
+      return { status: res.status, body: await res.json() };
+    };
+    const filter = (op: string, value: string) =>
+      `filters[0][field]=_title&filters[0][op]=${op}&filters[0][value]=${value}`;
+    expect(await list(filter("contains", "no-such-title"))).toMatchObject({
+      status: 200,
+      body: { total: 0 },
+    });
+    expect(await list(filter("near", "1"))).toMatchObject({ status: 400 });
+    expect(await list(filter("nope", "1"))).toMatchObject({ status: 400 });
+  });
+
   it("authenticates an API key (curl-style)", async () => {
     const res = await rest("/me", { headers: { "x-api-key": apiKey } });
     expect(res.status).toBe(200);
